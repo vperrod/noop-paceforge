@@ -3113,6 +3113,40 @@ final class Repository: ObservableObject {
         _ = try? await store.deleteJournal(deviceId: Self.journalDeviceId, day: day, question: question)
     }
 
+    // MARK: Counting over all time (the awards)
+
+    /// Every strap day ever stored, built the way `strapDays` is. `refresh(days:)` can publish a window (a finished strap sync
+    /// asks for 120 days), so a count over all time reads the store itself.
+    func fullStrapDays() async -> [DailyMetric] {
+        guard let store = await ensureStore() else { return [] }
+        let imported = await unionDailyMetrics(store: store, from: "0000-01-01", to: "9999-12-31")
+        let computed = await unionComputedDailyMetrics(store: store, from: "0000-01-01", to: "9999-12-31")
+        let sleeps = await unionComputedSleepSessions(store: store, from: 0, to: Int(Date().timeIntervalSince1970) + 86_400,
+                                                      limit: Int(Int32.max))
+        return await Task.detached(priority: .utility) {
+            Self.mergeDaily(imported: imported, computed: computed, userEditedDays: Self.userEditedDays(sleeps))
+        }.value
+    }
+
+    /// The whole Workouts list for counting: the same de-duplication as `workoutRows`, done off the main actor and without its
+    /// per-row heart-rate reads. nil when the store or any part of the list cannot be read, so a failure is never counted as zero.
+    func countableWorkoutRows() async -> [WorkoutRow]? {
+        guard let store = await ensureStore() else { return nil }
+        let end = Int(Date().timeIntervalSince1970) + 86_400
+        var rows: [WorkoutRow] = []
+        for id in Self.workoutNamespaces(rawIds: rawPhysiologyReadIds(store: store)) {
+            guard let part = try? await store.workouts(deviceId: id, from: 0, to: end, limit: Int(Int32.max)) else { return nil }
+            rows += part
+        }
+        let dismissed = dismissedDetectedSpans
+        let read = rows
+        return await Task.detached(priority: .utility) {
+            let spans = WorkoutSource.parseDismissedSpans(dismissed)
+            return WorkoutSource.dedupCrossSource(
+                Self.dedupWorkoutsByNaturalKey(read).filter { !WorkoutSource.isDismissed($0, spans: spans) })
+        }.value
+    }
+
     /// All workouts (WHOOP + Apple Health + manual + grandfathered detected bouts), newest first.
     ///
     /// Legacy detected bouts remain surfaced with an honest "Detected" badge and stay editable,
