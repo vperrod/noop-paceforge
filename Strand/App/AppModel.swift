@@ -94,6 +94,8 @@ final class AppModel: ObservableObject {
     /// "manual"), which then shows in the Workouts view. The day's strain already counts this HR (it's
     /// the same live stream the store persists), so this is a per-session annotation, not a double-count.
     @Published var activeWorkout: ActiveWorkout?
+    /// True while a Live Session is running (`LiveSessionRunner` sets it).
+    var isLiveSessionRunning = false
     /// The just-ended workout, for a brief inline confirmation on Live (cleared on the next start).
     @Published var lastWorkout: WorkoutRow?
 
@@ -294,10 +296,15 @@ final class AppModel: ObservableObject {
         live.$heartRate.sink { [weak self] hr in
             guard let self else { return }
             self.ingestHR(heartRate: hr, rr: self.live.rr)
+            if let hr { self.feedHeartRateAlert(hr) }
         }.store(in: &hrCancellables)
         live.$rr.sink { [weak self] rr in
             guard let self else { return }
             self.ingestHR(heartRate: self.live.heartRate, rr: rr)
+        }.store(in: &hrCancellables)
+        // The WHOOP paths publish `heartRate` only when it changes; every readable sample of theirs comes here.
+        live.readableHeartRate.sink { [weak self] hr in
+            self?.feedHeartRateAlert(hr)
         }.store(in: &hrCancellables)
 
         // #2117: bank the device's R-R transport facts whenever a link comes up. Shell-independent on
@@ -892,7 +899,10 @@ final class AppModel: ObservableObject {
             // median so screens that now prefer `bpm` fall through to "," instead of freezing on the
             // last value. Mirrors Android (_bpm = null on disconnect). A transient out-of-range sample
             // with the link still up (heartRate or rr still present) keeps the last median.
-            if heartRate == nil && rr.isEmpty { resetSmoothing() }
+            if heartRate == nil && rr.isEmpty {
+                resetSmoothing()
+                HeartRateAlertCenter.feed(bpm: nil, eligible: false)   // a missing reading restarts the alert's timer
+            }
             return
         }
         let now = Date()
@@ -905,9 +915,16 @@ final class AppModel: ObservableObject {
         // unconditional assign re-renders every bpm observer (Live, menu bar, widgets) for nothing.
         let smoothed = vals.isEmpty ? nil : Int(vals[vals.count / 2].rounded())
         if bpm != smoothed { bpm = smoothed }
-        HeartRateAlertCenter.feed(bpm: smoothed, eligible: live.bonded && live.worn && activeWorkout == nil)
         captureWorkoutSample()
         evaluateStress()
+    }
+
+    /// The heart rate alert takes each reading as it arrives, not the smoothed median above, which stands still
+    /// while a rate is not republished. A Live Session and a Lift Log session are workouts being recorded too.
+    private func feedHeartRateAlert(_ bpm: Int) {
+        guard bpm >= 30, bpm <= 220 else { return }
+        HeartRateAlertCenter.feed(bpm: bpm, eligible: live.bonded && live.worn && activeWorkout == nil
+            && !isLiveSessionRunning && !LiftSessionPersistence.isInFlight())
     }
 
     // MARK: - Manual workout tracking
@@ -1202,7 +1219,6 @@ final class AppModel: ObservableObject {
     func resetSmoothing() {
         hrWindow.removeAll()
         bpm = nil
-        HeartRateAlertCenter.feed(bpm: nil, eligible: false)
     }
 
     /// The unit-tested `StressOnsetDetector` decides whether to offer a 60-s guided breath. On a fresh,

@@ -5906,7 +5906,7 @@ public final class BLEManager: NSObject, ObservableObject {
     }
 
     /// Parse a standard BLE Heart Rate Measurement (0x2A37) via the pure StandardHeartRate parser.
-    private func parseStandardHR(_ data: [UInt8]) {
+    func parseStandardHR(_ data: [UInt8]) {
         guard let m = StandardHeartRate.parse(data) else {
             log("HR notify parse failed: \(hex(data))")
             return
@@ -5945,6 +5945,7 @@ public final class BLEManager: NSObject, ObservableObject {
         if readable {
             state.noteReadableHeartRate()
             if state.heartRate != m.hr { state.heartRate = m.hr }
+            state.handOnReadableHeartRate(m.hr)
         }
         // Record it continuously — independent of the realtime stream or the open screen.
         collector?.ingestStandardHR(hr: m.hr, rr: rr, contact: m.contact,

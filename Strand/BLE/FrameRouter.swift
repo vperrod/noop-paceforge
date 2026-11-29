@@ -123,6 +123,7 @@ public final class FrameRouter {
                     state.recordSleepLiveHr(ts: Int(Date().timeIntervalSince1970), bpm: hr)
                 }
             }
+            if let hr = parsed.parsed["heart_rate"]?.intValue, hr >= 30, hr <= 220 { state.handOnReadableHeartRate(hr) }
             // The realtime stream usually reports rr_count=0; only update R-R when this frame
             // actually carries intervals, so we don't wipe R-R sourced from the 0x2A37 profile.
             // setRRIntervals also feeds the Live console's rolling rrRecent buffer.

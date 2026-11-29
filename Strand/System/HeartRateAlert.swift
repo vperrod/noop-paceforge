@@ -1,6 +1,6 @@
 import Foundation
 
-struct HeartRateAlertLimits: Equatable {
+struct HeartRateAlertLimits: Equatable, Codable {
     var high: Int
     var low: Int
     var minutes: Int
@@ -37,29 +37,37 @@ enum HeartRateAlert: Equatable {
 }
 
 struct HeartRateAlertMonitor {
+    /// What has been alerted, and the limits it was alerted under. Kept across launches, so a relaunch does not
+    /// alert again. A side stays alerted until a reading inside the limits, or new limits.
+    struct Alerted: Codable, Equatable {
+        var limits: HeartRateAlertLimits
+        var high = false
+        var low = false
+    }
+
+    private(set) var alerted: Alerted?
     private var currentSide: Side?
     private var stretchStart: Date?
     private var previousReadingDate: Date?
-    private var hasAlerted: Bool = false
-    private var lastLimits: HeartRateAlertLimits?
 
     private enum Side { case high, low }
 
+    init(alerted: Alerted? = nil) {
+        self.alerted = alerted
+    }
+
     mutating func feed(bpm: Int?, now: Date, eligible: Bool, limits: HeartRateAlertLimits?, maxGap: TimeInterval) -> HeartRateAlert? {
-        if bpm == nil || !eligible || limits == nil {
+        guard let bpm, eligible, let limits else {
             stretchStart = nil
             previousReadingDate = now
             return nil
         }
 
-        let limits = limits!
-
-        if lastLimits != limits {
+        if alerted?.limits != limits {
+            alerted = Alerted(limits: limits)
             currentSide = nil
             stretchStart = nil
             previousReadingDate = nil
-            hasAlerted = false
-            lastLimits = limits
         }
 
         if let prev = previousReadingDate, now.timeIntervalSince(prev) > maxGap {
@@ -67,38 +75,35 @@ struct HeartRateAlertMonitor {
         }
         previousReadingDate = now
 
-        let side: Side?
-        if bpm! > limits.high { side = .high }
-        else if bpm! < limits.low { side = .low }
-        else { side = nil }
-
-        if side == nil {
+        let side: Side
+        if bpm > limits.high { side = .high }
+        else if bpm < limits.low { side = .low }
+        else {
             currentSide = nil
             stretchStart = nil
-            hasAlerted = false
+            alerted = Alerted(limits: limits)
             return nil
         }
 
         if currentSide != side {
             currentSide = side
             stretchStart = now
-            hasAlerted = false
         } else if stretchStart == nil {
             stretchStart = now
         }
 
-        guard let start = stretchStart, !hasAlerted else { return nil }
+        guard let start = stretchStart,
+              now.timeIntervalSince(start) >= TimeInterval(limits.minutes * 60) else { return nil }
 
-        let required = TimeInterval(limits.minutes * 60)
-        if now.timeIntervalSince(start) >= required {
-            hasAlerted = true
-            switch side {
-            case .high: return .high(limit: limits.high, minutes: limits.minutes)
-            case .low: return .low(limit: limits.low, minutes: limits.minutes)
-            case nil: break
-            }
+        switch side {
+        case .high:
+            guard alerted?.high == false else { return nil }
+            alerted?.high = true
+            return .high(limit: limits.high, minutes: limits.minutes)
+        case .low:
+            guard alerted?.low == false else { return nil }
+            alerted?.low = true
+            return .low(limit: limits.low, minutes: limits.minutes)
         }
-
-        return nil
     }
 }

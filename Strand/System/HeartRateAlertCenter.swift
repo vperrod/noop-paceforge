@@ -9,6 +9,7 @@ enum HeartRateAlertCenter {
     public nonisolated static let highKey = "heartRateAlert.high"
     public nonisolated static let lowKey = "heartRateAlert.low"
     public nonisolated static let minutesKey = "heartRateAlert.minutes"
+    private static let alertedKey = "heartRateAlert.alerted"
 
     static var limits: HeartRateAlertLimits? {
         let d = UserDefaults.standard
@@ -17,18 +18,23 @@ enum HeartRateAlertCenter {
                                     minutes: d.string(forKey: minutesKey).flatMap { Int($0) })
     }
 
-    private static var monitor = HeartRateAlertMonitor()
+    private static var monitor = HeartRateAlertMonitor(
+        alerted: UserDefaults.standard.data(forKey: alertedKey)
+            .flatMap { try? JSONDecoder().decode(HeartRateAlertMonitor.Alerted.self, from: $0) })
 
     static func feed(bpm: Int?, eligible: Bool) {
-        guard let alert = monitor.feed(bpm: bpm, now: Date(), eligible: eligible, limits: limits,
-                                       maxGap: LiveState.heartRateSilenceSeconds) else { return }
-        post(alert)
+        let before = monitor.alerted
+        let alert = monitor.feed(bpm: bpm, now: Date(), eligible: eligible, limits: limits,
+                                 maxGap: LiveState.heartRateSilenceSeconds)
+        if monitor.alerted != before, let data = try? JSONEncoder().encode(monitor.alerted) {
+            UserDefaults.standard.set(data, forKey: alertedKey)
+        }
+        if let alert { post(alert) }
     }
 
-    /// Asked when the three numbers first become valid, so the system dialog appears while the user is setting it up.
-    static func requestAuthorization() {
-        UNUserNotificationCenter.current()
-            .requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    /// Shows the system dialog only if it was never answered; returns once it is.
+    static func requestAuthorization() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
 
     private static func post(_ alert: HeartRateAlert) {

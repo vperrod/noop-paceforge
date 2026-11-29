@@ -733,6 +733,14 @@ public final class LiveState: ObservableObject {
     private var heartRateSilenceTimer: DispatchSourceTimer?
     private var heartRateSilenceArmedAt: DispatchTime?
 
+    /// Every readable sample from the two WHOOP paths, repeats included, sent once `heartRate` holds it. Those paths
+    /// publish `heartRate` only when it changes, so a listener that times how long a rate stands needs this too.
+    let readableHeartRate = PassthroughSubject<Int, Never>()
+
+    func handOnReadableHeartRate(_ bpm: Int) {
+        readableHeartRate.send(bpm)
+    }
+
     /// A readable heart-rate sample arrived (`BLEManager`'s standard profile, `FrameRouter`'s realtime frames): move the
     /// silence deadline on. One timer, rescheduled at most every tenth of the wait (once a second in use), so it costs
     /// nothing while samples flow and fires once when they stop.

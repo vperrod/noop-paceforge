@@ -115,6 +115,8 @@ final class LiveSessionRunner: ObservableObject {
         lastTickTs = now
         engine = LiveSessionEngine(config: config, startTs: now)
 
+        model.isLiveSessionRunning = true
+
         // Arm the live feed for the session (a WHOOP 5/MG only streams HR while armed, #681).
         model.startRealtimeHR()
 
@@ -150,6 +152,7 @@ final class LiveSessionRunner: ObservableObject {
         timer = nil
         hrSink?.cancel()
         hrSink = nil
+        model?.isLiveSessionRunning = false
         model?.stopRealtimeHR()
 
         // Prefer the engine's live band (it may have drifted its ceiling on a strong day) over the base.
