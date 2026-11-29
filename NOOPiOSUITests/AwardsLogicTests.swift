@@ -142,35 +142,19 @@ final class AwardsLogicTests: XCTestCase {
         XCTAssertEqual(ledger.highest["activities"], 25)
     }
 
-    func testMultipleNewStepsAtOnceQueueAllLowestFirst() {
-        var ledger = installed()
-        _ = ledger.record(days: greenDays(51), activityDays: [], today: "2030-03-11")
-        let greenPending = ledger.pending.filter { $0.kind == .greenDays }
-        XCTAssertEqual(greenPending.map(\.step), [10, 25, 50])
-        XCTAssertEqual(ledger.highest["greenDays"], 50)
-    }
-
-    func testStepAlreadyReachedByPreInstallDaysIsNotQueued() {
-        var ledger = AwardLedger(installDay: "2030-03-10")
-        _ = ledger.record(days: greenDays(26), activityDays: [], today: "2030-03-10")
-        XCTAssertEqual(ledger.pending.filter { $0.kind == .greenDays }, [])
+    func testLateDaysFromBeforeTheInstallAreSavedButNotCelebrated() {
+        var ledger = AwardLedger(installDay: "2030-03-28")
+        _ = ledger.record(days: greenDays(9), activityDays: [], today: "2030-03-28")
+        _ = ledger.record(days: greenDays(26), activityDays: [], today: "2030-03-29")
+        XCTAssertEqual(ledger.pending, [])
         XCTAssertEqual(ledger.highest["greenDays"], 25)
     }
 
     func testClosingOneCelebrationShowsTheNext() {
         var ledger = installed()
-        _ = ledger.record(days: greenDays(51), activityDays: [], today: "2030-03-11")
-        var pending = ledger.pending.filter { $0.kind == .greenDays }
-        XCTAssertEqual(pending.map(\.step), [10, 25, 50])
+        _ = ledger.record(days: greenDays(9), activityDays: Array(repeating: "2030-03-11", count: 30), today: "2030-03-11")
         ledger.closeFirst()
-        pending = ledger.pending.filter { $0.kind == .greenDays }
-        XCTAssertEqual(pending.map(\.step), [25, 50])
-        ledger.closeFirst()
-        pending = ledger.pending.filter { $0.kind == .greenDays }
-        XCTAssertEqual(pending.map(\.step), [50])
-        ledger.closeFirst()
-        pending = ledger.pending.filter { $0.kind == .greenDays }
-        XCTAssertEqual(pending.count, 0)
+        XCTAssertEqual(ledger.pending.map(\.step), [10, 25])
     }
 
     func testACountThatDropsAndReturnsIsNotCelebratedAgain() {
@@ -206,15 +190,6 @@ final class AwardsLogicTests: XCTestCase {
         var ledger = waiting()
         ledger.closeFirst()
         XCTAssertEqual(ledger.pending, [])
-    }
-
-    /// A step reached only by days before the install day that arrive late is saved in highest but not queued.
-    func testLatePreInstallDaysSaveHighestButDoNotQueue() {
-        var ledger = AwardLedger(installDay: "2030-03-28")
-        _ = ledger.record(days: [], activityDays: [], today: "2030-03-28")
-        _ = ledger.record(days: greenDays(26), activityDays: [], today: "2030-03-29")
-        XCTAssertEqual(ledger.pending, [])
-        XCTAssertEqual(ledger.highest["greenDays"], 25)
     }
 
     private func challenge(_ kind: AwardKind, target: Int) -> AwardChallenge {

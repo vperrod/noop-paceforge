@@ -60,26 +60,9 @@ struct DailyTimingData {
         DailyTiming.weekday(day).map { ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][$0 - 1] }
     }
 
-    /// Maps class sessions to the day's usual slots.
-    /// - Only sessions with `isClass`, in the given order.
-    /// - The nth class session gets the nth slot of that weekday.
-    /// - A class session with no slot left gets no entry.
-    /// - With two or more class sessions, unused slots are ignored.
-    /// - EXCEPTION: exactly one class session and two or more slots -> that session gets ALL the slots.
+    /// The day's usual slots per class session id (see `DailyTiming.matchClassSlots`).
     func usualSlots(for sessions: [TimingSession], on day: String) -> [String: [PFClassSlot]] {
-        let key = Self.weekdayKey(day)
-        guard let key, let daySlots = classSlots[key], !daySlots.isEmpty else { return [:] }
-        let classSessions = sessions.filter(\.isClass)
-        var result: [String: [PFClassSlot]] = [:]
-        if classSessions.count == 1, daySlots.count >= 2, let session = classSessions.first {
-            result[session.id] = daySlots
-        } else {
-            for (idx, session) in classSessions.enumerated() {
-                guard idx < daySlots.count else { break }
-                result[session.id] = [daySlots[idx]]
-            }
-        }
-        return result
+        DailyTiming.matchClassSlots(sessions.filter(\.isClass).map(\.id), Self.weekdayKey(day).flatMap { classSlots[$0] } ?? [])
     }
 
     /// Returns the (sessionId, startMinutes) pairs for class sessions in today's plan order,
@@ -118,13 +101,11 @@ enum TimingClassTimeStore {
 
     static func allOverrides(_ day: String) -> [String: Int] {
         let prefix = "noop.timing.classStart.\(day)."
-        return UserDefaults.standard.dictionaryRepresentation()
-            .compactMap { key, value in
-                guard key.hasPrefix(prefix), let minutes = value as? Int else { return nil }
-                let sessionId = String(key.dropFirst(prefix.count))
-                return (sessionId, minutes)
-            }
-            .reduce(into: [String: Int]()) { $0[$1.0] = $1.1 }
+        var overrides: [String: Int] = [:]
+        for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.hasPrefix(prefix) {
+            if let minutes = value as? Int { overrides[String(key.dropFirst(prefix.count))] = minutes }
+        }
+        return overrides
     }
 }
 
