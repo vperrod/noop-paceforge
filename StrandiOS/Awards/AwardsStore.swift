@@ -17,7 +17,10 @@ final class AwardsStore: ObservableObject {
     @Published private(set) var challenges: [AwardChallenge] = []
     @Published private(set) var ledger: AwardLedger?
 
-    /// The refresh and day the reading on show belongs to, and the read now running: the history is read once for each.
+    /// What a reading depends on besides the day: a data refresh or a workout write. The asking views re-read on it.
+    static func dataKey(_ repo: Repository) -> String { "\(repo.refreshSeq)|\(repo.workoutEditSeq)" }
+
+    /// The data and day the reading on show belongs to, and the read now running: the history is read once for each.
     private var loadedKey: String?
     private var reading: Task<Void, Never>?
 
@@ -54,7 +57,7 @@ final class AwardsStore: ObservableObject {
         #endif
         while let running = reading { await running.value }
         let today = Repository.logicalDayKey(now)
-        let key = "\(repo.refreshSeq)|\(today)"
+        let key = "\(Self.dataKey(repo))|\(today)"
         guard loadedKey != key else { return }
         // Not tied to the asking view: a screen that closes does not stop the read another one is waiting on.
         let task = Task {
@@ -66,7 +69,8 @@ final class AwardsStore: ObservableObject {
     }
 
     private func read(repo: Repository, today: String, key: String) async {
-        let strap = await repo.fullStrapDays().map { row in
+        // Strap days that cannot be read are not counted, the same as having none.
+        let strap = (await repo.fullStrapDays() ?? []).map { row in
             AwardDay(day: row.day, charge: row.recovery, asleepMin: row.totalSleepMin,
                      strain21: row.strain.map { UnitFormatter.effortValue($0, scale: .whoop) })
         }
@@ -165,6 +169,7 @@ enum AwardsFixture {
         // For the celebration the awards were installed 17 days ago, before the 25th green day.
         let ledger = celebrates
             ? AwardLedger(installDay: DailyTiming.addDays(today, -17),
+                          counted: Set(AwardKind.allCases.map(\.rawValue)),
                           highest: ["chargeStreak": 30, "greenDays": 10, "sevenHourNights": 5, "hardDays": 1, "activities": 25])
             : AwardLedger(installDay: today)
         return Reading(days: days, activityDays: activity, today: today, ledger: ledger)

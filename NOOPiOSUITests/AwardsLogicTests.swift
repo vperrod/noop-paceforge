@@ -7,7 +7,7 @@ final class AwardsLogicTests: XCTestCase {
     }
 
     private var days: [AwardDay] {
-        [day(1, charge: 66.4, asleep: 419, strain: 14.64), day(2, charge: 66.5, asleep: 420, strain: 14.66),
+        [day(1, charge: 66.4, asleep: 419.9, strain: 14.64), day(2, charge: 66.5, asleep: 420, strain: 14.66),
          day(3, charge: 80, asleep: 500, strain: 18), day(5, charge: 50), day(6, asleep: 430)]
     }
 
@@ -101,6 +101,21 @@ final class AwardsLogicTests: XCTestCase {
         XCTAssertEqual(ledger.pending.filter { $0.kind == .greenDays }, [AwardCelebration(kind: .greenDays, step: 10)])
     }
 
+    func testAnInstallDayAchievementAfterTheFirstLookIsCelebrated() {
+        // The tenth green day is the install day's own, scored after the awards first looked.
+        var ledger = installed()
+        _ = ledger.record(days: greenDays(10), activityDays: [], today: "2030-03-10")
+        XCTAssertEqual(ledger.pending.filter { $0.kind == .greenDays }, [AwardCelebration(kind: .greenDays, step: 10)])
+    }
+
+    func testAnAwardsFirstCountIsSilentEvenWhenAnotherWasCountedBefore() {
+        // Activities could not be read at the first look; their first count comes later and holds install-day sessions.
+        var ledger = AwardLedger(installDay: "2030-03-10")
+        _ = ledger.record(days: greenDays(9), activityDays: nil, today: "2030-03-10")
+        _ = ledger.record(days: greenDays(9), activityDays: ["2030-03-10"], today: "2030-03-10")
+        XCTAssertEqual(ledger.pending.filter { $0.kind == .activities }, [])
+    }
+
     func testAHistoryThatArrivesLateIsNotCelebrated() {
         // The first look had no strap days at all; 26 old green days turn up afterwards.
         var ledger = AwardLedger(installDay: "2030-03-28")
@@ -111,7 +126,7 @@ final class AwardsLogicTests: XCTestCase {
 
     func testAnOldDayScoredAgainIsNotCelebrated() {
         var ledger = installed()
-        _ = ledger.record(days: greenDays(10), activityDays: [], today: "2030-03-11")
+        _ = ledger.record(days: [AwardDay(day: "2030-02-28", charge: 80)] + greenDays(9), activityDays: [], today: "2030-03-11")
         XCTAssertEqual(ledger.pending.filter { $0.kind == .greenDays }, [])
     }
 
@@ -146,6 +161,7 @@ final class AwardsLogicTests: XCTestCase {
     /// An activity celebration earned and not yet closed.
     private func waiting() -> AwardLedger {
         var ledger = AwardLedger(installDay: "2030-03-10")
+        _ = ledger.record(days: [], activityDays: [], today: "2030-03-10")
         _ = ledger.record(days: [], activityDays: ["2030-03-11"], today: "2030-03-11")
         return ledger
     }
@@ -180,6 +196,14 @@ final class AwardsLogicTests: XCTestCase {
 
     func testAChallengeShortOfItsTargetRunsOnItsLastDay() {
         XCTAssertEqual(challenge(.greenDays, target: 2).state(progress: 1, today: "2030-03-05"), .running)
+    }
+
+    func testAnUnreadableChallengePastItsLastDayIsNotCalledEnded() {
+        XCTAssertNil(challenge(.greenDays, target: 2).state(progress: nil, today: "2030-03-06"))
+    }
+
+    func testAnUnreadableChallengeStillRunsOnItsLastDay() {
+        XCTAssertEqual(challenge(.greenDays, target: 2).state(progress: nil, today: "2030-03-05"), .running)
     }
 
     func testAChallengeShortOfItsTargetHasEndedAfterItsLastDay() {

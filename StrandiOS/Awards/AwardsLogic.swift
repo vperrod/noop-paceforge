@@ -117,26 +117,30 @@ enum Awards {
 // MARK: - What is kept between launches
 
 struct AwardLedger: Codable, Equatable {
-    /// The day the awards first ran. A step that the days up to and including it already reach is never celebrated, however
-    /// late they arrive or are scored again.
+    /// The day the awards first ran. A step that the days before it already reach is never celebrated, however late they
+    /// arrive or are scored again.
     var installDay: String
+    /// The award ids that have been counted at least once. An award's first count is silent.
+    var counted: Set<String> = []
     /// The highest step reached per award id. It never goes down, so a step is dealt with once.
     var highest: [String: Int] = [:]
     /// Celebrations earned and not yet closed, oldest first.
     var pending: [AwardCelebration] = []
 
-    /// Takes in one reading of the whole history and returns its counts. A newly reached step is queued only when it takes days
-    /// after the install day to reach it. Several steps at once queue the highest. An award that cannot be counted is left alone.
+    /// Takes in one reading of the whole history and returns its counts. The first count of each award only saves the step it
+    /// reaches. After that a newly reached step is queued when the days before the install day do not reach it on their own, so
+    /// the install day itself can earn one. Several steps at once queue the highest. An award that cannot be counted is left alone.
     mutating func record(days: [AwardDay], activityDays: [String]?, today: String) -> AwardCounts {
         let counts = Awards.counts(days: days, activities: activityDays?.count, today: today)
         let installed = installDay
-        let earlier = Awards.counts(days: days.filter { $0.day <= installed },
-                                    activities: activityDays?.filter { $0 <= installed }.count, today: installed)
+        let earlier = Awards.counts(days: days.filter { $0.day < installed },
+                                    activities: activityDays?.filter { $0 < installed }.count, today: installed)
         for kind in AwardKind.allCases {
-            guard let count = counts.totals[kind], let step = Awards.level(count, kind),
-                  step > highest[kind.rawValue] ?? 0 else { continue }
+            guard let count = counts.totals[kind] else { continue }
+            let isFirstCount = self.counted.insert(kind.rawValue).inserted
+            guard let step = Awards.level(count, kind), step > highest[kind.rawValue] ?? 0 else { continue }
             highest[kind.rawValue] = step
-            if step > earlier.totals[kind] ?? 0 { pending.append(AwardCelebration(kind: kind, step: step)) }
+            if !isFirstCount, step > earlier.totals[kind] ?? 0 { pending.append(AwardCelebration(kind: kind, step: step)) }
         }
         return counts
     }
@@ -170,7 +174,9 @@ struct AwardChallenge: Codable, Equatable, Identifiable {
         }
     }
 
-    func state(progress: Int, today: String) -> State {
+    /// nil when what it counts cannot be read and its end day has passed: whether it was reached is not known.
+    func state(progress: Int?, today: String) -> State? {
+        guard let progress else { return today > endDay ? nil : .running }
         if progress >= target { return .finished }
         return today > endDay ? .ended : .running
     }

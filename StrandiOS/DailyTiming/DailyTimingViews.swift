@@ -8,7 +8,8 @@ import StrandAnalytics
 
 // MARK: - Loading
 
-/// Loads the plan and hands it to the screen; reloads when the strap data, PaceForge's files or the day's class time change.
+/// Loads the plan and hands it to the screen; reloads when the strap data, PaceForge's files or the day's class time change, and
+/// when the day rolls over at 04:00.
 private struct DailyTimingHost<Content: View>: View {
     @ViewBuilder let content: (DailyTimingData, Int?) -> Content
     @EnvironmentObject private var repo: Repository
@@ -21,11 +22,12 @@ private struct DailyTimingHost<Content: View>: View {
     @State private var planSettings = ""
     /// Counts the returns to the app: time has passed, so the plan is read again.
     @State private var returns = 0
+    @State private var logicalDay = Repository.logicalDayKey(Date())
 
     private var alarmMinutes: Int? { behavior.smartAlarmEnabled ? behavior.smartAlarmMinutes : nil }
     private var loadKey: String {
         "\(repo.refreshSeq)|\(alarmMinutes ?? -1)|\(intel.intel?.generatedAt ?? "")|\(model.snapshot?.generatedAt ?? "")"
-            + "|\(planSettings)|\(returns)"
+            + "|\(planSettings)|\(returns)|\(logicalDay)"
     }
 
     var body: some View {
@@ -57,6 +59,13 @@ private struct DailyTimingHost<Content: View>: View {
             Task {
                 await intel.refreshIfStale()
                 await model.refreshIfStale()
+            }
+        }
+        // A screen left open moves to the new day within a minute of 04:00.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                logicalDay = Repository.logicalDayKey(Date())
             }
         }
         // Beside the load, never ahead of it.

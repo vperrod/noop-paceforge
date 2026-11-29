@@ -43,7 +43,7 @@ struct AwardsSection: View {
             }
         }
         .containerIdentifier("awards-section")
-        .task(id: repo.refreshSeq) { await store.refresh(repo: repo) }
+        .task(id: AwardsStore.dataKey(repo)) { await store.refresh(repo: repo) }
     }
 
     private func streakCard(_ streak: Int?) -> some View {
@@ -229,7 +229,7 @@ struct AwardCelebrationModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task(id: repo.refreshSeq) {
+            .task(id: AwardsStore.dataKey(repo)) {
                 // After the first paint, and once a burst of refreshes has settled.
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
                 guard !Task.isCancelled else { return }
@@ -425,12 +425,12 @@ struct AwardChallengesScreen: View {
     private func card(_ challenge: AwardChallenge) -> some View {
         let counted = store.progress(challenge)
         let progress = counted ?? 0
-        let state = challenge.state(progress: progress, today: store.today)
-        let pill: PFPill529
-        switch state {
+        let pill: PFPill529?
+        switch challenge.state(progress: counted, today: store.today) {
         case .running: pill = PFPill529(text: "Running", tone: .blue)
         case .finished: pill = PFPill529(text: "Finished", tone: .teal)
         case .ended: pill = PFPill529(text: "Ended", tone: .grey)
+        case nil: pill = nil
         }
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 8) {

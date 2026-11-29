@@ -249,6 +249,14 @@ public struct TrendChart: View {
         return points.filter { sizes[$0.segment] == 1 }
     }
 
+    /// The dots a long series keeps. A reading alone in the full series is found there, because thinning the line can drop it;
+    /// a stretch that thinning leaves with one drawn point keeps a dot too.
+    public static func loneDots(full: [TrendPoint], drawn: [TrendPoint]) -> [TrendPoint] {
+        let alone = loneSegmentPoints(full)
+        let dates = Set(alone.map(\.date))
+        return (alone + loneSegmentPoints(drawn).filter { !dates.contains($0.date) }).sorted { $0.date < $1.date }
+    }
+
     /// The x-position the cursor is hovering, in chart-local coordinates.
     @State private var hoverX: CGFloat? = nil
 
@@ -413,7 +421,7 @@ public struct TrendChart: View {
                 // GPU a mark each — hide them past a threshold; the line carries the data there. The gate
                 // stays on the full `points.count` (≤60 is never downsampled, so displayPoints == points).
                 // A one-point stretch between gaps is the exception: without its dot that reading would not show at all.
-                ForEach(points.count <= 60 ? displayPoints : TrendChart.loneSegmentPoints(displayPoints)) { p in
+                ForEach(points.count <= 60 ? displayPoints : TrendChart.loneDots(full: points, drawn: displayPoints)) { p in
                     PointMark(
                         x: .value("Date", p.date),
                         y: .value("Value", p.value)

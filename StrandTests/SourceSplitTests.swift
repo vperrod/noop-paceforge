@@ -42,6 +42,15 @@ final class SourceSplitTests: XCTestCase {
         XCTAssertEqual(lone.map(\.value), [3, 4])
     }
 
+    func testAOneDayReadingThatThinningDropsFromALongSeriesKeepsItsDot() {
+        // 400 days in a row, a gap, one reading of a middling value, a gap, 400 more: too long to draw every point.
+        let days = Array(1...400) + [402] + Array(404...803)
+        let series = SourceSplit.gapped(days.map { point($0, $0 == 402 ? 50 : Double($0 % 2) * 100) })
+        let drawn = ChartDownsample.minMaxBucketed(series, threshold: ChartDownsample.markThreshold,
+                                                   targetCount: ChartDownsample.targetVertices)
+        XCTAssertTrue(!drawn.contains { $0.value == 50 } && TrendChart.loneDots(full: series, drawn: drawn).contains { $0.value == 50 })
+    }
+
     func testAWhoopRequestDropsTheDaysFilledFromGarminAndAppleHealth() {
         let points = [("2026-10-01", "my-whoop-noop"), ("2026-10-02", "paceforge-garmin"), ("2026-10-03", "apple-health")]
             .map { ResolvedMetricPoint(day: $0.0, value: 1, source: $0.1, sourceKey: "steps") }

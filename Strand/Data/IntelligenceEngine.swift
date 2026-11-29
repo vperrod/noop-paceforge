@@ -2039,7 +2039,7 @@ final class IntelligenceEngine: ObservableObject {
         // is not read. Rows the wearable-import fold wrote are another device's figures, not strap nights.
         let storedRows = (try? await store.dailyMetrics(deviceId: computedId, from: "0000-01-01",
                                                         to: "9999-12-31")) ?? []
-        let importFoldDays = await Repository.importFoldDays(store: store, computedIds: [computedId],
+        let importFoldDays = await Repository.importFoldDays(store: store, computedId: computedId,
                                                              days: Set(storedRows.map(\.day)))
         var ownByDay: [String: DailyMetric] = [:]
         for row in storedRows where (preserveUnscoredHistory || row.day < oldestDay) && !importFoldDays.contains(row.day) {

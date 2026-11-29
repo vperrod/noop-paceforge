@@ -69,10 +69,10 @@ final class SourceLabelsUITests: XCTestCase {
         XCTAssertTrue(note.waitForExistence(timeout: 30), "Sleep should say its figures come from WHOOP nights.")
         reveal(note, in: app)
         attach(app, "A3 Sleep source note")
-        // The card gives each device's own average, which only a chart carrying both series does.
+        // Both devices' own averages reach the card. This does not show that the chart draws two lines.
         let both = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label MATCHES %@", "(?s).*WHOOP [0-9.]+ h avg .+ Garmin [0-9.]+ h avg.*")).firstMatch
-        XCTAssertTrue(reveal(both, in: app, maxSwipes: 30), "Asleep duration should carry a WHOOP and a Garmin series.")
+        XCTAssertTrue(reveal(both, in: app, maxSwipes: 30), "Asleep duration should give a WHOOP and a Garmin average.")
         attach(app, "A2 Sleep duration two series")
     }
 

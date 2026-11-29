@@ -837,13 +837,14 @@ private struct FitnessAgeSection: View {
             hasWaist: profile.waistCm > 0)
     }
 
-    /// The not-ready card's lead — delegates to the file-scope `fitnessReadyLeadCopy(rhrDays:hasAge:hasSex:)`,
-    /// shared with the Today card's `MetricDetailView` tap-through so both surfaces show the SAME countdown.
+    /// The not-ready card's lead — delegates to the file-scope `fitnessReadyLeadCopy`, shared with the Today card's
+    /// `MetricDetailView` tap-through so both surfaces show the SAME copy.
     private func fitnessReadyLead() -> String {
         fitnessReadyLeadCopy(
             rhrDays: IntelligenceEngine.weeklyRowDays(repo.strapDays, today: Repository.localDayKey(Date()))
                 .compactMap { $0.restingHr }.count,
-            hasAge: profile.age > 0, hasSex: !profile.sex.isEmpty)
+            hasAge: profile.age > 0, hasSex: !profile.sex.isEmpty,
+            weekEnding: IntelligenceEngine.saturdayKey(onOrBefore: Repository.localDayKey(Date())))
     }
 
     var body: some View {
@@ -1098,21 +1099,25 @@ private struct FitnessAgeSection: View {
     }
 }
 
-/// The Fitness Age not-ready lead: a concrete countdown of nights-of-wear still needed (from the shared
-/// `nightsUntilReady`), noting the profile basics only when they're actually missing. File-scope (not a
-/// view method) so BOTH the Health hub's `FitnessAgeCard` and the Today card's `MetricDetailView`
-/// tap-through render the SAME copy from one source. Kept WORD-FOR-WORD identical to the Android
-/// `fitnessReadyLead` so the two platforms match.
-func fitnessReadyLeadCopy(rhrDays: Int, hasAge: Bool, hasSex: Bool) -> String {
+/// The Fitness Age not-ready lead: how many nights of wear the counted week is short (from the shared `nightsUntilReady`),
+/// naming that week, which ends on the latest Saturday, and noting the profile basics only when they're actually missing.
+/// Mid-week the counted week is already over, so the count is not a countdown from today. File-scope (not a view method) so
+/// BOTH the Health hub's `FitnessAgeCard` and the Today card's `MetricDetailView` tap-through render the SAME copy from one
+/// source. The Android `fitnessReadyLead` still has the older countdown wording.
+func fitnessReadyLeadCopy(rhrDays: Int, hasAge: Bool, hasSex: Bool, weekEnding saturday: String) -> String {
     let remaining = FitnessAgeEngine.nightsUntilReady(rhrDays: rhrDays)
     let needsBasics = !hasAge || !hasSex
+    let parser = DateFormatter()
+    parser.locale = Locale(identifier: "en_US_POSIX")
+    parser.dateFormat = "yyyy-MM-dd"
+    let week = parser.date(from: saturday)?.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)) ?? saturday
     switch (remaining, needsBasics) {
     case (0, false): return String(localized: "A few more days and we can show your Fitness Age.")
     case (0, true):  return String(localized: "Add your age and sex below and we can show your Fitness Age.")
-    case (1, false): return String(localized: "1 more night of wear and we can show your Fitness Age.")
-    case (1, true):  return String(localized: "1 more night of wear, plus your age and sex below, and we can show your Fitness Age.")
-    case (let n, false): return String(localized: "\(n) more nights of wear and we can show your Fitness Age.")
-    case (let n, true):  return String(localized: "\(n) more nights of wear, plus your age and sex below, and we can show your Fitness Age.")
+    case (1, false): return String(localized: "The week counted now, ending \(week), is 1 night of wear short of a Fitness Age.")
+    case (1, true):  return String(localized: "The week counted now, ending \(week), is 1 night of wear short of a Fitness Age. Your age and sex are needed below too.")
+    case (let n, false): return String(localized: "The week counted now, ending \(week), is \(n) nights of wear short of a Fitness Age.")
+    case (let n, true):  return String(localized: "The week counted now, ending \(week), is \(n) nights of wear short of a Fitness Age. Your age and sex are needed below too.")
     }
 }
 

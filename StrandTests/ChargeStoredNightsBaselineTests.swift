@@ -142,4 +142,25 @@ final class ChargeStoredNightsBaselineTests: XCTestCase {
 
         XCTAssertEqual(history?.dayKeys, [8, 7, 6, 4, 3, 2].map { key(daysAgo: $0) })
     }
+
+    func testADayImportScoredUnderOneStrapIdKeepsTheOtherIdsOwnNight() async throws {
+        // A re-added strap reads two computed ids. Day 5 is import-scored under the older one only.
+        let active = "whoop-synthetic"
+        let store = try await WhoopStore.inMemory()
+        let shared = key(daysAgo: 5)
+        _ = try await store.upsertDailyMetrics([stored(shared, hrv: 120)], deviceId: "oura-import")
+        try await store.persistComputedScores(
+            dailyMetrics: [stored(shared, hrv: 120)], metricPoints: [],
+            provenance: [ScoreInputProvenanceRow(day: shared, key: "recovery", sourceId: "oura-import")],
+            deviceId: computed, from: shared, to: shared)
+        _ = try await store.upsertDailyMetrics((2...8).map { stored(key(daysAgo: $0), hrv: 40) },
+                                               deviceId: active + "-noop")
+        let repo = Repository(deviceId: active)
+        repo.setStoreForTesting(store)
+        await repo.refresh()
+
+        let history = repo.chargeBaselines(scoring: key(daysAgo: 1))?.hrvHistory
+
+        XCTAssertEqual(history?.dayKeys, (2...8).reversed().map { key(daysAgo: $0) })
+    }
 }

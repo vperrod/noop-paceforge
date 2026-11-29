@@ -31,15 +31,11 @@ enum DailyTiming {
     }
 
     /// Minutes from a time of day to tonight's bedtime, on the day that runs from the wake to the bedtime; negative for a start after
-    /// bedtime. A bedtime earlier on the clock than the wake is past midnight: it ends the day, and so do the hours up to it. Any
-    /// other time before the wake is this morning.
+    /// bedtime. In the night between bed and wake, a start before the midpoint is after bed and one from the midpoint on is this
+    /// morning, whichever side of midnight bedtime falls.
     static func minutesBeforeBed(_ minutes: Int, bed: Int, wake: Int) -> Int {
-        let bed = wrap(bed)
-        let start = wrap(minutes)
-        let isPastMidnight = bed < wrap(wake)
-        let bedAt = isPastMidnight ? bed + 1440 : bed
-        let startAt = isPastMidnight && start <= bed ? start + 1440 : start
-        return bedAt - startAt
+        let afterBedSpan = max(1, (wrap(wake - bed) + 1) / 2)
+        return wrap(bed - minutes + afterBedSpan - 1) - (afterBedSpan - 1)
     }
 
     static func needsNap(asleepMin: Double?) -> Bool {

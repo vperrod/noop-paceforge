@@ -97,6 +97,23 @@ final class DailyTimingLogicTests: XCTestCase {
         XCTAssertEqual(DailyTiming.minutesBeforeBed(at(0, 15), bed: at(0, 30), wake: wake), 15)
     }
 
+    func testAClassJustAfterAPastMidnightBedtimeIsAfterBed() {
+        XCTAssertEqual(DailyTiming.minutesBeforeBed(at(1), bed: at(0, 30), wake: wake), -30)
+    }
+
+    func testFromTheMiddleOfTheNightAStartIsThisMorning() {
+        // 00:30 to 06:30: the midpoint is 03:30.
+        XCTAssertEqual(DailyTiming.minutesBeforeBed(at(3, 30), bed: at(0, 30), wake: wake), 21 * 60)
+    }
+
+    func testTheLastMinuteBeforeTheMiddleOfTheNightIsAfterBed() {
+        XCTAssertEqual(DailyTiming.minutesBeforeBed(at(3, 29), bed: at(0, 30), wake: wake), -179)
+    }
+
+    func testAStartPastMidnightSoonAfterAnEveningBedtimeIsAfterBed() {
+        XCTAssertEqual(DailyTiming.minutesBeforeBed(at(0, 30), bed: at(22, 30), wake: wake), -120)
+    }
+
     // MARK: Tonight's bedtime moment
 
     private var gregorian: Calendar {

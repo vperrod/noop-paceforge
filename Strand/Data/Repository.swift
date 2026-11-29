@@ -114,7 +114,7 @@ extension MetricSeriesResolution {
 
 /// What the Charge baselines are folded from: the imported rows, the strap's own scored rows and the two
 /// recalibration epochs.
-struct ChargeInputs: Equatable, Sendable {
+struct ChargeInputs: Equatable {
     let imported: [DailyMetric]
     let own: [DailyMetric]
     let hrvEpoch: Double
@@ -259,6 +259,10 @@ final class Repository: ObservableObject {
     /// data load on this so they reload when fresh strap data lands , `today?.day` alone is a stable
     /// date string within a day and would freeze e.g. the Today HR trend until the date rolls over.
     @Published private(set) var refreshSeq = 0
+    /// Moves on after a workout is saved, deleted, dismissed or merged. Such a write need not change the daily caches
+    /// `refresh()` compares, so a count over the workout list watches this beside `refreshSeq`.
+    @Published private(set) var workoutEditSeq = 0
+    func noteWorkoutsChanged() { workoutEditSeq += 1 }
 
     /// #989: bumped by every hydration mutation (log / edit / delete). Today's hydration card re-reads on
     /// this instead of waiting for a full `refreshSeq` data refresh, which a hydration write never causes,
@@ -401,12 +405,17 @@ final class Repository: ObservableObject {
     /// winning over the canonical import (a live/measured row beats an imported one for the same day). The
     /// single returned row per day feeds the existing imported-vs-computed `mergeDaily` unchanged.
     private func unionDailyMetrics(store: WhoopStore, from: String, to: String) async -> [DailyMetric] {
-        var byDay: [String: DailyMetric] = [:]
+        var rows: [DailyMetric] = []
         for id in importedReadIds {   // active strap FIRST → it claims each column, canonical fills its gaps
-            for m in (try? await store.dailyMetrics(deviceId: id, from: from, to: to)) ?? [] {
-                byDay[m.day] = byDay[m.day].map { Self.coalesceDay($0, m) } ?? m
-            }
+            rows += (try? await store.dailyMetrics(deviceId: id, from: from, to: to)) ?? []
         }
+        return Self.coalescedByDay(rows)
+    }
+
+    /// One row per day, oldest first: the first row of a day keeps its columns and later ones fill its gaps.
+    nonisolated static func coalescedByDay(_ rows: [DailyMetric]) -> [DailyMetric] {
+        var byDay: [String: DailyMetric] = [:]
+        for m in rows { byDay[m.day] = byDay[m.day].map { coalesceDay($0, m) } ?? m }
         return byDay.values.sorted { $0.day < $1.day }
     }
 
@@ -537,13 +546,29 @@ final class Repository: ObservableObject {
     /// Computed ("-noop") daily-metric rows across the computed union, DEDUPED per day (active strap's
     /// computed sibling wins over the canonical computed sibling).
     private func unionComputedDailyMetrics(store: WhoopStore, from: String, to: String) async -> [DailyMetric] {
-        var byDay: [String: DailyMetric] = [:]
+        Self.coalescedByDay(await computedDailyMetricsById(store: store, from: from, to: to).flatMap(\.rows))
+    }
+
+    /// Each computed id's own daily rows, in union order.
+    private func computedDailyMetricsById(store: WhoopStore, from: String,
+                                          to: String) async -> [(id: String, rows: [DailyMetric])] {
+        var parts: [(id: String, rows: [DailyMetric])] = []
         for id in computedReadIds {
-            for m in (try? await store.dailyMetrics(deviceId: id, from: from, to: to)) ?? [] {
-                byDay[m.day] = byDay[m.day].map { Self.coalesceDay($0, m) } ?? m
-            }
+            parts.append((id, (try? await store.dailyMetrics(deviceId: id, from: from, to: to)) ?? []))
         }
-        return byDay.values.sorted { $0.day < $1.day }
+        return parts
+    }
+
+    /// The computed union without the rows the wearable-import fold wrote. Each id's rows are filtered before the merge, so a
+    /// day that is import-scored under one id keeps what another id recorded itself.
+    private func ownComputedRows(store: WhoopStore,
+                                 parts: [(id: String, rows: [DailyMetric])]) async -> [DailyMetric] {
+        var own: [DailyMetric] = []
+        for part in parts {
+            let folded = await Self.importFoldDays(store: store, computedId: part.id, days: Set(part.rows.map(\.day)))
+            own += part.rows.filter { !folded.contains($0.day) }
+        }
+        return Self.coalescedByDay(own)
     }
 
     /// Computed ("-noop") sleep sessions across every registered WHOOP source, keeping ALL sessions per day
@@ -781,16 +806,15 @@ final class Repository: ObservableObject {
     /// daily metrics under the strap source, but a sideloaded/standalone HC source id is covered too).
     static let wearableImportSources = ["oura-import", "fitbit-import", "garmin-import", "oura-api", healthConnectSource]
 
-    /// Which of `days` hold a computed row the wearable-import fold wrote: another device's figures scored under
-    /// the strap's computed id. The Charge baselines (the engine's and the screens') leave them out.
-    nonisolated static func importFoldDays(store: WhoopStore, computedIds: [String],
+    /// Which of `days` hold a row under `computedId` that the wearable-import fold wrote: another device's figures scored
+    /// under the strap's computed id. The Charge baselines (the engine's and the screens') leave those rows out.
+    nonisolated static func importFoldDays(store: WhoopStore, computedId: String,
                                            days: Set<String>) async -> Set<String> {
         var found: Set<String> = []
         for source in await wearableImportSources {
             let rows = (try? await store.dailyMetrics(deviceId: source, from: "0000-01-01", to: "9999-12-31")) ?? []
             for row in rows where days.contains(row.day) {
-                for id in computedIds
-                where (try? await store.scoreInputSource(deviceId: id, day: row.day, key: "recovery")) == source {
+                if (try? await store.scoreInputSource(deviceId: computedId, day: row.day, key: "recovery")) == source {
                     found.insert(row.day)
                 }
             }
@@ -1069,7 +1093,8 @@ final class Repository: ObservableObject {
         // live data AND the canonical history both surface, deduped per day (active strap wins). Collapses to
         // a single id on a single-device install (byte-identical to before).
         let imported = await unionDailyMetrics(store: store, from: fromDay, to: toDay)
-        let computed = await unionComputedDailyMetrics(store: store, from: fromDay, to: toDay)
+        let computedParts = await computedDailyMetricsById(store: store, from: fromDay, to: toDay)
+        let computed = Self.coalescedByDay(computedParts.flatMap(\.rows))
         let apple = (try? await store.dailyMetrics(deviceId: Self.appleHealthSource, from: fromDay, to: toDay)) ?? []
         let paceForgeGarmin = (try? await store.dailyMetrics(deviceId: "paceforge-garmin",
                                                               from: fromDay, to: toDay)) ?? []
@@ -1084,9 +1109,8 @@ final class Repository: ObservableObject {
         let hrvEpoch = Baselines.hrvBaselineEpoch()
         let recoveryEpoch = Baselines.recoveryBaselineEpoch()
         // The baselines leave out the same computed rows the engine does: the ones the wearable-import fold wrote.
-        let importFold = await Self.importFoldDays(store: store, computedIds: computedReadIds,
-                                                   days: Set(computed.map(\.day)))
-        let chargeInputs = ChargeInputs(imported: imported, own: computed.filter { !importFold.contains($0.day) },
+        let ownComputed = await ownComputedRows(store: store, parts: computedParts)
+        let chargeInputs = ChargeInputs(imported: imported, own: ownComputed,
                                         hrvEpoch: hrvEpoch, recoveryEpoch: recoveryEpoch)
 
         // Export-verbatim sleep figures (long-format metricSeries rows from WhoopImporter).
@@ -3116,15 +3140,29 @@ final class Repository: ObservableObject {
     // MARK: Counting over all time (the awards)
 
     /// Every strap day ever stored, built the way `strapDays` is. `refresh(days:)` can publish a window (a finished strap sync
-    /// asks for 120 days), so a count over all time reads the store itself.
-    func fullStrapDays() async -> [DailyMetric] {
-        guard let store = await ensureStore() else { return [] }
-        let imported = await unionDailyMetrics(store: store, from: "0000-01-01", to: "9999-12-31")
-        let computed = await unionComputedDailyMetrics(store: store, from: "0000-01-01", to: "9999-12-31")
-        let sleeps = await unionComputedSleepSessions(store: store, from: 0, to: Int(Date().timeIntervalSince1970) + 86_400,
-                                                      limit: Int(Int32.max))
+    /// asks for 120 days), so a count over all time reads the store itself. nil when the store or any part of the history
+    /// cannot be read, so a partial history is never counted as the whole one.
+    func fullStrapDays() async -> [DailyMetric]? {
+        guard let store = await ensureStore() else { return nil }
+        let end = Int(Date().timeIntervalSince1970) + 86_400
+        var imported: [DailyMetric] = []
+        var computed: [DailyMetric] = []
+        var blocks: [CachedSleepSession] = []
+        do {
+            for id in importedReadIds {
+                imported += try await store.dailyMetrics(deviceId: id, from: "0000-01-01", to: "9999-12-31")
+            }
+            for id in computedReadIds {
+                computed += try await store.dailyMetrics(deviceId: id, from: "0000-01-01", to: "9999-12-31")
+            }
+            for id in rawComputedReadIds(store: store) {
+                blocks += try await store.sleepSessions(deviceId: id, from: 0, to: end, limit: Int(Int32.max))
+            }
+        } catch { return nil }
+        let rows = (imported: imported, computed: computed, blocks: blocks)
         return await Task.detached(priority: .utility) {
-            Self.mergeDaily(imported: imported, computed: computed, userEditedDays: Self.userEditedDays(sleeps))
+            Self.mergeDaily(imported: Self.coalescedByDay(rows.imported), computed: Self.coalescedByDay(rows.computed),
+                            userEditedDays: Self.userEditedDays(Self.dedupBlocks(rows.blocks)))
         }.value
     }
 
@@ -3389,6 +3427,7 @@ final class Repository: ObservableObject {
     ///  - an IMPORTED row is never passed here as `replacing` (duplicating one is a pure add), so its
     ///    history is never touched.
     func saveManualWorkout(_ row: WorkoutRow, replacing old: WorkoutRow? = nil) async {
+        defer { noteWorkoutsChanged() }
         guard let store = await ensureStore() else { return }
         if let old, WorkoutSource.classify(old.source) == .detected {
             // Write the replacement first. If that insert fails, the grandfathered source row and its
@@ -3450,6 +3489,7 @@ final class Repository: ObservableObject {
     /// compatibility and suggestion suppression, then deletes the current row so it disappears immediately.
     /// Idempotent: a span already present isn't duplicated. (#107/#2187)
     func dismissDetected(_ row: WorkoutRow) async {
+        defer { noteWorkoutsChanged() }
         guard WorkoutSource.classify(row.source) == .detected else { return }
         let token = WorkoutSource.dismissedToken(for: row)
         var spans = dismissedDetectedSpans
@@ -3465,6 +3505,7 @@ final class Repository: ObservableObject {
     /// gets a durable dismissal marker; everything else the screen can delete (manual) lives under the
     /// active strap id.
     func deleteWorkout(_ row: WorkoutRow) async {
+        defer { noteWorkoutsChanged() }
         if WorkoutSource.classify(row.source) == .detected { await dismissDetected(row); return }
         guard let store = await ensureStore() else { return }
         // Sweep every STRAP namespace, not just the active one. A manual row banked under a retained
@@ -3499,6 +3540,7 @@ final class Repository: ObservableObject {
     /// The caller runs `analyzeRecent` (rescores the merged row's strain from the strap HR, the #598
     /// pattern) + reloads afterwards.
     func mergeWorkouts(_ rows: [WorkoutRow], into merged: WorkoutRow) async {
+        defer { noteWorkoutsChanged() }
         guard rows.count >= 2 else { return }
         // Pick the richest route to carry onto the merged key BEFORE deleting the originals (the DB write
         // below doesn't drop routes, so we read + move them explicitly). Keep the longest polyline.

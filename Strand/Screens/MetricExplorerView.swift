@@ -1049,12 +1049,12 @@ struct MetricDetailView: View {
                     if metric.key == "fitness_age" {
                         // Fitness Age is COMPUTED on-device from resting HR + activity — not imported — so
                         // the generic "import your history" copy was wrong (and a dead end) here. Lead with
-                        // the same "N more nights of wear" countdown the Health hub shows, from the shared
+                        // the same nights-of-wear line the Health hub shows, from the shared
                         // engine + `fitnessReadyLeadCopy` (parity with Android's VitalDetailScreen fix).
                         // `what` is a LocalizedStringKey; the lead is an already-resolved String, so wrap
                         // it in an interpolation (renders verbatim) rather than passing it as a lookup key.
                         VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-                            ComingSoon(what: "\(fitnessReadyLeadCopy(rhrDays: IntelligenceEngine.weeklyRowDays(repo.strapDays, today: Repository.localDayKey(Date())).compactMap { $0.restingHr }.count, hasAge: profile.age > 0, hasSex: !profile.sex.isEmpty))", symbol: "figure.run")
+                            ComingSoon(what: "\(fitnessReadyLeadCopy(rhrDays: IntelligenceEngine.weeklyRowDays(repo.strapDays, today: Repository.localDayKey(Date())).compactMap { $0.restingHr }.count, hasAge: profile.age > 0, hasSex: !profile.sex.isEmpty, weekEnding: IntelligenceEngine.saturdayKey(onOrBefore: Repository.localDayKey(Date()))))", symbol: "figure.run")
                             // Force the weekly recompute NOW from stored data (works offline), then re-read.
                             if refreshing {
                                 ProgressView().controlSize(.small).tint(StrandPalette.accent)
