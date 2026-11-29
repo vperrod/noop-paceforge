@@ -128,8 +128,8 @@ struct AwardLedger: Codable, Equatable {
     var pending: [AwardCelebration] = []
 
     /// Takes in one reading of the whole history and returns its counts. The first count of each award only saves the step it
-    /// reaches. After that a newly reached step is queued when the days before the install day do not reach it on their own, so
-    /// the install day itself can earn one. Several steps at once queue the highest. An award that cannot be counted is left alone.
+    /// reaches. After that, every newly reached step above the saved highest AND above what the days before the install day
+    /// reach on their own is queued, lowest first. The install day itself can earn one. An award that cannot be counted is left alone.
     mutating func record(days: [AwardDay], activityDays: [String]?, today: String) -> AwardCounts {
         let counts = Awards.counts(days: days, activities: activityDays?.count, today: today)
         let installed = installDay
@@ -138,9 +138,16 @@ struct AwardLedger: Codable, Equatable {
         for kind in AwardKind.allCases {
             guard let count = counts.totals[kind] else { continue }
             let isFirstCount = self.counted.insert(kind.rawValue).inserted
-            guard let step = Awards.level(count, kind), step > highest[kind.rawValue] ?? 0 else { continue }
-            highest[kind.rawValue] = step
-            if !isFirstCount, step > earlier.totals[kind] ?? 0 { pending.append(AwardCelebration(kind: kind, step: step)) }
+            let savedHighest = highest[kind.rawValue] ?? 0
+            let earlierLevel = earlier.totals[kind] ?? 0
+            if let newHighest = Awards.level(count, kind), newHighest > savedHighest {
+                highest[kind.rawValue] = newHighest
+                if !isFirstCount {
+                    for step in kind.steps where step > savedHighest && step > earlierLevel && step <= newHighest {
+                        pending.append(AwardCelebration(kind: kind, step: step))
+                    }
+                }
+            }
         }
         return counts
     }

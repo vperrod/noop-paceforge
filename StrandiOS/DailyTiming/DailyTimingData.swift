@@ -11,6 +11,10 @@ struct TimingSession: Equatable, Identifiable {
     var durationMin: Int?
     /// A booked class: the only kind the usual class slot speaks for.
     var isClass: Bool
+    /// Whether the session is marked optional by the plan.
+    var isOptional: Bool = false
+
+    var label: String { isOptional ? "\(name), optional" : name }
 
     /// The server's own definition of a booked class (season_doc `_classes`).
     static let classKinds: Set<String> = ["class_session", "hyrox_mixed"]
@@ -33,7 +37,7 @@ struct DailyTimingData {
     var wokeAt: Int?
     var asleepMin: Double?
     var pattern: DailyTiming.Pattern
-    /// The two newest answers to "Did you eat close to bedtime?".
+    /// All answers to "Did you eat close to bedtime?" from the last 14 days (today-13 to today), newest first.
     var ateClose: [TimingJournalLine] = []
     var todaySessions: [TimingSession] = []
     var tomorrowSessions: [TimingSession] = []
@@ -137,15 +141,16 @@ enum DailyTimingLoader {
 
         let meals = await repo.journalEntries(days: DailyTiming.patternNights)
             .filter { $0.question == mealQuestion }
+            .filter { $0.day >= DailyTiming.addDays(today, -13) && $0.day <= today }
             .sorted { $0.day > $1.day }
-            .prefix(2)
             .map { TimingJournalLine(day: $0.day, yes: $0.answeredYes) }
 
         let snapshot = PFUnified.model.snapshot
         func sessions(_ day: String) -> [TimingSession] {
-            (snapshot?.sessions ?? []).filter { $0.date == day && $0.status != "optional" }.map {
+            (snapshot?.sessions ?? []).filter { $0.date == day }.map {
                 TimingSession(id: $0.id, name: $0.name ?? "Session", durationMin: $0.durationMin.map { Int($0) },
-                              isClass: TimingSession.classKinds.contains($0.kind ?? ""))
+                              isClass: TimingSession.classKinds.contains($0.kind ?? ""),
+                              isOptional: ($0.status ?? "") == "optional")
             }
         }
 

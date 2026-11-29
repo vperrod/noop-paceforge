@@ -99,14 +99,14 @@ struct TimingCueText: Equatable {
                                  sub: data.isShortNight ? "No coffee nap after this" : "\(coffeeLead) before bed",
                                  strength: "Weak as a fixed time", symbol: "cup.and.saucer.fill", color: NoopLook.zones[3])
         case .session:
-            let name = data.todayClass?.name ?? "Class"
+            let name = data.todayClass?.label ?? "Class"
             return TimingCueText(title: name,
                                  sub: classOverride == nil ? "Usual class time, not booked" : "Your time for today",
                                  strength: nil, symbol: "figure.run", color: NoopLook.effort)
         case .hardTraining:
             let untimed = data.todaySessions.first { !$0.isClass || data.classStart(override: classOverride) == nil }
             return TimingCueText(title: "Hard training done by",
-                                 sub: untimed.map { "\($0.name) today has no time set" } ?? "4 h before bed",
+                                 sub: untimed.map { "\($0.label) today has no time set" } ?? "4 h before bed",
                                  strength: "Moderate", symbol: "flame.fill", color: NoopLook.effort)
         case .dimLights:
             return TimingCueText(title: "Dim the lights", sub: "3 h before bed", strength: "Moderate",
@@ -300,16 +300,15 @@ struct DailyTimingScreen: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("timing-meals")
-            if DailyTiming.isWeekend(data.tomorrow) {
-                PFDivider529()
-                NavigationLink {
-                    TimingWeekendScreen(data: data)
-                } label: {
-                    PFRow529(title: "Tomorrow's timing", sub: "Your weekend pattern", showsChevron: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("timing-weekend")
+            PFDivider529()
+            NavigationLink {
+                TimingWeekendScreen(data: data)
+            } label: {
+                let isWeekend = DailyTiming.isWeekend(data.tomorrow)
+                PFRow529(title: "Tomorrow's timing", sub: isWeekend ? "Your weekend pattern" : "Your wake pattern", showsChevron: true)
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("timing-weekend")
         }
         .planCard529()
     }
@@ -504,7 +503,7 @@ struct TimingWeekendScreen: View {
                 line("Nothing on the plan.")
             }
             ForEach(data.tomorrowSessions) { session in
-                Text([session.name, session.durationMin.map { "\($0) min" }].compactMap { $0 }.joined(separator: ", "))
+                Text([session.label, session.durationMin.map { "\($0) min" }].compactMap { $0 }.joined(separator: ", "))
                     .font(PFPlanFont543.text(15, weight: .semibold))
                     .foregroundStyle(NoopLook.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -543,7 +542,7 @@ struct TimingSessionScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             if let session = data.todayClass, let start = data.classStart(override: override) {
                 let duration = data.classDuration(session)
-                Text([session.name, duration.map { "\($0) min" }].compactMap { $0 }.joined(separator: ", "))
+                Text([session.label, duration.map { "\($0) min" }].compactMap { $0 }.joined(separator: ", "))
                     .font(PFPlanFont543.text(13.5))
                     .foregroundStyle(NoopLook.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
