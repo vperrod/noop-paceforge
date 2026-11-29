@@ -905,6 +905,7 @@ final class AppModel: ObservableObject {
         // unconditional assign re-renders every bpm observer (Live, menu bar, widgets) for nothing.
         let smoothed = vals.isEmpty ? nil : Int(vals[vals.count / 2].rounded())
         if bpm != smoothed { bpm = smoothed }
+        HeartRateAlertCenter.feed(bpm: smoothed, eligible: live.bonded && live.worn && activeWorkout == nil)
         captureWorkoutSample()
         evaluateStress()
     }
@@ -1201,6 +1202,7 @@ final class AppModel: ObservableObject {
     func resetSmoothing() {
         hrWindow.removeAll()
         bpm = nil
+        HeartRateAlertCenter.feed(bpm: nil, eligible: false)
     }
 
     /// The unit-tested `StressOnsetDetector` decides whether to offer a 60-s guided breath. On a fresh,

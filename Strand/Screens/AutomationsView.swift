@@ -61,6 +61,7 @@ struct AutomationsView: View {
             hapticsCard
             wearCard
             coachingCard
+            HeartRateAlertCard()
             // #766: the strap's silent wake-alarm card used to sit here, which let users conflate it with
             // the wind-down reminder. It's moved to the dedicated Alarms screen (SmartAlarmView) so every
             // wake/wind-down control lives in one place. Automations is just inputs-to-actions now.
@@ -525,7 +526,7 @@ private struct BondStatePill: View {
 
 // MARK: - Local section + row (mirrors the settings idiom)
 
-private struct Section2<Content: View>: View {
+struct Section2<Content: View>: View {
     let icon: String; let title: String; var blurb: String? = nil
     /// When this automation is enabled the card carries a brighter brand-green wash; otherwise a
     /// faint one — so an active automation reads at a glance. Presentation-only.
