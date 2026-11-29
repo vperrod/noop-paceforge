@@ -12,6 +12,94 @@ final class DailyTimingLogicTests: XCTestCase {
                          asleepMin: asleep, sessionStart: session)
     }
 
+    // MARK: usualSlots
+
+    private func slot(_ h: Int, _ m: Int = 0, _ dur: Int? = nil) -> PFClassSlot {
+        PFClassSlot(startMinutes: at(h, m), minutes: dur)
+    }
+
+    private func classSession(id: String, name: String = "Class") -> TimingSession {
+        TimingSession(id: id, name: name, durationMin: nil, isClass: true)
+    }
+
+    private func nonClassSession(id: String, name: String = "Run") -> TimingSession {
+        TimingSession(id: id, name: name, durationMin: nil, isClass: false)
+    }
+
+    func testUsualSlotsTwoSessionsTwoSlots() {
+        let data = DailyTimingData(today: "2030-03-13", bed: at(22), bedDate: Date(), bedSource: "", plannerWake: wake,
+                                   wokeAt: wake, asleepMin: 450, pattern: .init(weekdayWake: wake, weekendWake: wake, weekdayNights: 0, weekendNights: 0),
+                                   todaySessions: [], tomorrowSessions: [],
+                                   classSlots: ["wed": [slot(7), slot(18)]], race: nil)
+        let sessions = [classSession(id: "s1"), classSession(id: "s2")]
+        let result = data.usualSlots(for: sessions, on: "2030-03-13")
+        XCTAssertEqual(result["s1"], [slot(7)])
+        XCTAssertEqual(result["s2"], [slot(18)])
+    }
+
+    func testUsualSlotsOneSessionTwoSlots() {
+        let data = DailyTimingData(today: "2030-03-13", bed: at(22), bedDate: Date(), bedSource: "", plannerWake: wake,
+                                   wokeAt: wake, asleepMin: 450, pattern: .init(weekdayWake: wake, weekendWake: wake, weekdayNights: 0, weekendNights: 0),
+                                   todaySessions: [], tomorrowSessions: [],
+                                   classSlots: ["wed": [slot(7), slot(18)]], race: nil)
+        let sessions = [classSession(id: "s1")]
+        let result = data.usualSlots(for: sessions, on: "2030-03-13")
+        XCTAssertEqual(result["s1"], [slot(7), slot(18)])
+    }
+
+    func testUsualSlotsTwoSessionsOneSlot() {
+        let data = DailyTimingData(today: "2030-03-13", bed: at(22), bedDate: Date(), bedSource: "", plannerWake: wake,
+                                   wokeAt: wake, asleepMin: 450, pattern: .init(weekdayWake: wake, weekendWake: wake, weekdayNights: 0, weekendNights: 0),
+                                   todaySessions: [], tomorrowSessions: [],
+                                   classSlots: ["wed": [slot(7)]], race: nil)
+        let sessions = [classSession(id: "s1"), classSession(id: "s2")]
+        let result = data.usualSlots(for: sessions, on: "2030-03-13")
+        XCTAssertEqual(result["s1"], [slot(7)])
+        XCTAssertNil(result["s2"])
+    }
+
+    func testUsualSlotsOneSessionOneSlot() {
+        let data = DailyTimingData(today: "2030-03-13", bed: at(22), bedDate: Date(), bedSource: "", plannerWake: wake,
+                                   wokeAt: wake, asleepMin: 450, pattern: .init(weekdayWake: wake, weekendWake: wake, weekdayNights: 0, weekendNights: 0),
+                                   todaySessions: [], tomorrowSessions: [],
+                                   classSlots: ["wed": [slot(7)]], race: nil)
+        let sessions = [classSession(id: "s1")]
+        let result = data.usualSlots(for: sessions, on: "2030-03-13")
+        XCTAssertEqual(result["s1"], [slot(7)])
+    }
+
+    func testUsualSlotsNoSlots() {
+        let data = DailyTimingData(today: "2030-03-13", bed: at(22), bedDate: Date(), bedSource: "", plannerWake: wake,
+                                   wokeAt: wake, asleepMin: 450, pattern: .init(weekdayWake: wake, weekendWake: wake, weekdayNights: 0, weekendNights: 0),
+                                   todaySessions: [], tomorrowSessions: [],
+                                   classSlots: [:], race: nil)
+        let sessions = [classSession(id: "s1"), classSession(id: "s2")]
+        let result = data.usualSlots(for: sessions, on: "2030-03-13")
+        XCTAssertTrue(result.isEmpty)
+    }
+
+    func testUsualSlotsIgnoresNonClassSessions() {
+        let data = DailyTimingData(today: "2030-03-13", bed: at(22), bedDate: Date(), bedSource: "", plannerWake: wake,
+                                   wokeAt: wake, asleepMin: 450, pattern: .init(weekdayWake: wake, weekendWake: wake, weekdayNights: 0, weekendNights: 0),
+                                   todaySessions: [], tomorrowSessions: [],
+                                   classSlots: ["wed": [slot(7), slot(18)]], race: nil)
+        let sessions = [nonClassSession(id: "r1"), classSession(id: "s1"), nonClassSession(id: "r2")]
+        let result = data.usualSlots(for: sessions, on: "2030-03-13")
+        XCTAssertEqual(result["s1"], [slot(7)])
+        XCTAssertNil(result["r1"])
+        XCTAssertNil(result["r2"])
+    }
+
+    func testUsualSlotsWrongDayReturnsEmpty() {
+        let data = DailyTimingData(today: "2030-03-13", bed: at(22), bedDate: Date(), bedSource: "", plannerWake: wake,
+                                   wokeAt: wake, asleepMin: 450, pattern: .init(weekdayWake: wake, weekendWake: wake, weekdayNights: 0, weekendNights: 0),
+                                   todaySessions: [], tomorrowSessions: [],
+                                   classSlots: ["wed": [slot(7)]], race: nil)
+        let sessions = [classSession(id: "s1")]
+        let result = data.usualSlots(for: sessions, on: "2030-03-14") // Thursday, not Wednesday
+        XCTAssertTrue(result.isEmpty)
+    }
+
     func testCuesCountBackFromBedtimeWithDaylightFirst() {
         XCTAssertEqual(cues(bed: at(22, 30)).map { "\($0.kind.rawValue) \($0.minutes.map(DailyTiming.clock) ?? "-")" },
                        ["daylight -", "coffee 11:30", "hardTraining 18:30", "dimLights 19:30", "bed 22:30"])

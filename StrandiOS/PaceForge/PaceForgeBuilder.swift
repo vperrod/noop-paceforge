@@ -602,15 +602,16 @@ enum PFBuilder {
 
     // MARK: Today
 
-    private static func classSlots(_ routine: PFJ) -> [String: PFClassSlot] {
-        var out: [String: PFClassSlot] = [:]
+    private static func classSlots(_ routine: PFJ) -> [String: [PFClassSlot]] {
+        var out: [String: [PFClassSlot]] = [:]
         for day in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] {
+            var slots: [PFClassSlot] = []
             for slot in routine[day].array where slot["kind"].string == "class" {
                 let clock = (slot["start"].string ?? "").split(separator: ":").compactMap { Int($0) }
                 guard clock.count == 2, (0..<24).contains(clock[0]), (0..<60).contains(clock[1]) else { continue }
-                out[day] = PFClassSlot(startMinutes: clock[0] * 60 + clock[1], minutes: slot["minutes"].int)
-                break
+                slots.append(PFClassSlot(startMinutes: clock[0] * 60 + clock[1], minutes: slot["minutes"].int))
             }
+            if !slots.isEmpty { out[day] = slots }
         }
         return out
     }

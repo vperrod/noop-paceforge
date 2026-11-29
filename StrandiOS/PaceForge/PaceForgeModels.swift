@@ -73,8 +73,8 @@ struct PFSnapshot {
     /// The Garmin profile, PaceForge's race forecast and the filed benchmarks (`profile.json`, `analytics.json`, `benchmarks.json`); nil when the server has none of them.
     var athleteDocs: PFAthleteDocs?
 
-    /// The usual class slot of each weekday ("mon" ... "sun") from `state.settings.routine`; the first class of a day.
-    var classSlots: [String: PFClassSlot] = [:]
+    /// Every usual class slot of each weekday ("mon" ... "sun") from `state.settings.routine` in listed order; days with no classes are omitted.
+    var classSlots: [String: [PFClassSlot]] = [:]
 
     /// The rides of one day.
     func rides(on date: String) -> [PFRide] { rides.filter { $0.date == date } }

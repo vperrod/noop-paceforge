@@ -41,8 +41,8 @@ struct DailyTimingData {
     var ateClose: [TimingJournalLine] = []
     var todaySessions: [TimingSession] = []
     var tomorrowSessions: [TimingSession] = []
-    /// The usual class slot of each weekday ("mon" ... "sun") from the PaceForge settings.
-    var classSlots: [String: PFClassSlot] = [:]
+    /// The usual class slots of each weekday ("mon" ... "sun") from the PaceForge settings.
+    var classSlots: [String: [PFClassSlot]] = [:]
     var race: PFNextRace?
 
     /// The bed line when PaceForge's need sets it. No-break spaces keep the duration on one line.
@@ -60,7 +60,29 @@ struct DailyTimingData {
         DailyTiming.weekday(day).map { ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][$0 - 1] }
     }
 
-    func usualSlot(_ day: String) -> PFClassSlot? { Self.weekdayKey(day).flatMap { classSlots[$0] } }
+    func usualSlot(_ day: String) -> PFClassSlot? { Self.weekdayKey(day).flatMap { classSlots[$0]?.first } }
+
+    /// Maps class sessions to the day's usual slots.
+    /// - Only sessions with `isClass`, in the given order.
+    /// - The nth class session gets the nth slot of that weekday.
+    /// - A class session with no slot left gets no entry.
+    /// - With two or more class sessions, unused slots are ignored.
+    /// - EXCEPTION: exactly one class session and two or more slots -> that session gets ALL the slots.
+    func usualSlots(for sessions: [TimingSession], on day: String) -> [String: [PFClassSlot]] {
+        let key = Self.weekdayKey(day)
+        guard let key, let daySlots = classSlots[key], !daySlots.isEmpty else { return [:] }
+        let classSessions = sessions.filter(\.isClass)
+        var result: [String: [PFClassSlot]] = [:]
+        if classSessions.count == 1, daySlots.count >= 2, let session = classSessions.first {
+            result[session.id] = daySlots
+        } else {
+            for (idx, session) in classSessions.enumerated() {
+                guard idx < daySlots.count else { break }
+                result[session.id] = [daySlots[idx]]
+            }
+        }
+        return result
+    }
 
     /// Today's booked class, the one the usual slot gives a time to.
     var todayClass: TimingSession? { todaySessions.first(where: \.isClass) }
@@ -202,8 +224,8 @@ enum DailyTimingFixture {
             ateClose: [TimingJournalLine(day: "2030-03-12", yes: true), TimingJournalLine(day: "2030-03-11", yes: false)],
             todaySessions: [variant == "evening" ? hyrox : strength],
             tomorrowSessions: weekend ? [saturday] : [],
-            classSlots: ["wed": PFClassSlot(startMinutes: 18 * 60 + 20, minutes: 50),
-                         "sat": PFClassSlot(startMinutes: 8 * 60 + 30, minutes: 50)],
+            classSlots: ["wed": [PFClassSlot(startMinutes: 18 * 60 + 20, minutes: 50)],
+                         "sat": [PFClassSlot(startMinutes: 8 * 60 + 30, minutes: 50)]],
             race: PFNextRace(name: "Synthetic HYROX race", date: "2030-04-02", daysOut: 20, goalTime: nil))
         if variant == "nodata" {
             data.wokeAt = nil
