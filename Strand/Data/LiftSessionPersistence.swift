@@ -128,7 +128,7 @@ enum LiftSessionPersistence {
         decode(d.data(forKey: defaultsKey))
     }
 
-    /// A stored session that is not finished: a lift is under way, or ended and not yet saved or discarded.
+    /// A stored session that is not finished: a lift is under way.
     static func isInFlight(in d: UserDefaults = .standard) -> Bool {
         load(from: d).map { $0.stage.kind != "finished" } ?? false
     }
