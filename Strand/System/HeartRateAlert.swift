@@ -95,6 +95,7 @@ struct HeartRateAlertMonitor {
             switch side {
             case .high: return .high(limit: limits.high, minutes: limits.minutes)
             case .low: return .low(limit: limits.low, minutes: limits.minutes)
+            case nil: break
             }
         }
 
