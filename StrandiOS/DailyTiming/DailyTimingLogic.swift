@@ -114,6 +114,15 @@ enum DailyTiming {
             && gapToBed(start: start, durationMin: durationMin, bed: bed, wake: wake) < hardTrainingLeadMin
     }
 
+    // MARK: - Class slots
+
+    /// The nth class gets the nth usual slot; a class with no slot left gets none, and spare slots are ignored. The one
+    /// exception: a single class and several slots gets them all, because which one it is cannot be known.
+    static func matchClassSlots<Slot>(_ classIds: [String], _ slots: [Slot]) -> [String: [Slot]] {
+        if classIds.count == 1, slots.count >= 2 { return [classIds[0]: slots] }
+        return Dictionary(zip(classIds, slots).map { ($0, [$1]) }, uniquingKeysWith: { first, _ in first })
+    }
+
     // MARK: - Days
 
     private static let utc: Calendar = {
