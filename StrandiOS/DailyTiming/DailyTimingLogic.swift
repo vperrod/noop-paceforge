@@ -30,8 +30,17 @@ enum DailyTiming {
         return m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60)"
     }
 
-    /// Minutes from a time of day forward round the clock to bedtime.
-    static func minutesBeforeBed(_ minutes: Int, bed: Int) -> Int { wrap(bed - minutes) }
+    /// Minutes from a time of day to tonight's bedtime, on the day that runs from the wake to the bedtime; negative for a start after
+    /// bedtime. A bedtime earlier on the clock than the wake is past midnight: it ends the day, and so do the hours up to it. Any
+    /// other time before the wake is this morning.
+    static func minutesBeforeBed(_ minutes: Int, bed: Int, wake: Int) -> Int {
+        let bed = wrap(bed)
+        let start = wrap(minutes)
+        let isPastMidnight = bed < wrap(wake)
+        let bedAt = isPastMidnight ? bed + 1440 : bed
+        let startAt = isPastMidnight && start <= bed ? start + 1440 : start
+        return bedAt - startAt
+    }
 
     static func needsNap(asleepMin: Double?) -> Bool {
         guard let asleepMin else { return false }
@@ -50,8 +59,9 @@ enum DailyTiming {
         var minutes: Int?
     }
 
-    /// The day's cues: daylight first (no time), then the timed ones in the order they come on the way to bed.
-    static func cues(bed: Int, coffeeCutoff: Int, asleepMin: Double?, sessionStart: Int?) -> [Cue] {
+    /// The day's cues: daylight first (no time), then the timed ones in the order they come from the wake to bed, and anything that
+    /// starts after bedtime behind the bed line.
+    static func cues(bed: Int, wake: Int, coffeeCutoff: Int, asleepMin: Double?, sessionStart: Int?) -> [Cue] {
         var timed = [
             Cue(kind: .coffee, minutes: wrap(coffeeCutoff)),
             Cue(kind: .hardTraining, minutes: wrap(bed - hardTrainingLeadMin)),
@@ -59,25 +69,42 @@ enum DailyTiming {
         ]
         if needsNap(asleepMin: asleepMin) { timed.append(Cue(kind: .nap, minutes: napStartMin)) }
         if let sessionStart { timed.append(Cue(kind: .session, minutes: wrap(sessionStart))) }
-        timed.sort { minutesBeforeBed($0.minutes ?? bed, bed: bed) > minutesBeforeBed($1.minutes ?? bed, bed: bed) }
-        return [Cue(kind: .daylight, minutes: nil)] + timed + [Cue(kind: .bed, minutes: wrap(bed))]
+        func before(_ cue: Cue) -> Int { minutesBeforeBed(cue.minutes ?? bed, bed: bed, wake: wake) }
+        timed.sort { before($0) > before($1) }
+        return [Cue(kind: .daylight, minutes: nil)] + timed.filter { before($0) >= 0 }
+            + [Cue(kind: .bed, minutes: wrap(bed))] + timed.filter { before($0) < 0 }
     }
 
     /// The first timed cue still ahead of `now`, bed left out (the Today card states bedtime on its own line).
-    static func nextCue(_ cues: [Cue], bed: Int, bedDate: Date, now: Date) -> Cue? {
+    static func nextCue(_ cues: [Cue], bed: Int, wake: Int, bedDate: Date, now: Date) -> Cue? {
         cues.first { cue in
             guard cue.kind != .bed, let minutes = cue.minutes else { return false }
-            return bedDate.addingTimeInterval(-Double(minutesBeforeBed(minutes, bed: bed)) * 60) > now
+            return bedDate.addingTimeInterval(-Double(minutesBeforeBed(minutes, bed: bed, wake: wake)) * 60) > now
         }
     }
 
-    /// Minutes from the end of a session to bedtime; negative when it ends after bedtime.
-    static func gapToBed(start: Int, durationMin: Int, bed: Int) -> Int {
-        minutesBeforeBed(start, bed: bed) - durationMin
+    /// Tonight's bedtime moment. Up before the planner's wake time, the planner still counts to this morning, and tonight's bedtime
+    /// is the one after this morning's wake. The wake is placed on `wakeDay`, the day last night belongs to, not on the clock's
+    /// date: before 04:00 that day is still yesterday. `calendar` must be Gregorian, like the day keys.
+    static func bedDate(planned: Date, wakeDay: String, wakeMinutes: Int, calendar: Calendar) -> Date {
+        let parts = wakeDay.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3,
+              let woke = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2],
+                                                            hour: wakeMinutes / 60, minute: wakeMinutes % 60)),
+              planned < woke else { return planned }
+        return calendar.date(byAdding: .day, value: 1, to: planned) ?? planned
     }
 
-    static func endsInsideHardWindow(start: Int, durationMin: Int, bed: Int) -> Bool {
-        gapToBed(start: start, durationMin: durationMin, bed: bed) < hardTrainingLeadMin
+    /// Minutes from the end of a session to bedtime; negative when it ends after bedtime.
+    static func gapToBed(start: Int, durationMin: Int, bed: Int, wake: Int) -> Int {
+        minutesBeforeBed(start, bed: bed, wake: wake) - durationMin
+    }
+
+    /// A session that starts before bed and ends less than 4 h before it, or after it. One that starts after bedtime is not
+    /// "before bed" at all.
+    static func endsInsideHardWindow(start: Int, durationMin: Int, bed: Int, wake: Int) -> Bool {
+        minutesBeforeBed(start, bed: bed, wake: wake) >= 0
+            && gapToBed(start: start, durationMin: durationMin, bed: bed, wake: wake) < hardTrainingLeadMin
     }
 
     // MARK: - Days

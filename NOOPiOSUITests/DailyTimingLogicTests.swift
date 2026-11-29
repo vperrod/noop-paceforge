@@ -5,8 +5,10 @@ import XCTest
 final class DailyTimingLogicTests: XCTestCase {
     private func at(_ hour: Int, _ minute: Int = 0) -> Int { hour * 60 + minute }
 
+    private var wake: Int { at(6, 30) }
+
     private func cues(bed: Int, asleep: Double? = 450, session: Int? = nil) -> [DailyTiming.Cue] {
-        DailyTiming.cues(bed: bed, coffeeCutoff: CaffeineDecay.cutoffMinutesSinceMidnight(bedtimeMinutes: bed),
+        DailyTiming.cues(bed: bed, wake: wake, coffeeCutoff: CaffeineDecay.cutoffMinutesSinceMidnight(bedtimeMinutes: bed),
                          asleepMin: asleep, sessionStart: session)
     }
 
@@ -43,25 +45,80 @@ final class DailyTimingLogicTests: XCTestCase {
         let bedDate = Date(timeIntervalSince1970: 1_900_000_000)
         // Five hours before a 00:30 bedtime it is 19:30: coffee (13:30) is gone, hard training (20:30) is next.
         let now = bedDate.addingTimeInterval(-5 * 3_600)
-        XCTAssertEqual(DailyTiming.nextCue(cues(bed: bed), bed: bed, bedDate: bedDate, now: now)?.kind, .hardTraining)
+        XCTAssertEqual(DailyTiming.nextCue(cues(bed: bed), bed: bed, wake: wake, bedDate: bedDate, now: now)?.kind, .hardTraining)
     }
 
     func testAfterTheLastCueThereIsNoNextOne() {
         let bed = at(22, 30)
         let bedDate = Date(timeIntervalSince1970: 1_900_000_000)
-        XCTAssertNil(DailyTiming.nextCue(cues(bed: bed), bed: bed, bedDate: bedDate, now: bedDate.addingTimeInterval(-3_600)))
+        XCTAssertNil(DailyTiming.nextCue(cues(bed: bed), bed: bed, wake: wake, bedDate: bedDate,
+                                         now: bedDate.addingTimeInterval(-3_600)))
     }
 
     func testAnEveningSessionStatesTheGapToBed() {
-        XCTAssertEqual(DailyTiming.gapToBed(start: at(18), durationMin: 40, bed: at(21, 30)), 170)
+        XCTAssertEqual(DailyTiming.gapToBed(start: at(18), durationMin: 40, bed: at(21, 30), wake: wake), 170)
     }
 
     func testASessionAcrossMidnightEndsAfterBed() {
-        XCTAssertEqual(DailyTiming.gapToBed(start: at(23, 30), durationMin: 90, bed: at(0, 30)), -30)
+        XCTAssertEqual(DailyTiming.gapToBed(start: at(23, 30), durationMin: 90, bed: at(0, 30), wake: wake), -30)
     }
 
     func testASessionEndingExactlyFourHoursBeforeBedIsOutsideTheWindow() {
-        XCTAssertFalse(DailyTiming.endsInsideHardWindow(start: at(18), durationMin: 30, bed: at(22, 30)))
+        XCTAssertFalse(DailyTiming.endsInsideHardWindow(start: at(18), durationMin: 30, bed: at(22, 30), wake: wake))
+    }
+
+    // MARK: A start after bedtime
+
+    func testAClassStartingAfterBedtimeComesAfterTheBedLine() {
+        XCTAssertEqual(cues(bed: at(22, 30), session: at(23, 30)).map(\.kind),
+                       [.daylight, .coffee, .hardTraining, .dimLights, .bed, .session])
+    }
+
+    func testAClassStartingAfterBedtimeEndsAfterBedNotADayEarlier() {
+        XCTAssertEqual(DailyTiming.gapToBed(start: at(23, 30), durationMin: 45, bed: at(22, 30), wake: wake), -105)
+    }
+
+    func testAClassStartingAfterBedtimeIsNotCalledUnderFourHoursBeforeBed() {
+        XCTAssertFalse(DailyTiming.endsInsideHardWindow(start: at(23, 30), durationMin: 45, bed: at(22, 30), wake: wake))
+    }
+
+    func testAClassStartingAfterBedtimeIsStillAheadAtBedtime() {
+        let bed = at(22, 30)
+        let bedDate = Date(timeIntervalSince1970: 1_900_000_000)
+        XCTAssertEqual(DailyTiming.nextCue(cues(bed: bed, session: at(23, 30)), bed: bed, wake: wake, bedDate: bedDate,
+                                           now: bedDate)?.kind, .session)
+    }
+
+    func testAClassBeforeTheWakeIsThisMorning() {
+        XCTAssertEqual(cues(bed: at(22, 30), session: at(6)).first { $0.kind != .daylight }?.kind, .session)
+    }
+
+    func testBeforeAPastMidnightBedtimeTheLastHoursBelongToTheSameDay() {
+        XCTAssertEqual(DailyTiming.minutesBeforeBed(at(0, 15), bed: at(0, 30), wake: wake), 15)
+    }
+
+    // MARK: Tonight's bedtime moment
+
+    private var gregorian: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        return calendar
+    }
+
+    private func moment(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+        gregorian.date(from: DateComponents(year: 2030, month: 3, day: day, hour: hour, minute: minute)) ?? .distantPast
+    }
+
+    func testAfterMidnightYesterdaysWakeDoesNotMoveBedtimeByADay() {
+        // 02:00 on the 13th: last night still belongs to the 12th, and its bedtime stays on the 12th.
+        XCTAssertEqual(DailyTiming.bedDate(planned: moment(12, 21, 50), wakeDay: "2030-03-12", wakeMinutes: at(5, 20),
+                                           calendar: gregorian), moment(12, 21, 50))
+    }
+
+    func testUpBeforeThePlannersWakeTheBedtimeIsTonights() {
+        // 05:30 on the 13th, awake since 05:20, with the planner still counting to this morning.
+        XCTAssertEqual(DailyTiming.bedDate(planned: moment(12, 21, 50), wakeDay: "2030-03-13", wakeMinutes: at(5, 20),
+                                           calendar: gregorian), moment(13, 21, 50))
     }
 
     func testAnEarlyStartMovesOneHourADayAndTheRemainderLast() {

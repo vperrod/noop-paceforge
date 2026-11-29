@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import StrandDesign
 import StrandAnalytics
@@ -14,16 +15,21 @@ private struct DailyTimingHost<Content: View>: View {
     @EnvironmentObject private var behavior: BehaviorStore
     @ObservedObject private var intel = PFDailyIntelStore.shared
     @ObservedObject private var model = PFUnified.model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var data: DailyTimingData?
     @State private var classOverride: Int?
+    @State private var planSettings = ""
+    /// Counts the returns to the app: time has passed, so the plan is read again.
+    @State private var returns = 0
 
     private var alarmMinutes: Int? { behavior.smartAlarmEnabled ? behavior.smartAlarmMinutes : nil }
     private var loadKey: String {
         "\(repo.refreshSeq)|\(alarmMinutes ?? -1)|\(intel.intel?.generatedAt ?? "")|\(model.snapshot?.generatedAt ?? "")"
+            + "|\(planSettings)|\(returns)"
     }
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
             if let data {
                 content(data, classOverride)
             } else {
@@ -36,7 +42,23 @@ private struct DailyTimingHost<Content: View>: View {
             data = loaded
             classOverride = TimingClassTimeStore.minutes(loaded.today)
         }
-        .onAppear { if let day = data?.today { classOverride = TimingClassTimeStore.minutes(day) } }
+        .onAppear {
+            planSettings = DailyTimingLoader.settingsSignature
+            if let day = data?.today { classOverride = TimingClassTimeStore.minutes(day) }
+        }
+        // The notification covers every stored value; only a change to the plan's own settings is assigned.
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            let current = DailyTimingLoader.settingsSignature
+            if current != planSettings { planSettings = current }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            returns += 1
+            Task {
+                await intel.refreshIfStale()
+                await model.refreshIfStale()
+            }
+        }
         // Beside the load, never ahead of it.
         .task {
             await intel.refreshIfStale()
@@ -141,13 +163,17 @@ struct TimingCueRow: View {
 struct DailyTimingTodayCard: View {
     var body: some View {
         DailyTimingHost { data, classOverride in
-            card(data, classOverride)
+            // "Next" moves on as the day does.
+            TimelineView(.everyMinute) { timeline in
+                card(data, classOverride, now: timeline.date)
+            }
         }
     }
 
-    private func card(_ data: DailyTimingData, _ classOverride: Int?) -> some View {
+    private func card(_ data: DailyTimingData, _ classOverride: Int?, now: Date) -> some View {
         let next = data.hasLastNight
-            ? DailyTiming.nextCue(data.cues(classOverride: classOverride), bed: data.bed, bedDate: data.bedDate, now: data.now)
+            ? DailyTiming.nextCue(data.cues(classOverride: classOverride), bed: data.bed, wake: data.dayWake,
+                                  bedDate: data.bedDate, now: now)
             : nil
         return NavigationLink(value: TabRoute.dailyTiming) {
             VStack(alignment: .leading, spacing: 0) {
@@ -560,7 +586,7 @@ struct TimingSessionScreen: View {
     }
 
     private func endCard(start: Int, duration: Int) -> some View {
-        let gap = DailyTiming.gapToBed(start: start, durationMin: duration, bed: data.bed)
+        let gap = DailyTiming.gapToBed(start: start, durationMin: duration, bed: data.bed, wake: data.dayWake)
         let bed = DailyTiming.clock(data.bed)
         let sub = gap >= 0 ? "\(DailyTiming.duration(gap)) before tonight's \(bed) bed" : "After tonight's \(bed) bedtime"
         return VStack(alignment: .leading, spacing: 8) {
@@ -569,7 +595,7 @@ struct TimingSessionScreen: View {
                          time: DailyTiming.clock(start + duration), showsChevron: false)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("timing-session-end")
-            if DailyTiming.endsInsideHardWindow(start: start, durationMin: duration, bed: data.bed) {
+            if DailyTiming.endsInsideHardWindow(start: start, durationMin: duration, bed: data.bed, wake: data.dayWake) {
                 Text("Under 4 h before bed. Studies suggest 2 to 4 h is mostly fine. Ending within 1 h may hurt sleep.")
                     .font(PFPlanFont543.text(13.5))
                     .foregroundStyle(NoopLook.textPrimary)
@@ -634,7 +660,8 @@ struct TimingPickerSheet<Content: View>: View {
         VStack(spacing: 16) {
             Text(title).lookCaps(13).foregroundStyle(NoopLook.textSecondary)
             picker()
-            PFPillButton529(title: "Set", isMain: true, action: onSet)
+            Button(action: onSet) { TimingPrimaryLabel(title: "Set") }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("timing-picker-set")
         }
         .padding(20)

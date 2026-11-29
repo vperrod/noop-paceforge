@@ -23,7 +23,6 @@ struct TimingJournalLine: Equatable {
 
 struct DailyTimingData {
     var today: String
-    var now: Date
     /// Tonight's bedtime in minutes after midnight, and the moment it falls on.
     var bed: Int
     var bedDate: Date
@@ -48,6 +47,8 @@ struct DailyTimingData {
     }
 
     var hasLastNight: Bool { asleepMin != nil }
+    /// Where today starts: this morning's wake, or the planner's wake until last night is in.
+    var dayWake: Int { wokeAt ?? plannerWake }
     var tomorrow: String { DailyTiming.addDays(today, 1) }
     var isShortNight: Bool { DailyTiming.needsNap(asleepMin: asleepMin) }
 
@@ -69,7 +70,7 @@ struct DailyTimingData {
     func classDuration(_ session: TimingSession) -> Int? { session.durationMin ?? usualSlot(today)?.minutes }
 
     func cues(classOverride: Int?) -> [DailyTiming.Cue] {
-        DailyTiming.cues(bed: bed, coffeeCutoff: CaffeineDecay.cutoffMinutesSinceMidnight(bedtimeMinutes: bed),
+        DailyTiming.cues(bed: bed, wake: dayWake, coffeeCutoff: CaffeineDecay.cutoffMinutesSinceMidnight(bedtimeMinutes: bed),
                          asleepMin: asleepMin, sessionStart: classStart(override: classOverride))
     }
 }
@@ -89,6 +90,12 @@ enum TimingClassTimeStore {
 @MainActor
 enum DailyTimingLoader {
     static let mealQuestion = "Did you eat close to bedtime?"
+
+    /// The stored settings the plan is made from. A change to any of them reloads the screens.
+    static var settingsSignature: String {
+        "\(SleepPlannerStore.preset.rawValue)|\(SleepPlannerStore.wakeMinutes ?? -1)|\(WindDownNudge.isEnabled)|"
+            + "\(WindDownNudge.wakeMinutes)|\(WindDownNudge.perDayWakeOverrides.sorted { $0.key < $1.key })"
+    }
 
     static func load(repo: Repository, alarmMinutes: Int?, now: Date = Date()) async -> DailyTimingData {
         #if DEBUG
@@ -143,16 +150,14 @@ enum DailyTimingLoader {
         }
 
         let wokeAt = asleep == nil ? nil : nights[today]?.wakeMinutes
-        // Up before the planner's wake time, the planner still counts to this morning: tonight's bedtime is the one after this
-        // morning's wake.
-        var bedDate = plan.bedtime
-        if let wokeAt, let wokeDate = calendar.date(bySettingHour: wokeAt / 60, minute: wokeAt % 60, second: 0, of: now),
-           bedDate < wokeDate {
-            bedDate = calendar.date(byAdding: .day, value: 1, to: bedDate) ?? bedDate
-        }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let bedDate = wokeAt.map {
+            DailyTiming.bedDate(planned: plan.bedtime, wakeDay: today, wakeMinutes: $0, calendar: gregorian)
+        } ?? plan.bedtime
 
         return DailyTimingData(
-            today: today, now: now, bed: minutes(plan.bedtime), bedDate: bedDate, bedSource: source, plannerWake: wake,
+            today: today, bed: minutes(plan.bedtime), bedDate: bedDate, bedSource: source, plannerWake: wake,
             wokeAt: wokeAt, asleepMin: asleep,
             pattern: DailyTiming.pattern(nights, today: today), ateClose: Array(meals),
             todaySessions: sessions(today), tomorrowSessions: sessions(DailyTiming.addDays(today, 1)),
@@ -180,14 +185,13 @@ enum DailyTimingFixture {
         let weekend = variant == "weekend"
         let today = weekend ? "2030-03-15" : "2030-03-13"
         let bed = 21 * 60 + 50
-        let now = Date()
-        // Bedtime is 13 h 50 after "now", so "now" reads as 08:00.
-        let bedDate = now.addingTimeInterval(Double(bed - 8 * 60) * 60)
+        // Bedtime is 13 h 50 from this moment, so the moment reads as 08:00.
+        let bedDate = Date().addingTimeInterval(Double(bed - 8 * 60) * 60)
         let strength = TimingSession(id: "s1", name: "Synthetic strength", durationMin: 35, isClass: false)
         let hyrox = TimingSession(id: "s2", name: "Synthetic HYROX class", durationMin: 40, isClass: true)
         let saturday = TimingSession(id: "s3", name: "Synthetic Saturday class", durationMin: 55, isClass: true)
         var data = DailyTimingData(
-            today: today, now: now, bed: bed, bedDate: bedDate, bedSource: DailyTimingData.paceForgeBedSource(need: "7 h 50"),
+            today: today, bed: bed, bedDate: bedDate, bedSource: DailyTimingData.paceForgeBedSource(need: "7 h 50"),
             plannerWake: 6 * 60 + 30, wokeAt: 5 * 60 + 20, asleepMin: variant == "short" ? 351 : 447,
             pattern: DailyTiming.Pattern(weekdayWake: 6 * 60 + 40, weekendWake: 8 * 60 + 25, weekdayNights: 9, weekendNights: 3),
             ateClose: [TimingJournalLine(day: "2030-03-12", yes: true), TimingJournalLine(day: "2030-03-11", yes: false)],
