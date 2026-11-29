@@ -57,8 +57,9 @@ enum DailyTiming {
         /// The session this cue belongs to, if kind == .session.
         var sessionId: String?
 
-        static func session(_ sessionId: String, minutes: Int) -> Cue {
-            Cue(id: "session-\(sessionId)-\(minutes)", kind: .session, minutes: minutes, sessionId: sessionId)
+        /// Named by session and position, not by time: a changed time keeps its row, and two equal slots stay two rows.
+        static func session(_ sessionId: String, index: Int, minutes: Int) -> Cue {
+            Cue(id: "session-\(sessionId)-\(index)", kind: .session, minutes: minutes, sessionId: sessionId)
         }
 
         static func other(_ kind: Kind, minutes: Int?) -> Cue {
@@ -75,7 +76,12 @@ enum DailyTiming {
             Cue.other(.dimLights, minutes: wrap(bed - dimLightsLeadMin)),
         ]
         if needsNap(asleepMin: asleepMin) { timed.append(Cue.other(.nap, minutes: napStartMin)) }
-        for (sessionId, start) in sessionStarts { timed.append(Cue.session(sessionId, minutes: wrap(start))) }
+        var positions: [String: Int] = [:]
+        for (sessionId, start) in sessionStarts {
+            let index = positions[sessionId, default: 0]
+            positions[sessionId] = index + 1
+            timed.append(Cue.session(sessionId, index: index, minutes: wrap(start)))
+        }
         func before(_ cue: Cue) -> Int { minutesBeforeBed(cue.minutes ?? bed, bed: bed, wake: wake) }
         timed.sort { before($0) > before($1) }
         return [Cue.other(.daylight, minutes: nil)] + timed.filter { before($0) >= 0 }
