@@ -47,6 +47,17 @@ struct BodySignalsScreen: View {
 
     private var signals: PFBodySignals? { snapshot.today.brief?.signals }
 
+    /// The server's four training-load balance bands in words; anything else is shown as sent.
+    private static func loadBalanceName(_ band: String) -> String {
+        switch band {
+        case "fresh": return "Fresh"
+        case "grey": return "Grey zone"
+        case "optimal": return "Optimal"
+        case "high-risk": return "High risk"
+        default: return band
+        }
+    }
+
     private var feelText: String {
         guard let feel = snapshot.feel, feel.date == nil || feel.date == snapshot.todayISO, feel.answered,
               let value = feel.feel, (1...5).contains(value) else { return "Not answered" }
@@ -54,6 +65,23 @@ struct BodySignalsScreen: View {
     }
 
     var body: some View {
+        ScrollView {
+            cards
+                .lockGate529()
+                .padding(.horizontal, NoopLook.Metric.screenInset)
+                .padding(.top, 8)
+                .padding(.bottom, NoopMetrics.tabBarClearance)
+        }
+        // Cut off at the title bar, which is see-through, so scrolled text never shows behind the title.
+        .mask { Rectangle().ignoresSafeArea(edges: .bottom) }
+        .lookScreenBackground()
+        .navigationTitle("Body signals")
+        .navigationBarTitleDisplayMode(.inline)
+        .containerIdentifier("body-signals")
+        .task(id: repo.refreshSeq) { loaded = await BodySignalsReadings.load(repo: repo, snapshot: snapshot) }
+    }
+
+    private var cards: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let loaded {
                 recoveryCard(loaded.day, loaded.readings)
@@ -66,8 +94,6 @@ struct BodySignalsScreen: View {
                 }
             }
         }
-        .planScreen529(title: "Body signals", identifier: "body-signals")
-        .task(id: repo.refreshSeq) { loaded = await BodySignalsReadings.load(repo: repo, snapshot: snapshot) }
     }
 
     private func recoveryCard(_ day: String, _ readings: BodySignalsReadings) -> some View {
@@ -101,8 +127,9 @@ struct BodySignalsScreen: View {
         card("Training status", id: "signals-status") {
             words("Status", signals?.statusGarmin, source: "Garmin", id: "signals-status-garmin")
             PFDivider529()
-            words("Load balance", signals?.statusPaceforge, source: "PaceForge", id: "signals-status-paceforge")
-            note("PaceForge: your training-load balance and its 7\u{2011}day trend. It measures something other than Garmin's status.")
+            words("Load balance", signals?.statusPaceforge.map(Self.loadBalanceName), source: "PaceForge",
+                  id: "signals-status-paceforge")
+            note("PaceForge: the band your training-load balance is in. It measures something other than Garmin's status.")
         }
     }
 

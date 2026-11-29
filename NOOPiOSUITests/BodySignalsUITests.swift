@@ -57,6 +57,7 @@ final class BodySignalsUITests: XCTestCase {
         let focus = app.element("signals-focus-paceforge")
         reveal(focus, in: app)
         XCTAssertEqual(app.element("signals-status-garmin").label, "Status, Garmin: Synthetic productive")
+        XCTAssertEqual(app.element("signals-status-paceforge").label, "Load balance, PaceForge: Grey zone")
         XCTAssertEqual(focus.label, "Running time in zones, PaceForge: missing")
         attach(app, "Signals 02 Training status and focus")
     }
