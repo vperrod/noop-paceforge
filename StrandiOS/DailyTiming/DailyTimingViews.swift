@@ -11,14 +11,14 @@ import StrandAnalytics
 /// Loads the plan and hands it to the screen; reloads when the strap data, PaceForge's files or the day's class time change, and
 /// when the day rolls over at 04:00.
 private struct DailyTimingHost<Content: View>: View {
-    @ViewBuilder let content: (DailyTimingData, Int?) -> Content
+    @ViewBuilder let content: (DailyTimingData, [String: Int]) -> Content
     @EnvironmentObject private var repo: Repository
     @EnvironmentObject private var behavior: BehaviorStore
     @ObservedObject private var intel = PFDailyIntelStore.shared
     @ObservedObject private var model = PFUnified.model
     @Environment(\.scenePhase) private var scenePhase
     @State private var data: DailyTimingData?
-    @State private var classOverride: Int?
+    @State private var classOverrides: [String: Int] = [:]
     @State private var planSettings = ""
     /// Counts the returns to the app: time has passed, so the plan is read again.
     @State private var returns = 0
@@ -33,7 +33,7 @@ private struct DailyTimingHost<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let data {
-                content(data, classOverride)
+                content(data, classOverrides)
             } else {
                 Color.clear.frame(height: 1)
             }
@@ -42,11 +42,11 @@ private struct DailyTimingHost<Content: View>: View {
             let loaded = await DailyTimingLoader.load(repo: repo, alarmMinutes: alarmMinutes)
             guard !Task.isCancelled else { return }
             data = loaded
-            classOverride = TimingClassTimeStore.minutes(loaded.today)
+            classOverrides = TimingClassTimeStore.allOverrides(loaded.today)
         }
         .onAppear {
             planSettings = DailyTimingLoader.settingsSignature
-            if let day = data?.today { classOverride = TimingClassTimeStore.minutes(day) }
+            if let day = data?.today { classOverrides = TimingClassTimeStore.allOverrides(day) }
         }
         // The notification covers every stored value; only a change to the plan's own settings is assigned.
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
@@ -85,28 +85,38 @@ struct TimingCueText: Equatable {
     var symbol: String
     var color: Color
 
-    static func make(_ cue: DailyTiming.Cue, data: DailyTimingData, classOverride: Int?) -> TimingCueText {
+    static func make(_ cue: DailyTiming.Cue, data: DailyTimingData, classOverrides: [String: Int], usualSlots: [String: [PFClassSlot]]) -> TimingCueText {
         switch cue.kind {
         case .daylight:
             return TimingCueText(title: "Daylight", sub: "No set time or minutes", strength: nil,
                                  symbol: "sun.max.fill", color: NoopLook.chargeMedium)
         case .nap:
             return TimingCueText(title: "Nap, optional",
-                                 sub: "\(DailyTiming.clock(DailyTiming.napStartMin))\u{2013}\(DailyTiming.clock(DailyTiming.napEndMin)), under 1 h",
+                                 sub: "\(DailyTiming.clock(DailyTiming.napStartMin))–\(DailyTiming.clock(DailyTiming.napEndMin)), under 1 h",
                                  strength: "Moderate to weak", symbol: "powersleep", color: NoopLook.stageRem)
         case .coffee:
             return TimingCueText(title: "Coffee cut-off",
                                  sub: data.isShortNight ? "No coffee nap after this" : "\(coffeeLead) before bed",
                                  strength: "Weak as a fixed time", symbol: "cup.and.saucer.fill", color: NoopLook.zones[3])
         case .session:
-            let name = data.todayClass?.label ?? "Class"
-            return TimingCueText(title: name,
-                                 sub: classOverride == nil ? "Usual class time, not booked" : "Your time for today",
-                                 strength: nil, symbol: "figure.run", color: NoopLook.effort)
+            let sessionId = cue.sessionId ?? ""
+            let name = data.todaySessions.first(where: { $0.id == sessionId })?.label ?? "Class"
+            let isOverridden = classOverrides[sessionId] != nil
+            let usualCount = usualSlots[sessionId]?.count ?? 0
+            let sub: String
+            if isOverridden {
+                sub = "Your time for today"
+            } else if usualCount > 1 {
+                sub = "One of your usual class times, not booked"
+            } else {
+                sub = "Usual class time, not booked"
+            }
+            return TimingCueText(title: name, sub: sub, strength: nil, symbol: "figure.run", color: NoopLook.effort)
         case .hardTraining:
-            let untimed = data.todaySessions.first { !$0.isClass || data.classStart(override: classOverride) == nil }
+            let timedIds = Set(data.classCueStarts(overrides: classOverrides).map(\.0))
+            let firstWithoutTime = data.todaySessions.first { !timedIds.contains($0.id) }
             return TimingCueText(title: "Hard training done by",
-                                 sub: untimed.map { "\($0.label) today has no time set" } ?? "4 h before bed",
+                                 sub: firstWithoutTime.map { "\($0.label) today has no time set" } ?? "4 h before bed",
                                  strength: "Moderate", symbol: "flame.fill", color: NoopLook.effort)
         case .dimLights:
             return TimingCueText(title: "Dim the lights", sub: "3 h before bed", strength: "Moderate",
@@ -171,17 +181,19 @@ struct TimingCueRow: View {
 
 struct DailyTimingTodayCard: View {
     var body: some View {
-        DailyTimingHost { data, classOverride in
+        DailyTimingHost { data, classOverrides in
             // "Next" moves on as the day does.
+            let usualSlots = data.usualSlots(for: data.todaySessions, on: data.today)
             TimelineView(.everyMinute) { timeline in
-                card(data, classOverride, now: timeline.date)
+                card(data, classOverrides, usualSlots, now: timeline.date)
             }
         }
     }
 
-    private func card(_ data: DailyTimingData, _ classOverride: Int?, now: Date) -> some View {
+    private func card(_ data: DailyTimingData, _ classOverrides: [String: Int], _ usualSlots: [String: [PFClassSlot]], now: Date) -> some View {
+        let sessionStarts = data.classCueStarts(overrides: classOverrides)
         let next = data.hasLastNight
-            ? DailyTiming.nextCue(data.cues(classOverride: classOverride), bed: data.bed, wake: data.dayWake,
+            ? DailyTiming.nextCue(data.cues(sessionStarts: sessionStarts), bed: data.bed, wake: data.dayWake,
                                   bedDate: data.bedDate, now: now)
             : nil
         return NavigationLink(value: TabRoute.dailyTiming) {
@@ -196,7 +208,7 @@ struct DailyTimingTodayCard: View {
                 }
                 .padding(.bottom, 6)
                 if let next {
-                    let text = TimingCueText.make(next, data: data, classOverride: classOverride)
+                    let text = TimingCueText.make(next, data: data, classOverrides: classOverrides, usualSlots: usualSlots)
                     // A session keeps its own name; the other cues read on from "Next:".
                     let title = next.kind == .session ? text.title : text.title.lowercasedFirst
                     TimingCueRow(text: TimingCueText(title: "Next: \(title)", sub: text.sub, strength: nil,
@@ -224,7 +236,8 @@ private extension String {
 
 struct DailyTimingScreen: View {
     var body: some View {
-        DailyTimingHost { data, classOverride in
+        DailyTimingHost { data, classOverrides in
+            let usualSlots = data.usualSlots(for: data.todaySessions, on: data.today)
             VStack(alignment: .leading, spacing: 12) {
                 if data.hasLastNight {
                     Text(header(data))
@@ -235,7 +248,7 @@ struct DailyTimingScreen: View {
                 } else {
                     waiting
                 }
-                cueCard(data, classOverride)
+                cueCard(data, classOverrides, usualSlots)
                 if data.hasLastNight { links(data) }
                 earlyStartLink
             }
@@ -263,15 +276,16 @@ struct DailyTimingScreen: View {
     }
 
     /// Every cue in time order; with no last night, only bedtime.
-    private func cueCard(_ data: DailyTimingData, _ classOverride: Int?) -> some View {
-        let cues = data.cues(classOverride: classOverride).filter { data.hasLastNight || $0.kind == .bed }
+    private func cueCard(_ data: DailyTimingData, _ classOverrides: [String: Int], _ usualSlots: [String: [PFClassSlot]]) -> some View {
+        let sessionStarts = data.classCueStarts(overrides: classOverrides)
+        let cues = data.cues(sessionStarts: sessionStarts).filter { data.hasLastNight || $0.kind == .bed }
         return VStack(spacing: 0) {
-            ForEach(Array(cues.enumerated()), id: \.offset) { index, cue in
-                if index > 0 { PFDivider529() }
+            ForEach(cues) { cue in
+                if cue.id != cues.first?.id { PFDivider529() }
                 NavigationLink {
                     destination(cue, data)
                 } label: {
-                    TimingCueRow(text: TimingCueText.make(cue, data: data, classOverride: classOverride),
+                    TimingCueRow(text: TimingCueText.make(cue, data: data, classOverrides: classOverrides, usualSlots: usualSlots),
                                  time: cue.minutes.map(DailyTiming.clock))
                 }
                 .buttonStyle(.plain)
@@ -497,8 +511,10 @@ struct TimingWeekendScreen: View {
     }
 
     private var tomorrowCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PFOver529(text: TimingDates.weekdayName(data.tomorrow))
+        let usualSlots = data.usualSlots(for: data.tomorrowSessions, on: data.tomorrow)
+        let weekdayName = TimingDates.weekdayName(data.tomorrow)
+        return VStack(alignment: .leading, spacing: 8) {
+            PFOver529(text: weekdayName)
             if data.tomorrowSessions.isEmpty {
                 line("Nothing on the plan.")
             }
@@ -507,8 +523,13 @@ struct TimingWeekendScreen: View {
                     .font(PFPlanFont543.text(15, weight: .semibold))
                     .foregroundStyle(NoopLook.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-                if session.isClass, let slot = data.usualSlot(data.tomorrow) {
-                    line("No time on the plan. Your usual \(TimingDates.weekdayName(data.tomorrow)) class is \(DailyTiming.clock(slot.startMinutes)), not a booking.")
+                if session.isClass, let slots = usualSlots[session.id], !slots.isEmpty {
+                    if slots.count == 1 {
+                        line("No time on the plan. Your usual \(weekdayName) class is \(DailyTiming.clock(slots[0].startMinutes)), not a booking.")
+                    } else {
+                        let times = slots.map { DailyTiming.clock($0.startMinutes) }.joined(separator: " and ")
+                        line("No time on the plan. Your usual \(weekdayName) class times are \(times), not a booking.")
+                    }
                 } else {
                     line("No time on the plan.")
                 }
@@ -530,48 +551,79 @@ struct TimingWeekendScreen: View {
 
 struct TimingSessionScreen: View {
     let data: DailyTimingData
-    @State private var override: Int?
-    @State private var isChanging = false
+    @State private var overrides: [String: Int] = [:]
+    @State private var isChangingSessionId: Changing?
+
+    private struct Changing: Identifiable {
+        let id: String
+    }
 
     init(data: DailyTimingData) {
         self.data = data
-        _override = State(initialValue: TimingClassTimeStore.minutes(data.today))
+        let today = data.today
+        _overrides = State(initialValue: TimingClassTimeStore.allOverrides(today))
     }
+
+    var classSessions: [TimingSession] { data.todaySessions.filter(\.isClass) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let session = data.todayClass, let start = data.classStart(override: override) {
-                let duration = data.classDuration(session)
-                Text([session.label, duration.map { "\($0) min" }].compactMap { $0 }.joined(separator: ", "))
+            ForEach(classSessions) { session in
+                let sessionOverride = overrides[session.id]
+                let usual = data.usualSlots(for: data.todaySessions, on: data.today)[session.id] ?? []
+                let shownTimes: [Int] = {
+                    if let override = sessionOverride { return [override] }
+                    return usual.map(\.startMinutes)
+                }()
+
+                Text([session.label, session.durationMin.map { "\($0) min" }].compactMap { $0 }.joined(separator: ", "))
                     .font(PFPlanFont543.text(13.5))
                     .foregroundStyle(NoopLook.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                timeCard(start)
-                if let duration { endCard(start: start, duration: duration) }
+
+                timeCard(session: session, shownTimes: shownTimes, override: sessionOverride, usual: usual)
+
+                ForEach(shownTimes, id: \.self) { time in
+                    endCard(session: session, start: time, usual: usual, override: sessionOverride)
+                }
             }
         }
         .planScreen529(title: TimingDates.weekdayDayMonth(data.today), identifier: "timing-session-screen")
-        .sheet(isPresented: $isChanging) {
-            TimingTimeSheet(title: "Session time", initial: data.classStart(override: override) ?? 0) { minutes in
-                override = minutes
-                TimingClassTimeStore.set(minutes, day: data.today)
+        .sheet(item: $isChangingSessionId) { changing in
+            let current = overrides[changing.id] ?? data.usualSlots(for: data.todaySessions, on: data.today)[changing.id]?.first?.startMinutes ?? 0
+            TimingTimeSheet(title: "Session time", initial: current) { minutes in
+                overrides[changing.id] = minutes
+                TimingClassTimeStore.set(minutes, day: data.today, sessionId: changing.id)
+                isChangingSessionId = nil
             }
         }
     }
 
-    private func timeCard(_ start: Int) -> some View {
+    private func timeCard(session: TimingSession, shownTimes: [Int], override: Int?, usual: [PFClassSlot]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             PFOver529(text: "Session time")
-            HStack(alignment: .firstTextBaseline) {
-                Text(override == nil ? "Usual \(TimingDates.weekdayName(data.today)) class" : "Your time for today")
-                    .font(PFPlanFont543.text(15, weight: .semibold))
-                    .foregroundStyle(NoopLook.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Text(DailyTiming.clock(start))
-                    .lookNumeral(34)
-                    .foregroundStyle(NoopLook.textPrimary)
-                    .accessibilityIdentifier("timing-session-start")
+            VStack(alignment: .leading, spacing: 6) {
+                if shownTimes.count > 1 {
+                    Text("One of your usual \(TimingDates.weekdayName(data.today)) class times")
+                        .font(PFPlanFont543.text(15, weight: .semibold))
+                        .foregroundStyle(NoopLook.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(shownTimes, id: \.self) { time in
+                    HStack(alignment: .firstTextBaseline) {
+                        if shownTimes.count == 1 {
+                            Text(override == nil ? "Usual \(TimingDates.weekdayName(data.today)) class" : "Your time for today")
+                                .font(PFPlanFont543.text(15, weight: .semibold))
+                                .foregroundStyle(NoopLook.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        Text(DailyTiming.clock(time))
+                            .lookNumeral(34)
+                            .foregroundStyle(NoopLook.textPrimary)
+                            .accessibilityIdentifier("timing-session-start")
+                    }
+                }
             }
             if override == nil {
                 Text("From your PaceForge routine. Not a booking.")
@@ -579,18 +631,24 @@ struct TimingSessionScreen: View {
                     .foregroundStyle(NoopLook.textSecondary)
             }
             HStack(spacing: 10) {
-                PFPillButton529(title: "Change time") { isChanging = true }
+                PFPillButton529(title: "Change time") { isChangingSessionId = Changing(id: session.id) }
                     .accessibilityIdentifier("timing-session-change")
-                if override != nil, data.usualSlot(data.today) != nil {
+                if override != nil, !usual.isEmpty {
                     PFPillButton529(title: "Use usual time") {
-                        override = nil
-                        TimingClassTimeStore.set(nil, day: data.today)
+                        overrides[session.id] = nil
+                        TimingClassTimeStore.set(nil, day: data.today, sessionId: session.id)
                     }
                     .accessibilityIdentifier("timing-session-usual")
                 }
             }
         }
         .planCard529(padding: 16)
+    }
+
+    @ViewBuilder private func endCard(session: TimingSession, start: Int, usual: [PFClassSlot], override: Int?) -> some View {
+        // A changed time takes the first usual slot's length; a usual time takes its own slot's.
+        let slot = override == nil ? usual.first { $0.startMinutes == start } : usual.first
+        if let duration = session.durationMin ?? slot?.minutes { endCard(start: start, duration: duration) }
     }
 
     private func endCard(start: Int, duration: Int) -> some View {

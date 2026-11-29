@@ -49,26 +49,37 @@ enum DailyTiming {
         case daylight, nap, coffee, session, hardTraining, dimLights, bed
     }
 
-    struct Cue: Equatable {
+    struct Cue: Equatable, Identifiable {
+        var id: String
         var kind: Kind
         /// nil for a cue with no clock time (daylight).
         var minutes: Int?
+        /// The session this cue belongs to, if kind == .session.
+        var sessionId: String?
+
+        static func session(_ sessionId: String, minutes: Int) -> Cue {
+            Cue(id: "session-\(sessionId)-\(minutes)", kind: .session, minutes: minutes, sessionId: sessionId)
+        }
+
+        static func other(_ kind: Kind, minutes: Int?) -> Cue {
+            Cue(id: "other-\(kind.rawValue)", kind: kind, minutes: minutes, sessionId: nil)
+        }
     }
 
     /// The day's cues: daylight first (no time), then the timed ones in the order they come from the wake to bed, and anything that
     /// starts after bedtime behind the bed line.
-    static func cues(bed: Int, wake: Int, coffeeCutoff: Int, asleepMin: Double?, sessionStart: Int?) -> [Cue] {
+    static func cues(bed: Int, wake: Int, coffeeCutoff: Int, asleepMin: Double?, sessionStarts: [(String, Int)]) -> [Cue] {
         var timed = [
-            Cue(kind: .coffee, minutes: wrap(coffeeCutoff)),
-            Cue(kind: .hardTraining, minutes: wrap(bed - hardTrainingLeadMin)),
-            Cue(kind: .dimLights, minutes: wrap(bed - dimLightsLeadMin)),
+            Cue.other(.coffee, minutes: wrap(coffeeCutoff)),
+            Cue.other(.hardTraining, minutes: wrap(bed - hardTrainingLeadMin)),
+            Cue.other(.dimLights, minutes: wrap(bed - dimLightsLeadMin)),
         ]
-        if needsNap(asleepMin: asleepMin) { timed.append(Cue(kind: .nap, minutes: napStartMin)) }
-        if let sessionStart { timed.append(Cue(kind: .session, minutes: wrap(sessionStart))) }
+        if needsNap(asleepMin: asleepMin) { timed.append(Cue.other(.nap, minutes: napStartMin)) }
+        for (sessionId, start) in sessionStarts { timed.append(Cue.session(sessionId, minutes: wrap(start))) }
         func before(_ cue: Cue) -> Int { minutesBeforeBed(cue.minutes ?? bed, bed: bed, wake: wake) }
         timed.sort { before($0) > before($1) }
-        return [Cue(kind: .daylight, minutes: nil)] + timed.filter { before($0) >= 0 }
-            + [Cue(kind: .bed, minutes: wrap(bed))] + timed.filter { before($0) < 0 }
+        return [Cue.other(.daylight, minutes: nil)] + timed.filter { before($0) >= 0 }
+            + [Cue.other(.bed, minutes: wrap(bed))] + timed.filter { before($0) < 0 }
     }
 
     /// The first timed cue still ahead of `now`, bed left out (the Today card states bedtime on its own line).

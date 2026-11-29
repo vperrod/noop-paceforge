@@ -7,9 +7,9 @@ final class DailyTimingLogicTests: XCTestCase {
 
     private var wake: Int { at(6, 30) }
 
-    private func cues(bed: Int, asleep: Double? = 450, session: Int? = nil) -> [DailyTiming.Cue] {
+    private func cues(bed: Int, asleep: Double? = 450, sessionStarts: [(String, Int)] = []) -> [DailyTiming.Cue] {
         DailyTiming.cues(bed: bed, wake: wake, coffeeCutoff: CaffeineDecay.cutoffMinutesSinceMidnight(bedtimeMinutes: bed),
-                         asleepMin: asleep, sessionStart: session)
+                         asleepMin: asleep, sessionStarts: sessionStarts)
     }
 
     // MARK: usualSlots
@@ -124,7 +124,7 @@ final class DailyTimingLogicTests: XCTestCase {
     }
 
     func testAMorningSessionComesBeforeTheCoffeeCutOff() {
-        XCTAssertEqual(cues(bed: at(22, 30), session: at(6)).map(\.kind),
+        XCTAssertEqual(cues(bed: at(22, 30), sessionStarts: [("s1", at(6))]).map(\.kind),
                        [.daylight, .session, .coffee, .hardTraining, .dimLights, .bed])
     }
 
@@ -158,7 +158,7 @@ final class DailyTimingLogicTests: XCTestCase {
     // MARK: A start after bedtime
 
     func testAClassStartingAfterBedtimeComesAfterTheBedLine() {
-        XCTAssertEqual(cues(bed: at(22, 30), session: at(23, 30)).map(\.kind),
+        XCTAssertEqual(cues(bed: at(22, 30), sessionStarts: [("s1", at(23, 30))]).map(\.kind),
                        [.daylight, .coffee, .hardTraining, .dimLights, .bed, .session])
     }
 
@@ -173,12 +173,12 @@ final class DailyTimingLogicTests: XCTestCase {
     func testAClassStartingAfterBedtimeIsStillAheadAtBedtime() {
         let bed = at(22, 30)
         let bedDate = Date(timeIntervalSince1970: 1_900_000_000)
-        XCTAssertEqual(DailyTiming.nextCue(cues(bed: bed, session: at(23, 30)), bed: bed, wake: wake, bedDate: bedDate,
+        XCTAssertEqual(DailyTiming.nextCue(cues(bed: bed, sessionStarts: [("s1", at(23, 30))]), bed: bed, wake: wake, bedDate: bedDate,
                                            now: bedDate)?.kind, .session)
     }
 
     func testAClassBeforeTheWakeIsThisMorning() {
-        XCTAssertEqual(cues(bed: at(22, 30), session: at(6)).first { $0.kind != .daylight }?.kind, .session)
+        XCTAssertEqual(cues(bed: at(22, 30), sessionStarts: [("s1", at(6))]).first { $0.kind != .daylight }?.kind, .session)
     }
 
     func testBeforeAPastMidnightBedtimeTheLastHoursBelongToTheSameDay() {

@@ -60,8 +60,6 @@ struct DailyTimingData {
         DailyTiming.weekday(day).map { ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][$0 - 1] }
     }
 
-    func usualSlot(_ day: String) -> PFClassSlot? { Self.weekdayKey(day).flatMap { classSlots[$0]?.first } }
-
     /// Maps class sessions to the day's usual slots.
     /// - Only sessions with `isClass`, in the given order.
     /// - The nth class session gets the nth slot of that weekday.
@@ -84,32 +82,49 @@ struct DailyTimingData {
         return result
     }
 
-    /// Today's booked class, the one the usual slot gives a time to.
-    var todayClass: TimingSession? { todaySessions.first(where: \.isClass) }
-
-    /// The time shown for today's class: the one set on the session page, else the usual slot.
-    func classStart(override: Int?) -> Int? {
-        guard todayClass != nil else { return nil }
-        return override ?? usualSlot(today)?.startMinutes
+    /// Returns the (sessionId, startMinutes) pairs for class sessions in today's plan order,
+    /// then by slot order. Override replaces all usual times; no override -> all usual times for that session.
+    func classCueStarts(overrides: [String: Int]) -> [(String, Int)] {
+        let usual = usualSlots(for: todaySessions, on: today)
+        var result: [(String, Int)] = []
+        for session in todaySessions.filter(\.isClass) {
+            if let override = overrides[session.id] {
+                result.append((session.id, override))
+            } else if let slots = usual[session.id] {
+                for slot in slots {
+                    result.append((session.id, slot.startMinutes))
+                }
+            }
+        }
+        return result
     }
 
-    func classDuration(_ session: TimingSession) -> Int? { session.durationMin ?? usualSlot(today)?.minutes }
-
-    func cues(classOverride: Int?) -> [DailyTiming.Cue] {
+    func cues(sessionStarts: [(String, Int)]) -> [DailyTiming.Cue] {
         DailyTiming.cues(bed: bed, wake: dayWake, coffeeCutoff: CaffeineDecay.cutoffMinutesSinceMidnight(bedtimeMinutes: bed),
-                         asleepMin: asleepMin, sessionStart: classStart(override: classOverride))
+                         asleepMin: asleepMin, sessionStarts: sessionStarts)
     }
 }
 
 /// The class time changed on the session page, kept for that day only.
 enum TimingClassTimeStore {
-    static func key(_ day: String) -> String { "noop.timing.classStart.\(day)" }
+    static func key(_ day: String, _ sessionId: String) -> String { "noop.timing.classStart.\(day).\(sessionId)" }
 
-    static func minutes(_ day: String) -> Int? { UserDefaults.standard.object(forKey: key(day)) as? Int }
+    static func minutes(_ day: String, _ sessionId: String) -> Int? { UserDefaults.standard.object(forKey: key(day, sessionId)) as? Int }
 
-    static func set(_ minutes: Int?, day: String) {
-        if let minutes { UserDefaults.standard.set(minutes, forKey: key(day)) }
-        else { UserDefaults.standard.removeObject(forKey: key(day)) }
+    static func set(_ minutes: Int?, day: String, sessionId: String) {
+        if let minutes { UserDefaults.standard.set(minutes, forKey: key(day, sessionId)) }
+        else { UserDefaults.standard.removeObject(forKey: key(day, sessionId)) }
+    }
+
+    static func allOverrides(_ day: String) -> [String: Int] {
+        let prefix = "noop.timing.classStart.\(day)."
+        return UserDefaults.standard.dictionaryRepresentation()
+            .compactMap { key, value in
+                guard key.hasPrefix(prefix), let minutes = value as? Int else { return nil }
+                let sessionId = String(key.dropFirst(prefix.count))
+                return (sessionId, minutes)
+            }
+            .reduce(into: [String: Int]()) { $0[$1.0] = $1.1 }
     }
 }
 
