@@ -118,13 +118,11 @@ enum TimingClassTimeStore {
 
     static func allOverrides(_ day: String) -> [String: Int] {
         let prefix = "noop.timing.classStart.\(day)."
-        return UserDefaults.standard.dictionaryRepresentation()
-            .compactMap { key, value in
-                guard key.hasPrefix(prefix), let minutes = value as? Int else { return nil }
-                let sessionId = String(key.dropFirst(prefix.count))
-                return (sessionId, minutes)
-            }
-            .reduce(into: [String: Int]()) { $0[$1.0] = $1.1 }
+        var overrides: [String: Int] = [:]
+        for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.hasPrefix(prefix) {
+            if let minutes = value as? Int { overrides[String(key.dropFirst(prefix.count))] = minutes }
+        }
+        return overrides
     }
 }
 
