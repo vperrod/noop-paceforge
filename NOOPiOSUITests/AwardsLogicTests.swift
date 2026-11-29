@@ -49,27 +49,116 @@ final class AwardsLogicTests: XCTestCase {
         XCTAssertNil(Awards.next(365, .chargeStreak))
     }
 
+    func testWithNoStrapDaysTheWhoopAwardsAreNotCounted() {
+        XCTAssertEqual(Awards.counts(days: [], activities: 4, today: "2030-03-06").totals, [.activities: 4])
+    }
+
+    func testWithNoStrapDaysThereIsNoStreakToShow() {
+        XCTAssertNil(Awards.counts(days: [], activities: 4, today: "2030-03-06").currentStreak)
+    }
+
+    func testTheShownLevelNeverDropsBelowTheHighestSaved() {
+        XCTAssertEqual(Awards.shownLevel(count: 21, .greenDays, highest: 25), 25)
+    }
+
+    func testAMissingCountStillShowsTheHighestSaved() {
+        XCTAssertEqual(Awards.shownLevel(count: nil, .greenDays, highest: 10), 10)
+    }
+
+    func testTheNextStepIsAboveTheHighestSaved() {
+        XCTAssertEqual(Awards.nextStep(count: 21, .greenDays, highest: 25), 50)
+    }
+
+    // MARK: The ledger
+
+    /// `count` green days numbered from `first` in March 2030.
+    private func greenDays(_ count: Int, from first: Int = 1) -> [AwardDay] {
+        (first..<(first + count)).map { day($0, charge: 80) }
+    }
+
+    /// Installed on the 10th, with nine green days already behind it.
+    private func installed() -> AwardLedger {
+        var ledger = AwardLedger(installDay: "2030-03-10")
+        _ = ledger.record(days: greenDays(9), activityDays: [], today: "2030-03-10")
+        return ledger
+    }
+
     func testStepsAlreadyReachedAtFirstRunAreNotCelebrated() {
-        XCTAssertEqual(Awards.newlyReached([.greenDays: 30, .activities: 4], seen: [:]).celebrate, [])
+        var ledger = AwardLedger(installDay: "2030-03-28")
+        _ = ledger.record(days: greenDays(26), activityDays: [], today: "2030-03-28")
+        XCTAssertEqual(ledger.pending, [])
     }
 
     func testTheFirstRunRemembersTheStepsAlreadyReached() {
-        XCTAssertEqual(Awards.newlyReached([.greenDays: 30, .hardDays: 0], seen: [:]).seen, ["greenDays": 25, "hardDays": 0])
+        var ledger = AwardLedger(installDay: "2030-03-28")
+        _ = ledger.record(days: greenDays(26), activityDays: [], today: "2030-03-28")
+        XCTAssertEqual(ledger.highest["greenDays"], 25)
     }
 
-    func testAStepReachedLaterIsCelebratedWithTheHighestOne() {
-        XCTAssertEqual(Awards.newlyReached([.greenDays: 55], seen: ["greenDays": 10]).celebrate,
-                       [AwardCelebration(kind: .greenDays, step: 50)])
+    func testAStepThatNewDaysReachIsCelebrated() {
+        var ledger = installed()
+        _ = ledger.record(days: greenDays(9) + greenDays(1, from: 11), activityDays: [], today: "2030-03-11")
+        XCTAssertEqual(ledger.pending.filter { $0.kind == .greenDays }, [AwardCelebration(kind: .greenDays, step: 10)])
     }
 
-    func testAStepIsCelebratedOnlyOnce() {
-        let first = Awards.newlyReached([.greenDays: 25], seen: ["greenDays": 10])
-        XCTAssertEqual(Awards.newlyReached([.greenDays: 26], seen: first.seen).celebrate, [])
+    func testAHistoryThatArrivesLateIsNotCelebrated() {
+        // The first look had no strap days at all; 26 old green days turn up afterwards.
+        var ledger = AwardLedger(installDay: "2030-03-28")
+        _ = ledger.record(days: [], activityDays: [], today: "2030-03-28")
+        _ = ledger.record(days: greenDays(26), activityDays: [], today: "2030-03-29")
+        XCTAssertEqual(ledger.pending, [])
+    }
+
+    func testAnOldDayScoredAgainIsNotCelebrated() {
+        var ledger = installed()
+        _ = ledger.record(days: greenDays(10), activityDays: [], today: "2030-03-11")
+        XCTAssertEqual(ledger.pending.filter { $0.kind == .greenDays }, [])
+    }
+
+    func testActivitiesImportedFromBeforeTheInstallAreNotCelebrated() {
+        var ledger = installed()
+        _ = ledger.record(days: greenDays(9), activityDays: Array(repeating: "2030-03-02", count: 30), today: "2030-03-11")
+        XCTAssertEqual(ledger.pending.filter { $0.kind == .activities }, [])
+    }
+
+    func testSeveralStepsAtOnceCelebrateTheHighest() {
+        var ledger = installed()
+        _ = ledger.record(days: greenDays(9), activityDays: Array(repeating: "2030-03-11", count: 30), today: "2030-03-11")
+        XCTAssertEqual(ledger.pending.filter { $0.kind == .activities }, [AwardCelebration(kind: .activities, step: 25)])
     }
 
     func testACountThatDropsAndReturnsIsNotCelebratedAgain() {
-        let dropped = Awards.newlyReached([.greenDays: 20], seen: ["greenDays": 25])
-        XCTAssertEqual(Awards.newlyReached([.greenDays: 25], seen: dropped.seen).celebrate, [])
+        var ledger = installed()
+        let reached = greenDays(9) + greenDays(1, from: 11)
+        _ = ledger.record(days: reached, activityDays: [], today: "2030-03-11")
+        ledger.closeFirst()
+        _ = ledger.record(days: greenDays(5), activityDays: [], today: "2030-03-12")
+        _ = ledger.record(days: reached, activityDays: [], today: "2030-03-13")
+        XCTAssertEqual(ledger.pending.filter { $0.kind == .greenDays }, [])
+    }
+
+    func testAnAwardThatCannotBeCountedSetsNoBaseline() {
+        var ledger = AwardLedger(installDay: "2030-03-10")
+        _ = ledger.record(days: [], activityDays: nil, today: "2030-03-10")
+        XCTAssertEqual(ledger.highest, [:])
+    }
+
+    /// An activity celebration earned and not yet closed.
+    private func waiting() -> AwardLedger {
+        var ledger = AwardLedger(installDay: "2030-03-10")
+        _ = ledger.record(days: [], activityDays: ["2030-03-11"], today: "2030-03-11")
+        return ledger
+    }
+
+    func testACelebrationNotYetClosedSurvivesARestart() throws {
+        let restored = try JSONDecoder().decode(AwardLedger.self, from: JSONEncoder().encode(waiting()))
+        XCTAssertEqual(restored.pending, [AwardCelebration(kind: .activities, step: 1)])
+    }
+
+    func testClosingACelebrationRemovesIt() {
+        var ledger = waiting()
+        ledger.closeFirst()
+        XCTAssertEqual(ledger.pending, [])
     }
 
     private func challenge(_ kind: AwardKind, target: Int) -> AwardChallenge {

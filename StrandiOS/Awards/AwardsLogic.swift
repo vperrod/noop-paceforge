@@ -72,13 +72,13 @@ struct AwardDay: Equatable {
 }
 
 struct AwardCounts: Equatable {
-    /// What each award counts. An award that cannot be counted is absent.
+    /// What each award counts. An award that cannot be counted is absent: no strap days, or an activity list that cannot be read.
     var totals: [AwardKind: Int]
-    /// The Charge streak alive today (today not yet scored does not end it).
-    var currentStreak: Int
+    /// The Charge streak alive today (today not yet scored does not end it); nil with no strap days.
+    var currentStreak: Int?
 }
 
-struct AwardCelebration: Equatable, Identifiable {
+struct AwardCelebration: Codable, Equatable, Identifiable {
     var kind: AwardKind
     var step: Int
     var id: String { "\(kind.rawValue)-\(step)" }
@@ -89,38 +89,61 @@ enum Awards {
 
     static func next(_ count: Int, _ kind: AwardKind) -> Int? { kind.steps.first { $0 > count } }
 
-    /// `activities` is nil when the activity list could not be read.
-    static func counts(days: [AwardDay], activities: Int?, today: String) -> AwardCounts {
-        let streak = StreakCalculator.streaks(dayKeys: days.map(\.day), qualified: days.map { $0.charge != nil }, today: today)
-        var totals: [AwardKind: Int] = [
-            .chargeStreak: streak.longest,
-            .greenDays: days.filter(\.isGreen).count,
-            .sevenHourNights: days.filter(\.isSevenHourNight).count,
-            .hardDays: days.filter(\.isHard).count,
-        ]
-        if let activities { totals[.activities] = activities }
-        return AwardCounts(totals: totals, currentStreak: streak.current)
+    /// The level on show: the highest step the count reaches, never below the highest one already saved.
+    static func shownLevel(count: Int?, _ kind: AwardKind, highest: Int?) -> Int? {
+        let shown = max(count.flatMap { level($0, kind) } ?? 0, highest ?? 0)
+        return shown > 0 ? shown : nil
     }
 
-    /// The steps newly reached since `seen` (award id to the highest step already accounted for, 0 for none). An award with no entry
-    /// in `seen` is the first look at it: its steps are earned without a celebration. Several steps at once celebrate the highest.
-    /// `seen` never goes down, so a step is celebrated once.
-    static func newlyReached(_ totals: [AwardKind: Int], seen: [String: Int]) -> (celebrate: [AwardCelebration], seen: [String: Int]) {
-        var out = seen
-        var celebrate: [AwardCelebration] = []
+    /// The first step above both the count and the highest step saved.
+    static func nextStep(count: Int?, _ kind: AwardKind, highest: Int?) -> Int? {
+        next(max(count ?? 0, highest ?? 0), kind)
+    }
+
+    /// `activities` is nil when the activity list could not be read.
+    static func counts(days: [AwardDay], activities: Int?, today: String) -> AwardCounts {
+        var totals: [AwardKind: Int] = [:]
+        if let activities { totals[.activities] = activities }
+        guard !days.isEmpty else { return AwardCounts(totals: totals, currentStreak: nil) }
+        let streak = StreakCalculator.streaks(dayKeys: days.map(\.day), qualified: days.map { $0.charge != nil }, today: today)
+        totals[.chargeStreak] = streak.longest
+        totals[.greenDays] = days.filter(\.isGreen).count
+        totals[.sevenHourNights] = days.filter(\.isSevenHourNight).count
+        totals[.hardDays] = days.filter(\.isHard).count
+        return AwardCounts(totals: totals, currentStreak: streak.current)
+    }
+}
+
+// MARK: - What is kept between launches
+
+struct AwardLedger: Codable, Equatable {
+    /// The day the awards first ran. A step that the days up to and including it already reach is never celebrated, however
+    /// late they arrive or are scored again.
+    var installDay: String
+    /// The highest step reached per award id. It never goes down, so a step is dealt with once.
+    var highest: [String: Int] = [:]
+    /// Celebrations earned and not yet closed, oldest first.
+    var pending: [AwardCelebration] = []
+
+    /// Takes in one reading of the whole history and returns its counts. A newly reached step is queued only when it takes days
+    /// after the install day to reach it. Several steps at once queue the highest. An award that cannot be counted is left alone.
+    mutating func record(days: [AwardDay], activityDays: [String]?, today: String) -> AwardCounts {
+        let counts = Awards.counts(days: days, activities: activityDays?.count, today: today)
+        let installed = installDay
+        let earlier = Awards.counts(days: days.filter { $0.day <= installed },
+                                    activities: activityDays?.filter { $0 <= installed }.count, today: installed)
         for kind in AwardKind.allCases {
-            guard let count = totals[kind] else { continue }
-            let reached = level(count, kind) ?? 0
-            guard let before = seen[kind.rawValue] else {
-                out[kind.rawValue] = reached
-                continue
-            }
-            if reached > before {
-                celebrate.append(AwardCelebration(kind: kind, step: reached))
-                out[kind.rawValue] = reached
-            }
+            guard let count = counts.totals[kind], let step = Awards.level(count, kind),
+                  step > highest[kind.rawValue] ?? 0 else { continue }
+            highest[kind.rawValue] = step
+            if step > earlier.totals[kind] ?? 0 { pending.append(AwardCelebration(kind: kind, step: step)) }
         }
-        return (celebrate, out)
+        return counts
+    }
+
+    /// The celebration on screen was closed.
+    mutating func closeFirst() {
+        if !pending.isEmpty { pending.removeFirst() }
     }
 }
 

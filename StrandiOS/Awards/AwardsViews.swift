@@ -46,25 +46,25 @@ struct AwardsSection: View {
         .task(id: repo.refreshSeq) { await store.refresh(repo: repo) }
     }
 
-    private func streakCard(_ streak: Int) -> some View {
+    private func streakCard(_ streak: Int?) -> some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     PFOver529(text: "Current streak")
                     PFSourceTag(source: "WHOOP")
                 }
-                Text("\(streak)")
+                Text(streak.map(String.init) ?? "\u{2013}")
                     .lookNumeral(56)
                     .foregroundStyle(NoopLook.textPrimary)
                     .accessibilityIdentifier("awards-streak-count")
-                Text("day\(streak == 1 ? "" : "s") in a row with a Charge")
+                Text(streak.map { "day\($0 == 1 ? "" : "s") in a row with a Charge" } ?? "No WHOOP days to count")
                     .font(PFPlanFont543.text(13.5))
                     .foregroundStyle(NoopLook.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             PFBadgeIcon(symbol: AwardKind.chargeStreak.symbol, color: AwardKind.chargeStreak.color, size: 72,
-                        isDimmed: streak == 0)
+                        isDimmed: (streak ?? 0) == 0)
         }
         .planCard529(padding: 16)
         .accessibilityElement(children: .combine)
@@ -81,7 +81,7 @@ struct AwardsSection: View {
                 NavigationLink {
                     AwardDetailScreen(kind: kind)
                 } label: {
-                    AwardRow(kind: kind, count: count)
+                    AwardRow(kind: kind, count: count, highest: store.highest(kind))
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
@@ -93,7 +93,7 @@ struct AwardsSection: View {
 
     private var challengesRow: some View {
         let running = store.challenges.filter {
-            $0.state(progress: $0.progress(days: store.days, activityDays: store.activityDays), today: store.today) == .running
+            $0.state(progress: store.progress($0) ?? 0, today: store.today) == .running
         }.count
         return NavigationLink {
             AwardChallengesScreen()
@@ -110,12 +110,14 @@ struct AwardsSection: View {
 private struct AwardRow: View {
     let kind: AwardKind
     let count: Int?
+    /// The highest step saved: the level on show never drops below it.
+    let highest: Int?
 
-    private var level: Int? { count.flatMap { Awards.level($0, kind) } }
+    private var level: Int? { Awards.shownLevel(count: count, kind, highest: highest) }
 
     private var line: String {
         guard let count else { return "Not counted" }
-        guard let next = Awards.next(count, kind) else { return "\(count) \u{00B7} every step reached" }
+        guard let next = Awards.nextStep(count: count, kind, highest: highest) else { return "\(count) \u{00B7} every step reached" }
         return "\(count) \u{00B7} next \(next)"
     }
 
@@ -155,12 +157,12 @@ struct AwardDetailScreen: View {
     @ObservedObject private var store = AwardsStore.shared
 
     private var count: Int? { store.counts?.totals[kind] }
+    private var level: Int? { Awards.shownLevel(count: count, kind, highest: store.highest(kind)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(spacing: 8) {
-                PFBadgeIcon(symbol: kind.symbol, color: kind.color, size: 96,
-                            isDimmed: count.flatMap { Awards.level($0, kind) } == nil)
+                PFBadgeIcon(symbol: kind.symbol, color: kind.color, size: 96, isDimmed: level == nil)
                 Text(count.map(String.init) ?? "\u{2013}")
                     .lookNumeral(56)
                     .foregroundStyle(NoopLook.textPrimary)
@@ -192,9 +194,10 @@ struct AwardDetailScreen: View {
     }
 
     private func stepRow(_ step: Int) -> some View {
-        let earned = (count ?? 0) >= step
-        let isNext = count.flatMap { Awards.next($0, kind) } == step
-        let state = earned ? "Earned" : (isNext ? "\(step - (count ?? 0)) to go" : "\u{2013}")
+        let earned = step <= level ?? 0
+        let toGo = Awards.nextStep(count: count, kind, highest: store.highest(kind)) == step ? count.map { step - $0 } : nil
+        let isNext = toGo != nil
+        let state = earned ? "Earned" : (toGo.map { "\($0) to go" } ?? "\u{2013}")
         return HStack {
             Text("\(step)")
                 .lookNumeral(26)
@@ -233,7 +236,7 @@ struct AwardCelebrationModifier: ViewModifier {
                 await store.refresh(repo: repo)
             }
             .fullScreenCover(item: Binding(get: { store.celebrations.first }, set: { _ in })) { celebration in
-                AwardCelebrationScreen(celebration: celebration) { store.dismissCelebration() }
+                AwardCelebrationScreen(celebration: celebration) { store.closeCelebration() }
             }
     }
 }
@@ -420,7 +423,8 @@ struct AwardChallengesScreen: View {
     }
 
     private func card(_ challenge: AwardChallenge) -> some View {
-        let progress = challenge.progress(days: store.days, activityDays: store.activityDays)
+        let counted = store.progress(challenge)
+        let progress = counted ?? 0
         let state = challenge.state(progress: progress, today: store.today)
         let pill: PFPill529
         switch state {
@@ -443,7 +447,7 @@ struct AwardChallengesScreen: View {
                 pill
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(progress)").lookNumeral(34).foregroundStyle(NoopLook.textPrimary)
+                Text(counted.map(String.init) ?? "\u{2013}").lookNumeral(34).foregroundStyle(NoopLook.textPrimary)
                 Text("of \(challenge.target)").font(PFPlanFont543.text(13.5)).foregroundStyle(NoopLook.textSecondary)
                 Spacer(minLength: 8)
                 Button("Remove") { store.remove(challenge) }
