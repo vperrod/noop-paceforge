@@ -13,7 +13,7 @@ final class AwardsReadsTests: XCTestCase {
                     disturbances: 1, restingHr: 50, avgHrv: 50, recovery: 60, strain: 10, exerciseCount: 0)
     }
 
-    private func repo(_ store: WhoopStore) -> Repository {
+    private func makeRepo(_ store: WhoopStore) -> Repository {
         let repo = Repository(deviceId: source)
         repo.setStoreForTesting(store)
         return repo
@@ -44,7 +44,7 @@ final class AwardsReadsTests: XCTestCase {
 
     func testAReadableHistoryGivesEveryStrapDay() async throws {
         let (store, _) = try await storeOnDisk()
-        let days = await repo(store).fullStrapDays()
+        let days = await makeRepo(store).fullStrapDays()
         XCTAssertEqual(days?.map(\.day), ["2030-03-01"])
     }
 
@@ -52,24 +52,24 @@ final class AwardsReadsTests: XCTestCase {
         // The daily rows still read; the sleep sessions do not.
         let (store, path) = try await storeOnDisk()
         run("DROP TABLE sleepSession", at: path)
-        let days = await repo(store).fullStrapDays()
+        let days = await makeRepo(store).fullStrapDays()
         XCTAssertNil(days)
     }
 
     func testSavingAWorkoutMovesTheEditCount() async throws {
-        let repo = repo(try await WhoopStore.inMemory())
+        let repo = makeRepo(try await WhoopStore.inMemory())
         await repo.saveManualWorkout(workout(1_900_000_000))
         XCTAssertEqual(repo.workoutEditSeq, 1)
     }
 
     func testDeletingAWorkoutMovesTheEditCount() async throws {
-        let repo = repo(try await WhoopStore.inMemory())
+        let repo = makeRepo(try await WhoopStore.inMemory())
         await repo.deleteWorkout(workout(1_900_000_000))
         XCTAssertEqual(repo.workoutEditSeq, 1)
     }
 
     func testDismissingADetectedWorkoutMovesTheEditCount() async throws {
-        let repo = repo(try await WhoopStore.inMemory())
+        let repo = makeRepo(try await WhoopStore.inMemory())
         let spans = repo.dismissedDetectedSpans
         defer { repo.dismissedDetectedSpans = spans }
         await repo.dismissDetected(workout(1_900_000_000, source: source + "-noop"))
@@ -77,7 +77,7 @@ final class AwardsReadsTests: XCTestCase {
     }
 
     func testMergingWorkoutsMovesTheEditCount() async throws {
-        let repo = repo(try await WhoopStore.inMemory())
+        let repo = makeRepo(try await WhoopStore.inMemory())
         await repo.mergeWorkouts([workout(1_900_000_000), workout(1_900_001_800)], into: workout(1_900_000_000))
         XCTAssertGreaterThan(repo.workoutEditSeq, 0)
     }

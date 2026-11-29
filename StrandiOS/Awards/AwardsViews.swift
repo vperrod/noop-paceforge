@@ -427,9 +427,9 @@ struct AwardChallengesScreen: View {
         let progress = counted ?? 0
         let pill: PFPill529?
         switch challenge.state(progress: counted, today: store.today) {
-        case .running: pill = PFPill529(text: "Running", tone: .blue)
-        case .finished: pill = PFPill529(text: "Finished", tone: .teal)
-        case .ended: pill = PFPill529(text: "Ended", tone: .grey)
+        case .running?: pill = PFPill529(text: "Running", tone: .blue)
+        case .finished?: pill = PFPill529(text: "Finished", tone: .teal)
+        case .ended?: pill = PFPill529(text: "Ended", tone: .grey)
         case nil: pill = nil
         }
         return VStack(alignment: .leading, spacing: 10) {

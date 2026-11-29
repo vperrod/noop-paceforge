@@ -546,7 +546,7 @@ final class Repository: ObservableObject {
     /// Computed ("-noop") daily-metric rows across the computed union, DEDUPED per day (active strap's
     /// computed sibling wins over the canonical computed sibling).
     private func unionComputedDailyMetrics(store: WhoopStore, from: String, to: String) async -> [DailyMetric] {
-        Self.coalescedByDay(await computedDailyMetricsById(store: store, from: from, to: to).flatMap(\.rows))
+        Self.coalescedByDay(await computedDailyMetricsById(store: store, from: from, to: to).flatMap { $0.rows })
     }
 
     /// Each computed id's own daily rows, in union order.
@@ -1094,7 +1094,7 @@ final class Repository: ObservableObject {
         // a single id on a single-device install (byte-identical to before).
         let imported = await unionDailyMetrics(store: store, from: fromDay, to: toDay)
         let computedParts = await computedDailyMetricsById(store: store, from: fromDay, to: toDay)
-        let computed = Self.coalescedByDay(computedParts.flatMap(\.rows))
+        let computed = Self.coalescedByDay(computedParts.flatMap { $0.rows })
         let apple = (try? await store.dailyMetrics(deviceId: Self.appleHealthSource, from: fromDay, to: toDay)) ?? []
         let paceForgeGarmin = (try? await store.dailyMetrics(deviceId: "paceforge-garmin",
                                                               from: fromDay, to: toDay)) ?? []
