@@ -80,7 +80,7 @@ struct PFWeekItemCard529: View {
             .buttonStyle(.plain)
             .disabled(!opensSomething)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(PFPlanRow543.sentence(withoutOverlap, dow: day.dow))
+            .accessibilityLabel(PFPlanRow543.sentence(item, dow: day.dow))
             .accessibilityHint(opensSomething ? "Opens the session" : "")
             .accessibilityIdentifier(openIdentifier)
             // A long press offers Move and Skip (the rows are not in a List, so there is no swipe): they open the session with the same
@@ -95,17 +95,10 @@ struct PFWeekItemCard529: View {
                          lineIdentifier: "plan529-summary-\(key)", badges: badges, isDone: isDone, opens: opensSomething)
     }
 
-    /// Two sessions on a day are two rows, not a warning: the row says nothing about an overlap.
-    private var withoutOverlap: PFPlanWeekDoc.Item {
-        var copy = item
-        copy.overlap = nil
-        return copy
-    }
-
     /// Move and Skip for a session its screen offers them for.
     @ViewBuilder private var quickActions: some View {
-        if kind == "session", allowsEdits, let id = item.sessionId, PFPlanEdit.applies(status: item.status ?? "planned", sessionID: id) {
-            ForEach(PFSessionMenu543.buttons(status: item.status ?? "planned", isDone: isDone), id: \.self) { action in
+        if allowsEdits, let id = item.sessionId, PFPlanEdit.applies(status: item.status ?? "planned", sessionID: id) {
+            ForEach(PFSessionMenu543.buttons(item, weekState: nil), id: \.self) { action in
                 Button(role: action == .skip ? .destructive : nil) { quick(action, sessionId: id) } label: {
                     Label(PFSessionMenu543.title(action), systemImage: action == .move ? "calendar" : "forward.end")
                 }

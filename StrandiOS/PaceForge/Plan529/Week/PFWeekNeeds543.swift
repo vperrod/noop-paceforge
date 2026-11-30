@@ -4,10 +4,9 @@ import StrandDesign
 // The three things around the week's sessions: the line above the rows that says what waits (30 Nov drawings) with the Changes screen
 // behind it, the collapsed "Week notes" bar, and the one plus button.
 
-/// What waits in one week. Two sessions on one day are not a warning, so no overlap is listed.
+/// What waits in one week.
 private func pfWaiting543(_ doc: PFPlanWeekDoc, live: [PFNeedsItem]) -> [PFNeedsEntry543] {
     PFNeedsStrip543.merged(PFNeedsStrip543.entries(doc), liveQuestionActivityIDs: live.compactMap { $0.activityID })
-        .filter { $0.kind != .overlap }
 }
 
 /// The questions the week lists: a card of only optional boxes stays on the Needs you list, off the week.
@@ -86,6 +85,8 @@ struct PFNeedsYouSheet543: View {
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var model = PFUnified.model
+    /// The question cards answered "Not now": off this screen until it is opened again.
+    @State private var putOff: Set<String> = []
 
     private var liveQuestions: [PFNeedsItem] { pfWeekQuestions543(model.snapshot?.needsYou ?? []) }
     private var entries: [PFNeedsEntry543] { pfWaiting543(doc, live: liveQuestions) }
@@ -101,7 +102,9 @@ struct PFNeedsYouSheet543: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if hasChanges { PFWeekChanges529(changes: doc.changes ?? [], decided: doc.decided ?? [], decisions: decisions) }
-                    ForEach(liveQuestions) { item in PFWorkoutQuestionFlow543(item: item) }
+                    ForEach(liveQuestions.filter { !putOff.contains($0.id) }) { item in
+                        PFWorkoutQuestionFlow543(item: item, onNotNow: { putOff.insert(item.id) })
+                    }
                     ForEach(linkedQuestions) { entry in questionLink(entry) }
                     // A change entry is a row of its own only when the changes block above is not drawn (no changes or decisions to show in it).
                     ForEach(entries.filter { $0.kind == .other || ($0.kind == .change && !hasChanges) }) { entry in

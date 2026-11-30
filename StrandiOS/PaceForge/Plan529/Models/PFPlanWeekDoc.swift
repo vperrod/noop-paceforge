@@ -217,7 +217,6 @@ struct PFPlanWeekDoc: Codable, Equatable {
         var stateLabel: String?
         var sourceLabel: String?
         var requiredThisWeek: Bool?
-        var overlap: Overlap?
         var needsYou: Bool?
         /// The athlete wrote this workout himself (add-session).
         var athleteCreated: Bool?
@@ -276,12 +275,6 @@ struct PFPlanWeekDoc: Codable, Equatable {
         var band: String?
         /// The description does not say enough to judge this piece.
         var unknown: Bool?
-    }
-
-    /// Two sessions that sit on the same day: the names of the other session(s) and why it matters.
-    struct Overlap: Codable, Equatable {
-        var with: [String]?
-        var reason: String?
     }
 
     struct Done: Codable, Equatable {

@@ -293,7 +293,13 @@
     "date": "2031-03-05",
     "dow": "W",
     "today": false,
-    "bars": []
+    "bars": [
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "planned"
+     }
+    ]
    },
    {
     "date": "2031-03-06",
@@ -566,8 +572,44 @@
     "dow": "Wed",
     "items": [
      {
-      "kind": "rest",
-      "title": "Rest"
+      "kind": "session",
+      "session_id": "syn-skip",
+      "title": "Coach D",
+      "name": "Coach D",
+      "status": "planned",
+      "summary": "6 x 2 min hard",
+      "minutes": null,
+      "effort": null,
+      "effort_label": null,
+      "source_label": "From your coach",
+      "coach_assigned": true,
+      "mandatory": true,
+      "optional": false,
+      "steps": [
+       {
+        "n": 1,
+        "kind": "work",
+        "label": "Run",
+        "what": "6 x 2 min hard"
+       }
+      ],
+      "coach_says": null,
+      "original_text": null,
+      "original_label": null,
+      "report_id": null,
+      "coach_results": null,
+      "actions": [
+       "more",
+       "easier",
+       "skip",
+       "delete"
+      ],
+      "done": null,
+      "review": null,
+      "activity_id": null,
+      "required_this_week": true,
+      "skipped_mandatory": true,
+      "state_label": "Skipped"
      }
     ]
    },
@@ -666,7 +708,7 @@
       "effort_label": null,
       "source_label": "From your coach",
       "coach_assigned": true,
-      "mandatory": false,
+      "mandatory": true,
       "optional": false,
       "steps": [],
       "coach_says": null,
@@ -682,7 +724,8 @@
       ],
       "done": null,
       "review": null,
-      "activity_id": null
+      "activity_id": null,
+      "required_this_week": true
      }
     ]
    },
@@ -2561,5 +2604,30 @@
   "gaps": [
    "Recorded by the bike app: there is no Garmin recording of this ride."
   ]
+ },
+ "redesign/required-question.json": {
+  "id": "workout_questions:90000000033",
+  "kind": "workout_questions",
+  "title": "Coach E",
+  "meaning": "A made-up benchmark result.",
+  "metric": {
+   "activity_id": "90000000033",
+   "name": "Coach E",
+   "date": "2031-03-03",
+   "round": 0,
+   "questions": [
+    {
+     "key": "benchmark.row_500_s",
+     "modality": "benchmark",
+     "name": "row_500_s",
+     "type": "number",
+     "unit": "s",
+     "min": 60,
+     "max": 400,
+     "text": "Made-up test: your 500 m row time?",
+     "required": true
+    }
+   ]
+  }
  }
 }

@@ -102,66 +102,6 @@ private extension View {
     }
 }
 
-// MARK: Change a planned session
-
-/// The details of one planned session: its day, minutes and target effort. Saves with `calendar-edit` (action `edit`), sending only what changed.
-struct PFSessionEditSheet529: View {
-    let sessionID: String
-    let title: String
-    let onSaved: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @StateObject private var runner = PFPlanEditRunner529()
-    @State private var draft: PFSessionEditDraft
-
-    init(sessionID: String, title: String, date: String, minutes: Int?, rpe: Int?, onSaved: @escaping () -> Void) {
-        self.sessionID = sessionID
-        self.title = title
-        self.onSaved = onSaved
-        _draft = State(initialValue: PFSessionEditDraft(date: date, minutes: minutes, rpe: rpe))
-    }
-
-    /// What is wrong with the form, shown while the athlete has changed something.
-    private var liveProblem: String? { draft.hasChanges ? draft.problem(today: PFAPI.todayISO) : nil }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            PFWeekSub529(text: "\(title). Change what you want and leave the rest; only what you change is sent.")
-            PFOwnField529("Day") {
-                DatePicker("Day", selection: pfDayBinding529($draft.date), in: pfWindow529(past: true, future: true), displayedComponents: .date)
-                    .labelsHidden()
-                    .accessibilityIdentifier("plan529-edit-date")
-            }
-            PFOwnField529("Minutes (5 to 600)") {
-                TextField("Minutes", text: $draft.minutesText)
-                    .textFieldStyle(.roundedBorder)
-                    .keyboardType(.numberPad)
-                    .accessibilityIdentifier("plan529-edit-minutes")
-            }
-            PFOwnField529("How hard it should feel (1 to 10)") {
-                TextField("Effort", text: $draft.rpeText)
-                    .textFieldStyle(.roundedBorder)
-                    .keyboardType(.numberPad)
-                    .accessibilityIdentifier("plan529-edit-rpe")
-            }
-            if let liveProblem { PFWeekSub529(text: liveProblem) }
-            PFEditMessage529(runner: runner)
-            PFWeekButton529(title: runner.isBusy ? "Saving" : "Save changes", isProminent: true,
-                            isDisabled: runner.isBusy || !draft.hasChanges || liveProblem != nil, identifier: "plan529-edit-save") {
-                Task { await save() }
-            }
-        }
-        .pfOwnSheet529(title: "Edit session", id: "plan529-edit", dismiss: dismiss)
-    }
-
-    @MainActor private func save() async {
-        let today = PFAPI.todayISO
-        guard await runner.run(.calendarEdit, inputs: draft.inputs(sessionID: sessionID, today: today)) else { return }
-        onSaved()
-        dismiss()
-    }
-}
-
 // MARK: Add a planned session
 
 /// Books one session on the plan (`add-session`): the day, the sport, the minutes, an optional name and, optionally, every week for a while.

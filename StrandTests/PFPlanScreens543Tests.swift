@@ -2,7 +2,7 @@ import XCTest
 @testable import Strand
 
 /// The redesigned Plan screens (build 543): the week document's new optional fields (and the old document without them), the words of a
-/// session row, its badges and its VoiceOver sentence, the needs-you strip, the week notes, the overlap sheet, the skip confirmation, the Coach's
+/// session row, its badges and its VoiceOver sentence, the needs-you strip, the week notes, what a session offers, the skip confirmation, the Coach's
 /// workout questions (pages, typed answers, payload), the asked-against-did table and the notes thread. Every name and number is made up.
 final class PFPlanScreens543Tests: XCTestCase {
     // MARK: Helpers
@@ -54,14 +54,6 @@ final class PFPlanScreens543Tests: XCTestCase {
         {"kind": "session", "session_id": "d", "title": "Wod A", "status": "done", "coach_assigned": true}]}]}
     """
 
-    private let overlapDay = """
-    {"date": "2030-03-12", "dow": "Tue", "items": [
-      {"kind": "session", "session_id": "s1", "title": "Strength A", "status": "planned", "coach_assigned": true, "mandatory": true,
-       "overlap": {"with": ["Cardio Class"], "reason": "Two hard days"}},
-      {"kind": "session", "session_id": "s2", "title": "Cardio Class", "status": "planned",
-       "overlap": {"with": ["Strength A"], "reason": "Two hard days"}}]}
-    """
-
     // MARK: The week document
 
     func testAWeekWithTheNewFieldsKeepsThePieces() throws {
@@ -78,10 +70,6 @@ final class PFPlanScreens543Tests: XCTestCase {
 
     func testAWeekWithTheNewFieldsKeepsRequiredThisWeek() throws {
         XCTAssertEqual(try doc(planWithNewFields).days?.first?.items?.first?.requiredThisWeek, true)
-    }
-
-    func testAWeekWithTheNewFieldsKeepsTheOverlapNames() throws {
-        XCTAssertEqual(try doc(planWithNewFields).days?.first?.items?.first?.overlap?.with, ["Cardio Class"])
     }
 
     func testAWeekWithTheNewFieldsKeepsTheWaitingFlag() throws {
@@ -184,16 +172,6 @@ final class PFPlanScreens543Tests: XCTestCase {
         XCTAssertEqual(PFPlanRow543.badges(waiting).last?.text, "Needs your answer")
     }
 
-    func testAnOverlapNamesTheOtherSession() throws {
-        let overlapping = try item(#"{"kind": "session", "overlap": {"with": ["Strength A"]}}"#)
-        XCTAssertEqual(PFPlanRow543.badges(overlapping).last?.text, "Overlaps Strength A")
-    }
-
-    func testAnOverlapWithSeveralSessionsJustSaysOverlaps() throws {
-        let overlapping = try item(#"{"kind": "session", "overlap": {"with": ["A", "B"]}}"#)
-        XCTAssertEqual(PFPlanRow543.badges(overlapping).last?.text, "Overlaps")
-    }
-
     func testARestDayHasNoBadges() throws {
         XCTAssertEqual(PFPlanRow543.badges(try item(#"{"kind": "rest"}"#)), [])
     }
@@ -221,10 +199,10 @@ final class PFPlanScreens543Tests: XCTestCase {
                        "Monday, run test, from your coach, required this week, to do")
     }
 
-    func testARowSentenceEndsWithItsOverlapAndItsWaitingQuestion() throws {
+    func testARowSentenceEndsWithItsWaitingQuestionAndSaysNothingOfAnOverlap() throws {
         let busy = try item(#"{"kind": "session", "title": "Cardio Class", "status": "planned", "needs_you": true, "overlap": {"with": ["Strength A"]}}"#)
         XCTAssertEqual(PFPlanRow543.sentence(busy, dow: "Tue"),
-                       "Tuesday, cardio class, mine, to do, needs your answer, overlaps strength a")
+                       "Tuesday, cardio class, mine, to do, needs your answer")
     }
 
     func testAWeekdayIsWrittenOut() {
@@ -233,13 +211,13 @@ final class PFPlanScreens543Tests: XCTestCase {
 
     // MARK: The strip above Monday
 
-    func testAWaitingWorkoutAndAnOverlapAreTwoEntries() throws {
+    func testAWaitingWorkoutIsAnEntryAndAnEarlierServersOverlapIsNot() throws {
         let busy = try doc("""
         {"days": [{"date": "2030-03-11", "dow": "Mon", "items": [
           {"kind": "session", "session_id": "a", "title": "Run test", "activity_id": "9", "needs_you": true, "overlap": {"with": ["Easy run"]}},
           {"kind": "session", "session_id": "b", "title": "Easy run", "overlap": {"with": ["Run test"]}}]}]}
         """)
-        XCTAssertEqual(PFNeedsStrip543.entries(busy).map { $0.kind }, [.question, .overlap])
+        XCTAssertEqual(PFNeedsStrip543.entries(busy).map { $0.kind }, [.question])
     }
 
     func testTheStripReadsTwoThingsNeedYou() {
@@ -250,16 +228,9 @@ final class PFPlanScreens543Tests: XCTestCase {
         XCTAssertEqual(PFNeedsStrip543.headline(count: 1), "1 thing needs you")
     }
 
-    func testTheStripListsEachKindOnce() throws {
-        let entries = [PFNeedsEntry543(id: "1", kind: .question, title: "Answer the Coach", sessionID: nil, activityID: "9"),
-                       PFNeedsEntry543(id: "2", kind: .question, title: "Answer the Coach", sessionID: nil, activityID: "10"),
-                       PFNeedsEntry543(id: "3", kind: .overlap, title: "Review overlaps", sessionID: "s", activityID: nil)]
-        XCTAssertEqual(PFNeedsStrip543.actionsLine(entries), "Answer the Coach \u{00B7} Review overlaps")
-    }
-
-    func testTheServersNeedsYouItemsAreUsedWhenItSendsThem() throws {
+    func testTheServersNeedsYouItemsAreUsedWithoutAServedOverlap() throws {
         let served = try doc(#"{"needs_you": {"count": 2, "items": [{"kind": "question", "activity_id": "9"}, {"kind": "overlap", "session_id": "s"}]}}"#)
-        XCTAssertEqual(PFNeedsStrip543.entries(served).map { $0.kind }, [.question, .overlap])
+        XCTAssertEqual(PFNeedsStrip543.entries(served).map { $0.kind }, [.question])
     }
 
     func testAServedEntryWithoutATitleGetsTheKindsWords() throws {
@@ -272,143 +243,21 @@ final class PFPlanScreens543Tests: XCTestCase {
         XCTAssertEqual(PFNeedsStrip543.entries(waiting).map { $0.title }, ["Review changes"])
     }
 
-    func testTheServersCountCanBeHigherThanWhatThePhoneCanList() throws {
-        XCTAssertEqual(PFNeedsStrip543.count(try doc(#"{"needs_you": {"count": 3}}"#)), 3)
-    }
-
-    func testAKeptOverlapIsNotListedAgain() throws {
-        let busy = try doc("""
-        {"days": [{"date": "2030-03-11", "items": [
-          {"kind": "session", "session_id": "a", "title": "Run test", "overlap": {"with": ["Easy run"]}}]}]}
-        """)
-        XCTAssertEqual(PFNeedsStrip543.entries(busy, keptOverlap: { _ in true }), [])
-    }
-
-    func testAKeptOverlapIsNotListedWhenTheServerSendsItsItems() throws {
-        let served = try doc("""
-        {"needs_you": {"count": 1, "items": [{"kind": "overlap", "session_id": "a"}]},
-         "days": [{"date": "2030-03-11", "items": [
-          {"kind": "session", "session_id": "a", "title": "Run test", "overlap": {"with": ["Easy run"]}}]}]}
-        """)
-        XCTAssertEqual(PFNeedsStrip543.entries(served, keptOverlap: { _ in true }), [])
-        XCTAssertEqual(PFNeedsStrip543.count(served, keptOverlap: { _ in true }), 0)
-    }
-
-    func testTheKeepBothAnswerKeyIsThePerSessionIdempotencyKey() {
-        XCTAssertEqual(PFOverlap543.keepKey(sessionID: "s 9/x"), "keep-s_9_x")
-    }
-
     func testTheLiveQuestionsReplaceTheDocumentsOwn() {
         let fromDoc = [PFNeedsEntry543(id: "q", kind: .question, title: "Answer the Coach", sessionID: nil, activityID: nil),
-                       PFNeedsEntry543(id: "o", kind: .overlap, title: "Review overlaps", sessionID: "s", activityID: nil)]
-        XCTAssertEqual(PFNeedsStrip543.merged(fromDoc, liveQuestionActivityIDs: ["7", "8"]).map { $0.id }, ["live-7", "live-8", "o"])
+                       PFNeedsEntry543(id: "c", kind: .change, title: "Review changes", sessionID: nil, activityID: nil)]
+        XCTAssertEqual(PFNeedsStrip543.merged(fromDoc, liveQuestionActivityIDs: ["7", "8"]).map { $0.id }, ["live-7", "live-8", "c"])
     }
 
     func testWithoutLiveQuestionsTheDocumentsQuestionsStay() {
-        let fromDoc = [PFNeedsEntry543(id: "o", kind: .overlap, title: "Review overlaps", sessionID: "s", activityID: nil),
+        let fromDoc = [PFNeedsEntry543(id: "c", kind: .change, title: "Review changes", sessionID: nil, activityID: nil),
                        PFNeedsEntry543(id: "q", kind: .question, title: "Answer the Coach", sessionID: nil, activityID: nil)]
-        XCTAssertEqual(PFNeedsStrip543.merged(fromDoc, liveQuestionActivityIDs: []).map { $0.id }, ["q", "o"])
-    }
-
-    // MARK: Week notes
-
-    func testTheProgressLineCountsEverySessionAndTheCoachs() throws {
-        XCTAssertEqual(PFWeekNotes543.progressLine(try doc(weekOfFive)), "2 of 4 done \u{00B7} coach sessions 2 of 3")
-    }
-
-    func testAWeekWithoutSessionsHasNoProgressLine() throws {
-        XCTAssertNil(PFWeekNotes543.progressLine(try doc(#"{"days": [{"date": "2030-03-11", "items": [{"kind": "rest"}]}]}"#)))
-    }
-
-    func testHoursAreWrittenInHoursAndMinutes() {
-        XCTAssertEqual(PFWeekNotes543.hoursText(5.5), "5 h 30")
-    }
-
-    func testWholeHoursHaveNoMinutes() {
-        XCTAssertEqual(PFWeekNotes543.hoursText(2), "2 h")
-    }
-
-    func testUnderAnHourIsInMinutes() {
-        XCTAssertEqual(PFWeekNotes543.hoursText(0.75), "45 min")
-    }
-
-    func testEstimatedHoursSayTheCoachGaveNoDurations() {
-        XCTAssertEqual(PFWeekNotes543.hoursLine(PFPlanWeekDoc.NotesHours(plannedH: 5.5, estimated: true), fallback: nil),
-                       "Estimated, your coach gave no durations")
-    }
-
-    func testPlannedHoursAreSaidAsPlanned() {
-        XCTAssertEqual(PFWeekNotes543.hoursLine(PFPlanWeekDoc.NotesHours(plannedH: 5.5, estimated: false), fallback: nil), "Planned 5 h 30")
-    }
-
-    func testNoChangesSaysNone() {
-        XCTAssertEqual(PFWeekNotes543.changesLine(count: nil), "None")
-    }
-
-    func testChangesWaitingAreCounted() {
-        XCTAssertEqual(PFWeekNotes543.changesLine(count: 2), "2 waiting for you")
-    }
-
-    func testNothingDeletedSaysSo() {
-        XCTAssertEqual(PFWeekNotes543.deletedLine(count: 0), "Nothing in the last 30 days")
-    }
-
-    func testTheRhythmFallsBackToTheSundaySchedule() {
-        XCTAssertEqual(PFWeekNotes543.rhythmLine(nil), PFWeekNotes543.rhythmDefault)
-    }
-
-    func testTheServersRhythmWins() throws {
-        XCTAssertEqual(PFWeekNotes543.rhythmLine(try doc(planWithNewFields).notes), "Sunday at seven")
-    }
-
-    func testTheCoachWeekLineSaysWhenItWasReadAndHowMany() throws {
-        let read = try XCTUnwrap(ISO8601DateFormatter().date(from: "2030-03-11T08:00:00+00:00"))
-        let week = PFPlanWeekDoc.CoachWeek(lastSync: "2030-03-11T08:00:00+00:00", count: 6, error: nil)
-        XCTAssertEqual(PFWeekNotes543.coachWeekLine(week, now: read.addingTimeInterval(3 * 3600)), "Read from TrueCoach 3 h ago \u{00B7} 6 sessions")
+        XCTAssertEqual(PFNeedsStrip543.merged(fromDoc, liveQuestionActivityIDs: []).map { $0.id }, ["q", "c"])
     }
 
     func testTheCoachWeekLineGivesTheReasonWhenTheReadFailed() {
         let week = PFPlanWeekDoc.CoachWeek(lastSync: nil, count: nil, error: "Login expired")
         XCTAssertEqual(PFWeekNotes543.coachWeekLine(week), "Could not read your coach's week: Login expired")
-    }
-
-    // MARK: The overlap sheet
-
-    func testTheOverlapSheetFindsBothSessionsOfTheDay() throws {
-        let day = try JSONDecoder.pf543().decode(PFPlanWeekDoc.Day.self, from: Data(overlapDay.utf8))
-        let other = try XCTUnwrap(day.items?.last)
-        XCTAssertEqual(PFOverlap543.sessions(on: day, with: other).compactMap { $0.sessionId }, ["s1", "s2"])
-    }
-
-    func testTheOverlapSheetNamesTheCoachsSessionAndTheClass() throws {
-        let day = try JSONDecoder.pf543().decode(PFPlanWeekDoc.Day.self, from: Data(overlapDay.utf8))
-        let pair = PFOverlap543.sessions(on: day, with: try XCTUnwrap(day.items?.last))
-        let parts = PFOverlap543.split(pair)
-        XCTAssertEqual(PFOverlap543.intro(coach: parts.coach, other: parts.other),
-                       "Two sessions on one day. Your coach's Strength A is required this week. The Cardio Class is yours.")
-    }
-
-    func testOnlyTheClassCanBeMovedOrSkippedFromTheOverlapSheet() throws {
-        let day = try JSONDecoder.pf543().decode(PFPlanWeekDoc.Day.self, from: Data(overlapDay.utf8))
-        let pair = PFOverlap543.sessions(on: day, with: try XCTUnwrap(day.items?.last))
-        XCTAssertEqual(PFOverlap543.changeable(pair)?.sessionId, "s2")
-    }
-
-    func testTwoCoachSessionsOfferNothingToMoveOrSkip() throws {
-        let both = [try item(#"{"kind": "session", "session_id": "x", "title": "A", "coach_assigned": true}"#),
-                    try item(#"{"kind": "session", "session_id": "y", "title": "B", "coach_assigned": true}"#)]
-        XCTAssertNil(PFOverlap543.changeable(both))
-    }
-
-    func testKeepingBothIsRememberedForThatPairOnThatDay() {
-        let overlap = PFPlanWeekDoc.Overlap(with: ["Strength A"], reason: nil)
-        XCTAssertEqual(PFOverlap543.keptKey(date: "2030-03-12", title: "Cardio Class", overlap: overlap),
-                       "noop.plan.overlapKept.2030-03-12|Cardio Class|Strength A")
-    }
-
-    func testTheOverlapChoicesHaveTheDrawingsWords() {
-        XCTAssertEqual([PFOverlap543.keepBoth, PFOverlap543.moveClass, PFOverlap543.skipClass],
-                       ["Keep both", "Move the class to another day", "Skip the class"])
     }
 
     // MARK: Confirm wording
@@ -435,18 +284,57 @@ final class PFPlanScreens543Tests: XCTestCase {
         XCTAssertEqual(inputs?["confirm_skip_mandatory"] as? Bool, true)
     }
 
-    // MARK: The three dots
+    // MARK: What a session offers (the web's rules)
 
-    func testAPlannedSessionHasMoveAndSkipAsButtons() {
-        XCTAssertEqual(PFSessionMenu543.buttons(status: "planned", isDone: false), [.move, .skip])
+    private let plannedWithDelete = #"{"kind": "session", "session_id": "s", "status": "planned", "actions": ["more", "skip", "delete"]}"#
+    private let skippedCoach = #"{"kind": "session", "session_id": "s", "status": "planned", "mandatory": true, "skipped_mandatory": true, "state_label": "Skipped", "actions": ["more", "skip", "delete"]}"#
+
+    func testAPlannedSessionHasMoveAndSkipAsButtons() throws {
+        XCTAssertEqual(PFSessionMenu543.buttons(try item(plannedWithDelete), weekState: "current"), [.move, .skip])
     }
 
-    func testTheThreeDotsOfAPlannedSessionHoldEditNoteAndDelete() {
-        XCTAssertEqual(PFSessionMenu543.items(status: "optional", isDone: false), [.edit, .note, .delete])
+    func testASkippedCoachSessionIsOfferedMoveOnly() throws {
+        XCTAssertEqual(PFSessionMenu543.buttons(try item(skippedCoach), weekState: "current"), [.move])
     }
 
-    func testADoneSessionOffersHowItWasJudgedAndTheCoach() {
-        XCTAssertEqual(PFSessionMenu543.items(status: "done", isDone: true), [.judged, .askCoach])
+    func testASessionWhoseDayHasPassedIsOfferedNeitherMoveNorSkip() throws {
+        XCTAssertEqual(PFSessionMenu543.buttons(try item(#"{"kind": "session", "session_id": "s", "status": "missed"}"#), weekState: "current"), [])
+    }
+
+    func testTheThreeDotsHoldDeleteWhereTheServerOffersIt() throws {
+        XCTAssertEqual(PFSessionMenu543.items(try item(plannedWithDelete), weekState: "current"), [.edit, .note, .delete])
+    }
+
+    func testARequiredCoachSessionHasNoDelete() throws {
+        let required = try item(#"{"kind": "session", "session_id": "s", "status": "planned", "required_this_week": true, "actions": ["delete"]}"#)
+        XCTAssertEqual(PFSessionMenu543.items(required, weekState: "current"), [.edit, .note])
+    }
+
+    func testASessionTheServerOffersNoDeleteForHasNone() throws {
+        let optional = try item(#"{"kind": "session", "session_id": "s", "status": "optional", "optional": true, "actions": ["more", "skip"]}"#)
+        XCTAssertEqual(PFSessionMenu543.items(optional, weekState: "current"), [.edit, .note])
+    }
+
+    func testADoneSessionOffersHowItWasJudgedAndTheCoach() throws {
+        XCTAssertEqual(PFSessionMenu543.items(try item(#"{"kind": "session", "status": "done"}"#), weekState: "current"), [.judged, .askCoach])
+    }
+
+    func testARequiredSessionIsNotOfferedOptional() throws {
+        let required = try item(#"{"kind": "session", "session_id": "s", "status": "planned", "mandatory": true}"#)
+        XCTAssertFalse(PFSessionMenu543.offersOptional(required, weekState: "current"))
+    }
+
+    func testAnOptionalRequiredSessionCanStillBeBooked() throws {
+        let booked = try item(#"{"kind": "session", "session_id": "s", "status": "optional", "optional": true, "mandatory": true}"#)
+        XCTAssertTrue(PFSessionMenu543.offersOptional(booked, weekState: "current"))
+    }
+
+    func testAnOptionalSessionReadsMakeItABookedSession() throws {
+        XCTAssertEqual(PFSessionMenu543.optionalTitle(try item(#"{"kind": "session", "optional": true}"#)), "Make it a booked session")
+    }
+
+    func testAFinishedWeekOffersNoOptional() throws {
+        XCTAssertFalse(PFSessionMenu543.offersOptional(try item(plannedWithDelete), weekState: "finished"))
     }
 
     // MARK: The redesigned row

@@ -40,7 +40,7 @@ enum PFPlanBadgeStyle543 {
         case .coach, .required: return PFColor.violet
         case .mine, .todo: return NoopLook.textSecondary
         case .classTone, .moved, .reassessing: return PFWeekColor529.blue
-        case .draft, .needsYou, .overlap, .skipped: return PFWeekColor529.amber
+        case .draft, .needsYou, .skipped: return PFWeekColor529.amber
         case .done: return PFWeekColor529.teal
         }
     }
@@ -59,7 +59,6 @@ enum PFPlanBadgeStyle543 {
         case .skipped: return "xmark.circle"
         case .reassessing: return "arrow.triangle.2.circlepath"
         case .needsYou: return "questionmark.circle"
-        case .overlap: return "square.on.square"
         }
     }
 }

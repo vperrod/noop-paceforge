@@ -71,6 +71,8 @@ struct PFDescribeTarget529: Equatable {
 /// workout), and for a coach's session Restore coach text (asks first) with a small "Edited by you" line.
 struct PFSessionDescriptionSheet529: View {
     let target: PFDescribeTarget529
+    /// What sits under the text: how hard, the swap and optional against booked (`PFSessionEditOptions529`).
+    let options: AnyView?
     let onSaved: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -78,8 +80,9 @@ struct PFSessionDescriptionSheet529: View {
     @State private var draft: PFSessionDescriptionDraft
     @State private var asksToRestore = false
 
-    init(target: PFDescribeTarget529, onSaved: @escaping (String) -> Void) {
+    init(target: PFDescribeTarget529, options: AnyView? = nil, onSaved: @escaping (String) -> Void) {
         self.target = target
+        self.options = options
         self.onSaved = onSaved
         let key = PFSessionDescription.draftKey(sessionID: target.sessionID)
         _draft = State(initialValue: PFSessionDescriptionKeeping.opening(kept: UserDefaults.standard.data(forKey: key),
@@ -110,6 +113,7 @@ struct PFSessionDescriptionSheet529: View {
                     if let problem = draft.hasChanges ? draft.problem : nil { PFWeekSub529(text: problem) }
                     PFEditMessage529(runner: runner)
                     buttons
+                    if let options { options }
                 }
                 .padding(.horizontal, NoopLook.Metric.screenInset)
                 .padding(.top, 8)

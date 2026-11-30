@@ -9,7 +9,7 @@ struct PFSessionTarget529: Equatable {
     let date: String
     /// planned | optional | missed | ...
     let status: String
-    /// A session from the athlete's coach: removing it and a move out of its week are recorded as such.
+    /// The coach's required session (`PFSessionMenu543.isRequired`): skipping it is sent as confirmed and recorded as missed.
     var isMandatory = false
     /// The seven days of the week it is in, for the Move screen to say what each already holds.
     var weekDays: [PFPlanWeekDoc.Day] = []
@@ -43,13 +43,15 @@ struct PFRemovedSession529: Equatable {
     let line: String
 }
 
-/// The actions of one workout (30 Nov drawings). A planned one: Move and Skip as their own buttons, and Edit, Note and Delete under ···. A
-/// finished one: the leading buttons the screen puts in front (Edit, Note) and how it was judged under ···. Move and Delete are
+/// The actions of one workout (30 Nov drawings), as `PFSessionMenu543` gives them. A planned one: Move and Skip as their own buttons, and
+/// Edit, Note and Delete under ···. A finished one: the leading buttons the screen puts in front (Edit, Note) and how it was judged under ···.
+/// Move and Delete are
 /// `calendar-edit`; Skip is the same job as the web's Remove, and its Undo is `restore`. A coach's session the server refuses to move out of
 /// its week or to remove asks first.
 struct PFSessionActionBar529<Leading: View>: View {
     let target: PFSessionTarget529
-    let isDone: Bool
+    let buttons: [PFMenuItem543]
+    let menu: [PFMenuItem543]
     let idPrefix: String
     var onEdit: () -> Void = {}
     var onNote: () -> Void = {}
@@ -68,12 +70,13 @@ struct PFSessionActionBar529<Leading: View>: View {
     @State private var refusedInputs: [String: Any]?
     @State private var refusedDone = ""
 
-    init(target: PFSessionTarget529, isDone: Bool, idPrefix: String,
+    init(target: PFSessionTarget529, buttons: [PFMenuItem543], menu: [PFMenuItem543], idPrefix: String,
          onEdit: @escaping () -> Void = {}, onNote: @escaping () -> Void = {}, onAskCoach: @escaping () -> Void = {},
          onJudged: @escaping () -> Void = {}, onRemoved: @escaping (PFRemovedSession529) -> Void = { _ in },
          @ViewBuilder leading: () -> Leading) {
         self.target = target
-        self.isDone = isDone
+        self.buttons = buttons
+        self.menu = menu
         self.idPrefix = idPrefix
         self.onEdit = onEdit
         self.onNote = onNote
@@ -83,8 +86,6 @@ struct PFSessionActionBar529<Leading: View>: View {
         self.leading = leading()
     }
 
-    private var buttons: [PFMenuItem543] { PFSessionMenu543.buttons(status: target.status, isDone: isDone) }
-    private var menu: [PFMenuItem543] { PFSessionMenu543.items(status: target.status, isDone: isDone) }
     private var isBusy: Bool { tracker.phase == .sending || tracker.phase == .working }
     private var asksToConfirm: Binding<Bool> {
         Binding(get: { pendingConfirm != nil }, set: { if !$0 { pendingConfirm = nil } })
@@ -174,8 +175,7 @@ struct PFSessionActionBar529<Leading: View>: View {
         case .skip: changeSheet = .skip
         case .edit: onEdit()
         case .note: onNote()
-        case .delete:
-            if target.isMandatory { askAboutCoachSession(done: "deleted") } else { asksToDelete = true }
+        case .delete: asksToDelete = true
         case .askCoach: onAskCoach()
         case .judged: onJudged()
         }
@@ -208,13 +208,6 @@ struct PFSessionActionBar529<Leading: View>: View {
 
     // MARK: Jobs
 
-    /// The coach's session: ask the coach's question at once; the delete is sent only with the athlete's confirmation.
-    private func askAboutCoachSession(done verb: String) {
-        refusedInputs = PFJobInputs.calendarDelete(sessionID: target.sessionId)
-        refusedDone = verb
-        pendingConfirm = .skipMandatory
-    }
-
     @MainActor private func move(to day: String) async {
         guard let inputs = PFJobInputs.calendarMove(sessionID: target.sessionId, to: day) else { return }
         await edit(inputs, done: "Moved to \(PFFormat.dayTitle(day)).")
@@ -240,7 +233,7 @@ struct PFSessionActionBar529<Leading: View>: View {
         switch await tracker.run(.calendarEdit, inputs: inputs) {
         case .success:
             if removes {
-                onRemoved(PFRemovedSession529(sessionId: target.sessionId, line: "\u{201C}\(target.title) \(done)\u{201D}"))
+                onRemoved(PFRemovedSession529(sessionId: target.sessionId, line: "\(target.title) \(done)"))
             } else {
                 note = done
             }
@@ -265,7 +258,7 @@ struct PFSessionActionBar529<Leading: View>: View {
     }
 }
 
-/// "\u{201C}Coach run skipped\u{201D} \u{00B7} Undo": `calendar-edit` restore.
+/// "Coach run skipped \u{00B7} Undo": `calendar-edit` restore.
 struct PFRemovedLine529: View {
     let removed: PFRemovedSession529
     let onRestored: () -> Void

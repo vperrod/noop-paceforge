@@ -1,7 +1,7 @@
 import XCTest
 @testable import Strand
 
-/// Editing a planned session, adding one, and logging a workout by hand: each form's rules and the inputs it sends (field names as the job
+/// Adding a planned session and logging a workout by hand: each form's rules and the inputs it sends (field names as the job
 /// contract and the server's validators have them). All values are made up.
 final class PaceForgeManualPlanTests: XCTestCase {
     private let today = "2030-03-13"
@@ -19,95 +19,6 @@ final class PaceForgeManualPlanTests: XCTestCase {
 
     private let saved = PFManualWorkout(id: "manual:abc123", date: "2030-03-12", startTime: "07:30", sport: "Run", minutes: 45, km: 8.5,
                                         avgHR: 150, maxHR: 170, rpe: 6, notes: "Felt fine", planSessionID: nil)
-
-    // MARK: calendar-edit, edit
-
-    func testEditSendsOnlyTheFieldsGiven() {
-        assertSame(PFJobInputs.calendarEdit(sessionID: "s1", minutes: 50, targetRPE: 6),
-                   ["session_id": "s1", "action": "edit", "minutes": 50, "target_rpe": 6])
-    }
-
-    func testEditWithNothingToChangeIsNotSent() {
-        XCTAssertNil(PFJobInputs.calendarEdit(sessionID: "s1"))
-    }
-
-    func testEditWithMinutesBelowFiveIsNotSent() {
-        XCTAssertNil(PFJobInputs.calendarEdit(sessionID: "s1", minutes: 4))
-    }
-
-    func testEditWithMinutesAboveSixHundredIsNotSent() {
-        XCTAssertNil(PFJobInputs.calendarEdit(sessionID: "s1", minutes: 601))
-    }
-
-    func testEditWithEffortAboveTenIsNotSent() {
-        XCTAssertNil(PFJobInputs.calendarEdit(sessionID: "s1", targetRPE: 11))
-    }
-
-    func testEditWithADateThatIsNotADayIsNotSent() {
-        XCTAssertNil(PFJobInputs.calendarEdit(sessionID: "s1", newDate: "16 March"))
-    }
-
-    func testEditCarriesATemplateKey() {
-        assertSame(PFJobInputs.calendarEdit(sessionID: "s1", template: "bike_sweet_spot"),
-                   ["session_id": "s1", "action": "edit", "template": "bike_sweet_spot"])
-    }
-
-    func testEditWithATemplateThatIsNotAKeyIsNotSent() {
-        XCTAssertNil(PFJobInputs.calendarEdit(sessionID: "s1", template: "a b/c"))
-    }
-
-    func testEditWithoutASessionIdIsNotSent() {
-        XCTAssertNil(PFJobInputs.calendarEdit(sessionID: nil, minutes: 50))
-    }
-
-    // MARK: Session edit form
-
-    func testAnUntouchedEditFormHasNothingToSend() {
-        XCTAssertNil(PFSessionEditDraft(date: "2030-03-15", minutes: 45, rpe: 5).inputs(sessionID: "s1", today: today))
-    }
-
-    func testAnUntouchedEditFormSaysNothingChanged() {
-        XCTAssertEqual(PFSessionEditDraft(date: "2030-03-15", minutes: 45, rpe: 5).problem(today: today), "Nothing has changed.")
-    }
-
-    func testChangingTheMinutesSendsOnlyTheMinutes() {
-        var draft = PFSessionEditDraft(date: "2030-03-15", minutes: 45, rpe: 5)
-        draft.minutesText = "60"
-        assertSame(draft.inputs(sessionID: "s1", today: today), ["session_id": "s1", "action": "edit", "minutes": 60])
-    }
-
-    func testChangingTheDayAndTheEffortSendsBoth() {
-        var draft = PFSessionEditDraft(date: "2030-03-15", minutes: 45, rpe: 5)
-        draft.date = "2030-03-17"
-        draft.rpeText = "7"
-        assertSame(draft.inputs(sessionID: "s1", today: today),
-                   ["session_id": "s1", "action": "edit", "new_date": "2030-03-17", "target_rpe": 7])
-    }
-
-    func testABlankMinutesFieldLeavesTheMinutesAlone() {
-        var draft = PFSessionEditDraft(date: "2030-03-15", minutes: 45, rpe: 5)
-        draft.minutesText = " "
-        draft.rpeText = "6"
-        assertSame(draft.inputs(sessionID: "s1", today: today), ["session_id": "s1", "action": "edit", "target_rpe": 6])
-    }
-
-    func testMinutesThatAreNotANumberAreRefusedWithAReason() {
-        var draft = PFSessionEditDraft(date: "2030-03-15", minutes: 45, rpe: 5)
-        draft.minutesText = "abc"
-        XCTAssertEqual(draft.problem(today: today), "Minutes must be a whole number from 5 to 600.")
-    }
-
-    func testADayMoreThanFourHundredDaysAwayIsRefused() {
-        var draft = PFSessionEditDraft(date: "2030-03-15", minutes: 45, rpe: 5)
-        draft.date = "2031-06-01"
-        XCTAssertEqual(draft.problem(today: today), "That day is more than 400 days away.")
-    }
-
-    func testASessionWithNoMinutesOnThePlanCanBeGivenSome() {
-        var draft = PFSessionEditDraft(date: "2030-03-15", minutes: nil, rpe: nil)
-        draft.minutesText = "30"
-        assertSame(draft.inputs(sessionID: "s1", today: today), ["session_id": "s1", "action": "edit", "minutes": 30])
-    }
 
     // MARK: add-session
 

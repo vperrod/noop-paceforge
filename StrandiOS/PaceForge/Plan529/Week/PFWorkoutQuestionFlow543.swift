@@ -8,12 +8,16 @@ import StrandDesign
 struct PFWorkoutQuestionFlow543: View {
     let item: PFNeedsItem
 
+    /// "Not now" on a short card that shares its screen with others; nil on a card that has its own sheet, which then closes.
+    let onNotNow: (() -> Void)?
+
     @ObservedObject private var model = PFUnified.model
     @State private var flow: PFQuestionFlow543
     @State private var isSending = false
 
-    init(item: PFNeedsItem) {
+    init(item: PFNeedsItem, onNotNow: (() -> Void)? = nil) {
         self.item = item
+        self.onNotNow = onNotNow
         let ask = item.workout ?? PFWorkoutAsk543(activityID: item.activityID ?? "", name: item.title, date: nil, round: 0, questions: [])
         _flow = State(initialValue: PFQuestionFlow543(ask: ask))
     }
@@ -23,7 +27,8 @@ struct PFWorkoutQuestionFlow543: View {
 
     var body: some View {
         if let ask = item.workout, ask.isShortCard {
-            PFAfterWorkout543(activityID: ask.activityID, title: PFPlanRow543.clean(ask.name) ?? item.title, date: ask.date, questions: item)
+            PFAfterWorkout543(activityID: ask.activityID, title: PFPlanRow543.clean(ask.name) ?? item.title, date: ask.date, questions: item,
+                              onNotNow: onNotNow)
         } else {
             paged
         }

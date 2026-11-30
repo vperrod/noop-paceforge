@@ -1,7 +1,7 @@
 import Foundation
 
 // The words and decisions behind the redesigned Plan screens (build 543): what a session row says, which badges it carries, what the "needs you"
-// strip counts, the lines of the Week notes, the overlap sheet and the confirm wording. Foundation only, so it is compiled into the macOS
+// strip counts, the lines of the Week notes, what a session offers and the confirm wording. Foundation only, so it is compiled into the macOS
 // unit-test bundle (PFPlanScreens543Tests). Every field it reads is optional on the week document: the server that serves them is deployed
 // separately from the phone, so each rule has a fallback built from the fields the document has always carried.
 
@@ -11,7 +11,7 @@ import Foundation
 /// carry the meaning, never the colour alone.
 struct PFPlanBadge543: Equatable {
     enum Tone: Equatable {
-        case coach, mine, classTone, draft, required, todo, done, moved, skipped, reassessing, needsYou, overlap
+        case coach, mine, classTone, draft, required, todo, done, moved, skipped, reassessing, needsYou
     }
 
     let text: String
@@ -25,7 +25,6 @@ enum PFPlanRow543 {
     static let draftSource = "Draft"
     static let requiredWord = "Required this week"
     static let needsYouWord = "Needs your answer"
-    static let overlapWord = "Overlaps"
 
     private static let weekdays: [String: String] = [
         "mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday", "fri": "Friday", "sat": "Saturday", "sun": "Sunday",
@@ -76,13 +75,7 @@ enum PFPlanRow543 {
         }
     }
 
-    /// The overlap chip's words: "Overlaps Strength A" for one other session, "Overlaps" for none or several.
-    static func overlapText(_ overlap: PFPlanWeekDoc.Overlap) -> String {
-        let names = (overlap.with ?? []).compactMap { clean($0) }
-        return names.count == 1 ? "\(overlapWord) \(names[0])" : overlapWord
-    }
-
-    /// Every badge of a row, in reading order: source, required, state, needs your answer, overlap.
+    /// Every badge of a row, in reading order: source, required, state, needs your answer.
     static func badges(_ item: PFPlanWeekDoc.Item) -> [PFPlanBadge543] {
         guard isSession(item) else { return [] }
         var out: [PFPlanBadge543] = []
@@ -90,7 +83,6 @@ enum PFPlanRow543 {
         if isRequired(item), !isSkipped(item) { out.append(PFPlanBadge543(text: requiredWord, tone: .required)) }
         if let state = stateWord(item) { out.append(PFPlanBadge543(text: state, tone: tone(forState: item))) }
         if item.needsYou == true { out.append(PFPlanBadge543(text: needsYouWord, tone: .needsYou)) }
-        if let overlap = item.overlap { out.append(PFPlanBadge543(text: overlapText(overlap), tone: .overlap)) }
         return out
     }
 
@@ -164,7 +156,7 @@ enum PFPlanRow543 {
 
     // MARK: VoiceOver
 
-    /// The whole row as one sentence: "Monday, run test, from your coach, required this week, to do". The overlap and a waiting question follow.
+    /// The whole row as one sentence: "Monday, run test, from your coach, required this week, to do". A waiting question follows.
     static func sentence(_ item: PFPlanWeekDoc.Item, dow: String?) -> String {
         var parts: [String] = []
         if let day = dayName(dow) { parts.append(day) }
@@ -173,7 +165,6 @@ enum PFPlanRow543 {
         if isSession(item), isRequired(item), !isSkipped(item) { parts.append(requiredWord.lowercased()) }
         if let state = stateWord(item) { parts.append(state.lowercased()) }
         if item.needsYou == true { parts.append(needsYouWord.lowercased()) }
-        if let overlap = item.overlap { parts.append(overlapText(overlap).lowercased()) }
         return parts.joined(separator: ", ")
     }
 
@@ -185,9 +176,9 @@ enum PFPlanRow543 {
 
 // MARK: The strip above Monday
 
-/// What waits for the athlete: a Coach question on a finished workout, an overlap, a change to accept or keep. One strip, one list.
+/// What waits for the athlete: a Coach question on a finished workout or a change to accept or keep. One line, one list.
 struct PFNeedsEntry543: Equatable, Identifiable {
-    enum Kind: Equatable { case question, overlap, change, other }
+    enum Kind: Equatable { case question, change, other }
 
     let id: String
     let kind: Kind
@@ -198,13 +189,11 @@ struct PFNeedsEntry543: Equatable, Identifiable {
 
 enum PFNeedsStrip543 {
     static let questionTitle = "Answer the Coach"
-    static let overlapTitle = "Review overlaps"
     static let changeTitle = "Review changes"
 
     static func kind(of raw: String?) -> PFNeedsEntry543.Kind {
         let word = (raw ?? "").lowercased()
         if word.contains("question") || word.contains("answer") { return .question }
-        if word.contains("overlap") { return .overlap }
         if word.contains("change") || word.contains("proposal") { return .change }
         return .other
     }
@@ -212,51 +201,28 @@ enum PFNeedsStrip543 {
     private static func defaultTitle(_ kind: PFNeedsEntry543.Kind) -> String {
         switch kind {
         case .question: return questionTitle
-        case .overlap: return overlapTitle
         case .change: return changeTitle
         case .other: return "Needs you"
         }
     }
 
-    /// A served overlap row the athlete just answered "Keep both" on: the phone hides it at once, until the server's next document leaves it out.
-    private static func isKeptServed(_ row: PFPlanWeekDoc.NeedsYouItem, in doc: PFPlanWeekDoc, _ keptOverlap: (String) -> Bool) -> Bool {
-        guard kind(of: row.kind) == .overlap, let id = row.sessionId else { return false }
-        for day in doc.days ?? [] {
-            for item in day.items ?? [] where item.sessionId == id {
-                if let overlap = item.overlap, keptOverlap(PFOverlap543.keptKey(date: day.date, title: item.title, overlap: overlap)) { return true }
-            }
-        }
-        return false
-    }
-
-    /// The entries of one week. The server's `needs_you.items` when it sends them, else one entry per workout that waits for an answer and per
-    /// overlapping pair of sessions; a change waiting to be accepted is always an entry too.
-    /// `keptOverlap` says whether the athlete already chose "Keep both" for an overlap (the key is `PFOverlap543.keptKey`); such a pair is not listed.
-    static func entries(_ doc: PFPlanWeekDoc, keptOverlap: (String) -> Bool = { _ in false }) -> [PFNeedsEntry543] {
+    /// The entries of one week. The server's `needs_you.items` when it sends them, else one entry per workout that waits for an answer; a
+    /// change waiting to be accepted is always an entry too. Two sessions on one day are not a warning: an earlier server's `overlap` row
+    /// is left out.
+    static func entries(_ doc: PFPlanWeekDoc) -> [PFNeedsEntry543] {
         var out: [PFNeedsEntry543] = []
         if let served = doc.needsYou?.items, !served.isEmpty {
-            for (index, row) in served.enumerated() {
-                if isKeptServed(row, in: doc, keptOverlap) { continue }
+            for (index, row) in served.enumerated() where !(row.kind ?? "").lowercased().contains("overlap") {
                 let entryKind = PFNeedsStrip543.kind(of: row.kind)
                 out.append(PFNeedsEntry543(id: "served-\(index)-\(row.sessionId ?? row.activityId ?? "")", kind: entryKind,
                                            title: PFPlanRow543.clean(row.title) ?? defaultTitle(entryKind),
                                            sessionID: row.sessionId, activityID: row.activityId))
             }
         } else {
-            var seenOverlaps = Set<String>()
             for day in doc.days ?? [] {
-                for item in day.items ?? [] {
-                    if item.needsYou == true {
-                        out.append(PFNeedsEntry543(id: "question-\(item.sessionId ?? item.activityId ?? "")", kind: .question,
-                                                   title: questionTitle, sessionID: item.sessionId, activityID: item.activityId))
-                    }
-                    if let overlap = item.overlap, !keptOverlap(PFOverlap543.keptKey(date: day.date, title: item.title, overlap: overlap)) {
-                        let key = overlapKey(date: day.date, title: item.title, overlap: overlap)
-                        if seenOverlaps.insert(key).inserted {
-                            out.append(PFNeedsEntry543(id: "overlap-\(key)", kind: .overlap, title: overlapTitle,
-                                                       sessionID: item.sessionId, activityID: nil))
-                        }
-                    }
+                for item in day.items ?? [] where item.needsYou == true {
+                    out.append(PFNeedsEntry543(id: "question-\(item.sessionId ?? item.activityId ?? "")", kind: .question,
+                                               title: questionTitle, sessionID: item.sessionId, activityID: item.activityId))
                 }
             }
         }
@@ -266,14 +232,8 @@ enum PFNeedsStrip543 {
         return out
     }
 
-    /// The same pair of sessions has one key whichever of the two is asked.
-    static func overlapKey(date: String?, title: String?, overlap: PFPlanWeekDoc.Overlap) -> String {
-        let names = ((overlap.with ?? []) + [title ?? ""]).sorted()
-        return (date ?? "") + "|" + names.joined(separator: "|")
-    }
-
     /// The entries to show now: one question entry per workout the live Needs-you list holds (it is what the athlete can answer), else the
-    /// week document's own; then overlaps, changes and the rest. Questions come first.
+    /// week document's own; then changes and the rest. Questions come first.
     static func merged(_ entries: [PFNeedsEntry543], liveQuestionActivityIDs: [String]) -> [PFNeedsEntry543] {
         let questions: [PFNeedsEntry543]
         if liveQuestionActivityIDs.isEmpty {
@@ -284,27 +244,13 @@ enum PFNeedsStrip543 {
             }
         }
         let rest = entries.filter { $0.kind != .question }
-        let order: [PFNeedsEntry543.Kind] = [.overlap, .change, .other]
+        let order: [PFNeedsEntry543.Kind] = [.change, .other]
         return questions + order.flatMap { kind in rest.filter { $0.kind == kind } }
-    }
-
-    /// The number the strip shows: the server's count when it is higher than what the phone can list.
-    static func count(_ doc: PFPlanWeekDoc, keptOverlap: (String) -> Bool = { _ in false }) -> Int {
-        let hidden = (doc.needsYou?.items ?? []).filter { isKeptServed($0, in: doc, keptOverlap) }.count
-        return max((doc.needsYou?.count ?? 0) - hidden, entries(doc, keptOverlap: keptOverlap).count)
     }
 
     /// "2 things need you", "1 thing needs you".
     static func headline(count: Int) -> String {
         count == 1 ? "1 thing needs you" : "\(count) things need you"
-    }
-
-    /// "Answer the Coach \u{00B7} Review overlaps": each kind once, in the order the entries come.
-    static func actionsLine(_ entries: [PFNeedsEntry543]) -> String {
-        var seen = Set<String>()
-        var parts: [String] = []
-        for entry in entries where seen.insert(entry.title).inserted { parts.append(entry.title) }
-        return parts.joined(separator: " \u{00B7} ")
     }
 }
 
@@ -382,64 +328,6 @@ enum PFWeekNotes543 {
     }
 }
 
-// MARK: Overlap sheet
-
-enum PFOverlap543 {
-    static let keepBoth = "Keep both"
-    static let moveClass = "Move the class to another day"
-    static let skipClass = "Skip the class"
-
-    /// The sessions of the day the overlap is about: the item itself and every session of that day it names.
-    static func sessions(on day: PFPlanWeekDoc.Day, with item: PFPlanWeekDoc.Item) -> [PFPlanWeekDoc.Item] {
-        let names = Set((item.overlap?.with ?? []).map { $0.lowercased() })
-        return (day.items ?? []).filter { other in
-            guard PFPlanRow543.isSession(other) else { return false }
-            if other.sessionId != nil, other.sessionId == item.sessionId { return true }
-            return names.contains((other.title ?? "").lowercased())
-        }
-    }
-
-    /// The coach's session of the pair and the other one (the class, or the athlete's own session).
-    static func split(_ pair: [PFPlanWeekDoc.Item]) -> (coach: PFPlanWeekDoc.Item?, other: PFPlanWeekDoc.Item?) {
-        let coach = pair.first { PFPlanRow543.isCoach($0) }
-        let other = pair.first { candidate in
-            guard let coach else { return true }
-            return candidate.sessionId != coach.sessionId || candidate.title != coach.title
-        }
-        return (coach, other)
-    }
-
-    /// "Two sessions on one day. Your coach's Strength A is required this week. The Cardio Class is yours."
-    static func intro(coach: PFPlanWeekDoc.Item?, other: PFPlanWeekDoc.Item?) -> String {
-        var text = "Two sessions on one day."
-        if let coach, let title = PFPlanRow543.clean(coach.title) {
-            text += PFPlanRow543.isRequired(coach) ? " Your coach's \(title) is required this week." : " Your coach's \(title) is one of the two."
-        }
-        if let other, let title = PFPlanRow543.clean(other.title) {
-            text += coach == nil ? " \(title) is one of them." : " The \(title) is yours."
-        }
-        return text
-    }
-
-    /// The session that moves or is skipped: never the coach's required one. nil when the pair has no session the athlete may change.
-    static func changeable(_ pair: [PFPlanWeekDoc.Item]) -> PFPlanWeekDoc.Item? {
-        let parts = split(pair)
-        guard let other = parts.other, other.sessionId != nil, !PFPlanRow543.isCoach(other) else { return nil }
-        return other
-    }
-
-    /// The idempotency key of the "Keep both" answer: 1 to 64 letters, digits, `-` and `_`; a retry of the same session is the same answer.
-    static func keepKey(sessionID: String) -> String {
-        let safe = String(sessionID.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") ? $0 : "_" })
-        return String(("keep-" + safe).prefix(64))
-    }
-
-    /// The key the phone keeps for "Keep both", so the chip is not offered again for the same pair on that day.
-    static func keptKey(date: String?, title: String?, overlap: PFPlanWeekDoc.Overlap) -> String {
-        "noop.plan.overlapKept." + PFNeedsStrip543.overlapKey(date: date, title: title, overlap: overlap)
-    }
-}
-
 // MARK: Confirm wording
 
 /// What the athlete is asked before a coach's session is skipped (drawing 3.13).
@@ -452,29 +340,53 @@ enum PFSkipCoachConfirm543 {
         let name = PFPlanRow543.clean(sessionTitle) ?? "This session"
         return "\(name) is required this week. If you skip it, it is recorded as missed and shows in the week analysis. You can undo this."
     }
-
-    /// The sentence the screen shows once the skip went through.
-    static let doneNote = "Skipped. It counts as missed. You can undo this."
 }
 
 // MARK: The three dots
 
-/// What a session screen offers (30 Nov drawings): Move and Skip as their own buttons, and Edit, Note and Delete under ···. A finished
-/// session keeps how it was judged and a question for the Coach under ···.
+/// What a session screen offers, by the same rules as the web's Week page (`web/p530/pages/plan-week.js`): Move and Skip as their own
+/// buttons, Edit, Note and Delete under ···, and in the Edit sheet how hard and how long, a swap for another workout, and optional against
+/// booked. A finished session keeps how it was judged and a question for the Coach under ···.
 enum PFMenuItem543: String, Equatable {
     case move, skip, edit, note, delete, askCoach, judged
 }
 
 enum PFSessionMenu543 {
-    private static let changeable = ["planned", "optional", "missed"]
+    /// The web's `requiredOf`: the coach's session that must be done this week.
+    static func isRequired(_ item: PFPlanWeekDoc.Item) -> Bool { item.mandatory == true || item.requiredThisWeek == true }
 
-    static func buttons(status: String, isDone: Bool) -> [PFMenuItem543] {
-        !isDone && changeable.contains(status) ? [.move, .skip] : []
+    /// The web's `isSkipped`.
+    static func isSkipped(_ item: PFPlanWeekDoc.Item) -> Bool { item.skippedMandatory == true || item.stateLabel == "Skipped" }
+
+    /// The web's `canAct`: a session still planned or optional, in a week that is not over.
+    static func canAct(_ item: PFPlanWeekDoc.Item, weekState: String?) -> Bool {
+        weekState != "finished" && PFPlanRow543.isSession(item) && PFPlanRow543.clean(item.sessionId) != nil
+            && ["planned", "optional"].contains(item.status ?? "")
     }
 
-    static func items(status: String, isDone: Bool) -> [PFMenuItem543] {
-        if isDone { return [.judged, .askCoach] }
-        return changeable.contains(status) ? [.edit, .note, .delete] : [.edit, .note]
+    /// A skipped session keeps Move (a move puts it back on the list) and is not offered Skip again.
+    static func buttons(_ item: PFPlanWeekDoc.Item, weekState: String?) -> [PFMenuItem543] {
+        guard canAct(item, weekState: weekState) else { return [] }
+        return isSkipped(item) ? [.move] : [.move, .skip]
+    }
+
+    /// The web's `canDelete`: where the server offers it; a coach's required session is removed by Skip, which records it.
+    static func canDelete(_ item: PFPlanWeekDoc.Item, weekState: String?) -> Bool {
+        canAct(item, weekState: weekState) && (item.actions ?? []).contains("delete") && !isRequired(item)
+    }
+
+    static func items(_ item: PFPlanWeekDoc.Item, weekState: String?) -> [PFMenuItem543] {
+        if PFPlanRow543.isDone(item) { return [.judged, .askCoach] }
+        return canDelete(item, weekState: weekState) ? [.edit, .note, .delete] : [.edit, .note]
+    }
+
+    /// The server refuses "optional" on a required coach session, so it is not offered there; booking one is never refused.
+    static func offersOptional(_ item: PFPlanWeekDoc.Item, weekState: String?) -> Bool {
+        canAct(item, weekState: weekState) && (item.optional == true || !isRequired(item))
+    }
+
+    static func optionalTitle(_ item: PFPlanWeekDoc.Item) -> String {
+        item.optional == true ? "Make it a booked session" : "Make optional"
     }
 
     static func title(_ item: PFMenuItem543) -> String {

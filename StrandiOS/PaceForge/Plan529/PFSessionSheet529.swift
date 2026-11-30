@@ -90,7 +90,7 @@ struct PFSessionSheet529: View {
         .background {
             Color.clear.sheet(isPresented: describeBinding) {
                 if let target = describeTarget {
-                    PFSessionDescriptionSheet529(target: target) { sent in
+                    PFSessionDescriptionSheet529(target: target, options: editOptions) { sent in
                         noteStatus = sent
                         UIAccessibility.post(notification: .announcement, argument: sent)
                         startWatching()
@@ -142,7 +142,7 @@ struct PFSessionSheet529: View {
             PFScreenTitle529(title: item.title ?? "",
                              sub: PFPlanRow543.subtitle(item, day: date.isEmpty ? "" : PFFormat.dayTitle(date)),
                              identifier: "plan529-session-title", subIdentifier: "plan529-session-date")
-            PFCoachSessionNote542(item: item, idPrefix: "plan529-sheet-coach", showsMustLine: false)
+            stateBadge(item)
             PFWatchChip529(sessionID: item.sessionId)
             if !steps.isEmpty { PFPlannedSteps529(steps: steps) }
             if let quote = item.coachSays, let text = PFPlanRow543.clean(quote.text) {
@@ -170,8 +170,11 @@ struct PFSessionSheet529: View {
             if report.target == nil, let asked = PFPlanRow543.clean(item.originalText) ?? PFPlanRow543.clean(item.do) {
                 PFTextLink529(title: "What the coach asked for", text: asked, identifier: "plan529-asked")
             }
-            if item.sessionId != nil {
+            if let id = item.sessionId {
                 PFLinkButton529(title: "Add a note", isOpen: showsNotes, identifier: "plan529-sheet-note") { showsNotes.toggle() }
+                PFLinkButton529(title: "Edit", identifier: "plan529-sheet-describe") {
+                    describeTarget = PFDescribeTarget529(item: item, sessionID: id)
+                }
                 if showsNotes || !(thread?.messages ?? []).isEmpty || !localNotes.isEmpty { notes(item) }
             }
             if let id = item.activityId {
@@ -220,8 +223,9 @@ struct PFSessionSheet529: View {
         if let id = item.sessionId, item.kind == nil || item.kind == "session" {
             PFSessionActionBar529(
                 target: PFSessionTarget529(sessionId: id, title: item.title ?? "", date: date, status: item.status ?? "planned",
-                                           isMandatory: item.mandatory == true, weekDays: store.doc?.days ?? []),
-                isDone: isDone,
+                                           isMandatory: PFSessionMenu543.isRequired(item), weekDays: store.doc?.days ?? []),
+                buttons: PFSessionMenu543.buttons(item, weekState: store.doc?.state),
+                menu: PFSessionMenu543.items(item, weekState: store.doc?.state),
                 idPrefix: "plan529-sheet",
                 onEdit: { describeTarget = PFDescribeTarget529(item: item, sessionID: id) },
                 onNote: { openNote(proxy) },
@@ -237,6 +241,21 @@ struct PFSessionSheet529: View {
                     }
                 })
         }
+    }
+
+    /// The web's state badge: the server's word for any state but "To do" and "Done" ("Skipped", "Moved", "Needs your answer").
+    @ViewBuilder private func stateBadge(_ item: PFPlanWeekDoc.Item) -> some View {
+        if let word = PFPlanRow543.stateWord(item), !["To do", "Done"].contains(word) {
+            PFPlanBadgeRow543(badges: PFPlanRow543.badges(item).filter { $0.text == word })
+                .containerIdentifier("plan529-session-state")
+        }
+    }
+
+    /// How hard and how long, the swap and optional against booked, under the text in the Edit sheet. Read from the week on screen, so it
+    /// follows the document.
+    private var editOptions: AnyView? {
+        guard let found, found.item.sessionId != nil else { return nil }
+        return AnyView(PFSessionEditOptions529(week: week, date: found.day.date ?? "", item: found.item, weekState: store.doc?.state))
     }
 
     /// Shows the notes thread when it is folded away, then scrolls to its composer and puts the cursor in it.
@@ -278,7 +297,7 @@ struct PFSessionSheet529: View {
                 .foregroundStyle(NoopLook.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("plan529-session-date")
-            PFPlanBadgeRow543(badges: PFPlanRow543.badges(item).filter { $0.tone != .overlap })
+            PFPlanBadgeRow543(badges: PFPlanRow543.badges(item))
         }
         .containerIdentifier("plan529-session-header")
     }
@@ -599,8 +618,7 @@ struct PFSessionSheet529: View {
                          PFPlanWeekDoc.Piece(n: 2, label: "Test 5 km all out", text: "No upper limit. Hold it.", effort: "all_out", band: nil),
                          PFPlanWeekDoc.Piece(n: 3, label: "Cooldown 2 km", text: nil, effort: "easy", band: nil)]))
             PFPlanBadgeRow543(badges: PFPlanRow543.badges(PFPlanWeekDoc.Item(
-                kind: "session", title: "Run test", status: "planned", coachAssigned: true, requiredThisWeek: true,
-                overlap: PFPlanWeekDoc.Overlap(with: ["Cardio Class"], reason: nil), needsYou: true)))
+                kind: "session", title: "Run test", status: "planned", coachAssigned: true, requiredThisWeek: true, needsYou: true)))
         }
         .padding(16)
     }

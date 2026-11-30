@@ -202,14 +202,15 @@ final class Plan529WeekUITests: XCTestCase {
         attach(app, "W2 session screen")
     }
 
-    func testTheThreeDotsHoldEditNoteAndDelete() throws {
+    func testTheThreeDotsHoldEditAndNoteAndNoDeleteTheServerDoesNotOffer() throws {
         let app = try launch(open: "session:2026-W47:448dbb84")
         app.openTab("Plan")
         XCTAssertTrue(app.element("plan529-session-title").waitForExistence(timeout: 30))
         app.element("plan529-sheet-menu").tap()
-        for title in ["Edit", "Note", "Delete"] {
+        for title in ["Edit", "Note"] {
             XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 10), "The three dots should offer \(title).")
         }
+        XCTAssertFalse(app.buttons["Delete"].exists, "This session's document offers no delete.")
     }
 
     func testSessionScreenShowsATextReplacementComposer() throws {
@@ -282,6 +283,53 @@ final class Plan529WeekUITests: XCTestCase {
         XCTAssertTrue(tired.waitForExistence(timeout: 30))
         tired.tap()
         XCTAssertTrue(app.element("pf-adjust-result").waitForExistence(timeout: 20), "The sheet should say what it did.")
+    }
+
+    // MARK: W5
+
+    /// ··· then Edit, then Swap for another workout.
+    private func openSwapFromEdit(_ app: XCUIApplication) {
+        let menu = app.element("plan529-sheet-menu")
+        XCTAssertTrue(menu.waitForExistence(timeout: 15), "The session should have its three dots.")
+        menu.tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10), "The three dots should offer Edit.")
+        app.buttons["Edit"].tap()
+        let swap = app.element("plan529-edit-swap")
+        XCTAssertTrue(reveal(swap, in: app), "Edit should offer Swap for another workout.")
+        swap.tap()
+    }
+
+    func testChangeWorkoutBuildsARunAndOpensItAsAChange() throws {
+        let app = try launchWeek("2026-W48")
+        openSession(app, "448dbb84")
+        openSwapFromEdit(app)
+        XCTAssertTrue(app.element("plan529-swap-ask").waitForExistence(timeout: 15), "The picker should open.")
+        XCTAssertTrue(app.element("plan529-swap-kind-hyrox").exists, "HYROX conditioning should be a choice.")
+        XCTAssertTrue(app.element("plan529-swap-kind-strength").exists, "Strength should be a choice.")
+        XCTAssertTrue(app.element("plan529-swap-kind-bike").exists, "Cycling should be a choice.")
+        app.element("plan529-swap-kind-run").tap()
+        app.element("plan529-swap-len-30").tap()
+        attach(app, "W5 change workout")
+        app.element("plan529-swap-ask").tap()
+        XCTAssertTrue(app.element("plan529-change-built-title").waitForExistence(timeout: 30), "The built workout should show as a change.")
+        XCTAssertTrue(app.element("plan529-change-warning").exists, "A rule the swap breaks should be a warning.")
+        XCTAssertTrue(app.element("plan529-change-again").exists, "Try another should be offered.")
+        attach(app, "W5 change workout result")
+        app.element("plan529-change-keep").tap()
+        XCTAssertTrue(app.element("plan529-change-keep").waitForNonExistence(timeout: 10), "Keep the original should close the sheet.")
+    }
+
+    func testTryAnotherAsksAgainForTheSameWorkout() throws {
+        let app = try launchWeek("2026-W48")
+        openSession(app, "448dbb84")
+        openSwapFromEdit(app)
+        XCTAssertTrue(app.element("plan529-swap-kind-run").waitForExistence(timeout: 15))
+        app.element("plan529-swap-kind-run").tap()
+        app.element("plan529-swap-ask").tap()
+        let again = app.element("plan529-change-again")
+        XCTAssertTrue(again.waitForExistence(timeout: 30))
+        again.tap()
+        XCTAssertTrue(app.element("plan529-change-built-title").waitForExistence(timeout: 30), "Another variant should come back as a change.")
     }
 
     // MARK: Review fixes (F1, F2, F7)

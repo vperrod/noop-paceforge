@@ -82,7 +82,9 @@ struct PFPlanChangeSheet529: View {
     private func dayRow(_ day: PFPlanWeekDoc.Day) -> some View {
         let date = day.date ?? ""
         let isPicked = picked == date
-        let titles = (day.items ?? []).filter { ($0.kind ?? "session") != "rest" }.compactMap { PFPlanRow543.clean($0.title) }
+        // As on the web, a skipped session books nothing.
+        let titles = (day.items ?? []).filter { ($0.kind ?? "session") != "rest" && !PFSessionMenu543.isSkipped($0) }
+            .compactMap { PFPlanRow543.clean($0.title) }
         let what = titles.isEmpty ? "Nothing booked" : titles.joined(separator: " \u{00B7} ")
         return Button { picked = date } label: {
             VStack(alignment: .leading, spacing: 2) {

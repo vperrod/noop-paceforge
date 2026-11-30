@@ -1,8 +1,8 @@
 import Foundation
 
-// Three things the athlete can do from the iPhone that used to be web-only: change the details of a planned session, add a planned session,
-// and log a workout he did himself so the coach can read it. Foundation only, so it is compiled into the macOS unit-test bundle.
-// Jobs: `calendar-edit` (action `edit`), `add-session`, `manual-workout`, `manual-workout-edit`, `manual-workout-delete`, `manual-workout-comment` (PaceForgeJob.swift);
+// Two things the athlete can do from the iPhone that used to be web-only: add a planned session, and log a workout he did himself so the
+// coach can read it. Foundation only, so it is compiled into the macOS unit-test bundle.
+// Jobs: `add-session`, `manual-workout`, `manual-workout-edit`, `manual-workout-delete`, `manual-workout-comment` (PaceForgeJob.swift);
 // the list of logged workouts is `GET manual-workouts`. Every limit below is the server's own, so the app never sends what it would refuse.
 
 enum PFManualPlan {
@@ -41,31 +41,6 @@ enum PFManualPlan {
 // MARK: Job inputs
 
 extension PFJobInputs {
-    /// `calendar-edit` with `edit`: only the fields that changed. At least one is needed; minutes 5 to 600, target RPE 1 to 10, a day
-    /// within 400 days of today; a template is a key from the web's swap list (<= 80 characters of letters, digits and `_ . : -`).
-    static func calendarEdit(sessionID id: String?, newDate: String? = nil, minutes: Int? = nil, targetRPE: Int? = nil,
-                             template: String? = nil) -> [String: Any]? {
-        guard let id = sessionID(id) else { return nil }
-        var inputs: [String: Any] = ["session_id": id, "action": "edit"]
-        if let newDate {
-            guard isDay(newDate) else { return nil }
-            inputs["new_date"] = newDate
-        }
-        if let minutes {
-            guard (5...600).contains(minutes) else { return nil }
-            inputs["minutes"] = minutes
-        }
-        if let targetRPE {
-            guard (1...10).contains(targetRPE) else { return nil }
-            inputs["target_rpe"] = targetRPE
-        }
-        if let template {
-            guard sessionID(template) != nil else { return nil }
-            inputs["template"] = template
-        }
-        return inputs.count > 2 ? inputs : nil
-    }
-
     /// `manual-workout-delete`: the logged workout's id.
     static func manualWorkoutDelete(id: String?) -> [String: Any]? {
         guard let id = sessionID(id) else { return nil }
@@ -85,56 +60,6 @@ extension PFJobInputs {
     static func manualWorkoutComment(id: String?, text: String) -> [String: Any]? {
         guard let id = sessionID(id), PFManualWorkoutComments.problem(text: text, existing: 0) == nil else { return nil }
         return ["id": id, "text": text.trimmingCharacters(in: .whitespacesAndNewlines)]
-    }
-}
-
-// MARK: Edit a planned session
-
-/// The details form of one planned session: its day, minutes and target RPE as the athlete typed them. A blank minutes or RPE leaves
-/// that field as it is.
-struct PFSessionEditDraft: Equatable {
-    let originalDate: String
-    let originalMinutes: Int?
-    let originalRPE: Int?
-    var date: String
-    var minutesText: String
-    var rpeText: String
-
-    init(date: String, minutes: Int?, rpe: Int?) {
-        originalDate = date
-        originalMinutes = minutes
-        originalRPE = rpe
-        self.date = date
-        minutesText = minutes.map(String.init) ?? ""
-        rpeText = rpe.map(String.init) ?? ""
-    }
-
-    private var minutes: Int? { PFManualPlan.whole(minutesText) }
-    private var rpe: Int? { PFManualPlan.whole(rpeText) }
-    private var wantsMinutes: Bool { !minutesText.trimmingCharacters(in: .whitespaces).isEmpty }
-    private var wantsRPE: Bool { !rpeText.trimmingCharacters(in: .whitespaces).isEmpty }
-
-    /// The minutes the form asks for when they differ from the session's.
-    private var changedMinutes: Int? { wantsMinutes && minutes != originalMinutes ? minutes : nil }
-    private var changedRPE: Int? { wantsRPE && rpe != originalRPE ? rpe : nil }
-    private var changedDate: String? { date != originalDate ? date : nil }
-
-    var hasChanges: Bool { changedDate != nil || changedMinutes != nil || changedRPE != nil }
-
-    /// The sentence that says what is wrong with the form, or nil when it can be sent.
-    func problem(today: String) -> String? {
-        if !PFJobInputs.isDay(date) { return "Pick a day." }
-        if abs(PFManualPlan.daysBetween(today, date)) > PFManualPlan.maxDaysAway { return "That day is more than 400 days away." }
-        if wantsMinutes, !(minutes.map { (5...600).contains($0) } ?? false) { return "Minutes must be a whole number from 5 to 600." }
-        if wantsRPE, !(rpe.map { (1...10).contains($0) } ?? false) { return "Effort must be a whole number from 1 to 10." }
-        if !hasChanges { return "Nothing has changed." }
-        return nil
-    }
-
-    /// The `calendar-edit` inputs: the changed fields only. nil when the form has a problem.
-    func inputs(sessionID: String?, today: String) -> [String: Any]? {
-        guard problem(today: today) == nil else { return nil }
-        return PFJobInputs.calendarEdit(sessionID: sessionID, newDate: changedDate, minutes: changedMinutes, targetRPE: changedRPE)
     }
 }
 

@@ -184,19 +184,6 @@ enum PFPhase529 {
     }
 }
 
-/// How an effort word is drawn in the calendar and the week strip.
-enum PFEffort529 {
-    static func color(_ effort: String?) -> Color {
-        switch effort ?? "" {
-        case "easy": return PFColor.positive
-        case "moderate": return PFColor.sky
-        case "hard": return PFColor.warning
-        case "race": return PFColor.critical
-        default: return NoopLook.textSecondary
-        }
-    }
-}
-
 private struct PFWeightKey529: LayoutValueKey {
     static let defaultValue: CGFloat = 1
 }

@@ -9,6 +9,7 @@ struct PFAfterWorkout543: View {
     let activityID: String
     /// The report's id, which can differ from the activity id: a question filed under either is this workout's.
     var reportID: String? = nil
+    private let onNotNow: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var model = PFUnified.model
@@ -28,9 +29,10 @@ struct PFAfterWorkout543: View {
     @State private var isCaptured = false
 
     init(activityID: String, reportID: String? = nil, sessionID: String? = nil, title: String, date: String? = nil,
-         hasCoachResults: Bool = false, questions: PFNeedsItem? = nil) {
+         hasCoachResults: Bool = false, questions: PFNeedsItem? = nil, onNotNow: (() -> Void)? = nil) {
         self.activityID = activityID
         self.reportID = reportID
+        self.onNotNow = onNotNow
         _sessionID = State(initialValue: sessionID)
         _title = State(initialValue: title)
         _date = State(initialValue: date ?? questions?.workout?.date)
@@ -102,7 +104,9 @@ struct PFAfterWorkout543: View {
             HStack(spacing: 8) {
                 PFPlanButton543(title: isSending ? "Saving\u{2026}" : "Save", isProminent: true, isDisabled: !canSave,
                                 identifier: "pf-after-save") { Task { await save() } }
-                PFPlanButton543(title: "Not now", identifier: "pf-after-not-now") { dismiss() }
+                PFPlanButton543(title: "Not now", identifier: "pf-after-not-now") {
+                    if let onNotNow { onNotNow() } else { dismiss() }
+                }
             }
         }
         .containerIdentifier("plan529-questions-\(activityID)")
