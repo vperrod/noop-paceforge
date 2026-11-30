@@ -146,7 +146,9 @@ struct PFWhatYouDidCard543: View {
                 .font(PFPlanFont543.text(15, weight: .regular))
                 .foregroundStyle(NoopLook.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            PFWrapPill543(text: row.verdict, color: verdictColor(row.verdict))
+            if ["Under", "On target", "Over"].contains(row.verdict) {
+                PFWrapPill543(text: row.verdict, color: verdictColor(row.verdict))
+            }
             if let why = row.why {
                 Text(why)
                     .font(PFPlanFont543.text(15, weight: .regular))
