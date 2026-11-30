@@ -5,7 +5,10 @@ import StrandDesign
 /// benchmark result, and a ski or row pace as a box that may be left empty), then the optional effort and note. Effort shows while
 /// PaceForge's effort question is waiting (the server takes the answer only then), the note when the workout has a session.
 struct PFAfterWorkout543: View {
+    /// The recording the page is about: its Garmin activity id.
     let activityID: String
+    /// The report's id, which can differ from the activity id: a question filed under either is this workout's.
+    var reportID: String? = nil
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var model = PFUnified.model
@@ -24,9 +27,10 @@ struct PFAfterWorkout543: View {
     @State private var failure: String?
     @State private var isCaptured = false
 
-    init(activityID: String, sessionID: String? = nil, title: String, date: String? = nil, hasCoachResults: Bool = false,
-         questions: PFNeedsItem? = nil) {
+    init(activityID: String, reportID: String? = nil, sessionID: String? = nil, title: String, date: String? = nil,
+         hasCoachResults: Bool = false, questions: PFNeedsItem? = nil) {
         self.activityID = activityID
+        self.reportID = reportID
         _sessionID = State(initialValue: sessionID)
         _title = State(initialValue: title)
         _date = State(initialValue: date ?? questions?.workout?.date)
@@ -37,12 +41,15 @@ struct PFAfterWorkout543: View {
     }
 
     /// The Needs you items about this workout.
-    static func items(_ all: [PFNeedsItem], activityID: String, sessionID: String?) -> [PFNeedsItem] {
+    static func items(_ all: [PFNeedsItem], recordings: [String], sessionID: String?) -> [PFNeedsItem] {
         all.filter { item in
             guard [.workoutQuestions, .treadmillPace, .rpe].contains(item.kind) else { return false }
-            return item.activityID == activityID || (item.sessionID != nil && item.sessionID == sessionID)
+            if let id = item.activityID, recordings.contains(id) { return true }
+            return item.sessionID != nil && item.sessionID == sessionID
         }
     }
+
+    private var recordings: [String] { [activityID, reportID].compactMap { $0 } }
 
     private var questions: [PFWorkoutQuestion543] { questionsItem == nil ? [] : flow.ask.questions.filter { flow.isVisible($0) } }
     private var note: String { noteText.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -81,10 +88,7 @@ struct PFAfterWorkout543: View {
                         .stroke(NoopLook.textTertiary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                     .containerIdentifier("pf-after-optional-\(question.key)")
             }
-            if questionsItem != nil {
-                PFLinkButton529(title: flow.ask.isOptionalOnly ? "Skip, do not ask again" : PFQuestionFlow543.skipTitle,
-                                identifier: "plan529-q-skip-\(activityID)") { Task { await skip() } }
-            }
+            if questionsItem != nil { skipButton }
             if effortItem != nil { effortScale }
             if sessionID != nil { noteField }
             if let problem { warning(problem) } else if missingRequired { warning("Answer the other question, or choose I don't know.") }
@@ -145,6 +149,22 @@ struct PFAfterWorkout543: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var skipButton: some View {
+        Button { Task { await skip() } } label: {
+            Text(flow.ask.isOptionalOnly ? "Skip, do not ask again" : PFQuestionFlow543.skipTitle)
+                .font(PFPlanFont543.text(16, weight: .semibold))
+                .foregroundStyle(NoopLook.textPrimary)
+                .underline()
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isSending)
+        .accessibilityIdentifier("plan529-q-skip-\(activityID)")
+    }
+
     private var effortScale: some View {
         VStack(alignment: .leading, spacing: 8) {
             PFWeekOverline529(text: "How hard did it feel? (optional)")
@@ -197,7 +217,7 @@ struct PFAfterWorkout543: View {
     private func capture() {
         guard !isCaptured else { return }
         isCaptured = true
-        let mine = Self.items(model.snapshot?.needsYou ?? [], activityID: activityID, sessionID: sessionID)
+        let mine = Self.items(model.snapshot?.needsYou ?? [], recordings: recordings, sessionID: sessionID)
         if questionsItem == nil, let item = mine.first(where: { $0.kind == .workoutQuestions && $0.workout?.isShortCard == true }),
            let ask = item.workout {
             questionsItem = item
@@ -213,7 +233,9 @@ struct PFAfterWorkout543: View {
         let fetched = await PFAPI.fetchDoc(PFDocPath529.week(PFFormat.isoWeekKey(date)))
         guard let data = fetched.data, let doc = try? PFPlan529Decoder.make().decode(PFPlanWeekDoc.self, from: data) else { return }
         let all = (doc.days ?? []).flatMap { $0.items ?? [] }
-        guard let item = all.first(where: { $0.activityId == activityID || $0.reportId == activityID }) else { return }
+        guard let item = all.first(where: { item in
+            [item.activityId, item.reportId].compactMap { $0 }.contains { recordings.contains($0) }
+        }) else { return }
         if !(item.coachResults ?? []).isEmpty { hasCoachResults = true }
         if sessionID == nil { sessionID = item.sessionId }
     }
@@ -229,12 +251,13 @@ struct PFAfterWorkout543: View {
         let words = note
         let session = sessionID
         let activity = activityID
+        let cardActivity = card?.workout?.activityID ?? activity
         let model = self.model
         isSending = true
         failure = nil
         defer { isSending = false }
         if let card {
-            guard await model.submitAnswer(.workoutAnswers(activityID: activity, answers: cardAnswers), for: card) else {
+            guard await model.submitAnswer(.workoutAnswers(activityID: cardActivity, answers: cardAnswers), for: card) else {
                 failure = model.needsNotes[card.id] ?? "The answers were not sent."
                 return
             }
@@ -275,7 +298,7 @@ struct PFAfterWorkout543: View {
         guard let item = questionsItem, !isSending else { return }
         isSending = true
         defer { isSending = false }
-        guard await model.submitAnswer(.workoutSkip(activityID: activityID), for: item) else {
+        guard await model.submitAnswer(.workoutSkip(activityID: item.workout?.activityID ?? activityID), for: item) else {
             failure = model.needsNotes[item.id] ?? "That was not sent."
             return
         }
@@ -288,6 +311,7 @@ struct PFAfterWorkout543: View {
 /// "After your workout" on a finished workout's screen, shown while PaceForge has something to ask or to take about it.
 struct PFAfterWorkoutLink543: View {
     let activityID: String
+    var reportID: String? = nil
     var sessionID: String? = nil
     let title: String
     var date: String? = nil
@@ -297,7 +321,8 @@ struct PFAfterWorkoutLink543: View {
     @State private var isOpen = false
 
     var body: some View {
-        let waiting = PFAfterWorkout543.items(model.snapshot?.needsYou ?? [], activityID: activityID, sessionID: sessionID)
+        let waiting = PFAfterWorkout543.items(model.snapshot?.needsYou ?? [], recordings: [activityID, reportID].compactMap { $0 },
+                                              sessionID: sessionID)
         Group {
             if !waiting.isEmpty || isOpen {
                 PFPlanButton543(title: "After your workout", isProminent: true, identifier: "pf-after-open") { isOpen = true }
@@ -306,10 +331,11 @@ struct PFAfterWorkoutLink543: View {
         .sheet(isPresented: $isOpen) {
             NavigationStack {
                 ScrollView {
-                    PFAfterWorkout543(activityID: activityID, sessionID: sessionID, title: title, date: date,
+                    PFAfterWorkout543(activityID: activityID, reportID: reportID, sessionID: sessionID, title: title, date: date,
                                       hasCoachResults: hasCoachResults)
                         .padding(.horizontal, NoopLook.Metric.screenInset)
-                        .padding(.vertical, 8)
+                        .padding(.top, 24)
+                        .padding(.bottom, 8)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .lookScreenBackground()

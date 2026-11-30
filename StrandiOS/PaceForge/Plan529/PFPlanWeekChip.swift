@@ -62,7 +62,11 @@ struct PFPlanWeekChip: View {
                                                   canGoForward: position.map { $0 < all.count - 1 } ?? false,
                                                   goBack: { move(all, position, by: -1) },
                                                   goForward: { move(all, position, by: 1) }),
-                          goToWeek: { selected = $0 })
+                          goToWeek: { target in
+                              selected = target
+                              // The next week is shorter than the report it was opened from: without this the old scroll position shows nothing.
+                              router.topRequests += 1
+                          })
                 .id(current)
         } else {
             PFWeekState529(kind: .empty, message: "No week of your plan is on this phone yet.")

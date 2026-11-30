@@ -30,16 +30,23 @@ final class Plan529WeekUITests: XCTestCase {
         add(screenshot)
     }
 
-    /// Scrolls until the element can be tapped and sits clear of the floating tab bar (a tap under the bar lands on whatever the bar covers).
+    /// Scrolls until the element can be tapped and sits clear of the floating tab bar (a tap under the bar lands on whatever the bar covers),
+    /// or of the keyboard when it is up: a drag that starts on the keyboard scrolls nothing. The last thing on a page cannot be dragged any
+    /// higher, so an element that can be tapped and did not move is as far as it goes.
     @discardableResult
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 60) -> Bool {
         let height = app.windows.firstMatch.frame.height
         for _ in 0..<maxSwipes {
-            if element.exists && element.isHittable && element.frame.minY > height * 0.15 && element.frame.maxY < height * 0.8 { return true }
+            let keyboard = app.keyboards.firstMatch
+            let isTyping = keyboard.exists
+            let floor = isTyping ? keyboard.frame.minY : height * 0.8
+            if element.exists && element.isHittable && element.frame.minY > height * 0.15 && element.frame.maxY < floor { return true }
             let up = !element.exists || element.frame.minY > height * 0.15
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.62 : 0.35))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.40 : 0.57))
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? (isTyping ? 0.45 : 0.62) : 0.35))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? (isTyping ? 0.25 : 0.40) : 0.57))
+            let before = element.exists ? element.frame : nil
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+            if !isTyping, let before, element.exists, element.isHittable, abs(element.frame.minY - before.minY) < 2 { return true }
         }
         return element.exists && element.isHittable
     }

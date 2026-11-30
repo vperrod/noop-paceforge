@@ -154,7 +154,7 @@
        "line": "34 min"
       },
       "review": null,
-      "activity_id": "90000000002"
+      "activity_id": "90000000022"
      }
     ]
    },
@@ -720,12 +720,12 @@
  "redesign/needs-you.json": {
   "items": [
    {
-    "id": "workout_questions:90000000002",
+    "id": "workout_questions:90000000022",
     "kind": "workout_questions",
     "title": "Coach B",
     "meaning": "Optional: a pace the app does not have.",
     "metric": {
-     "activity_id": "90000000002",
+     "activity_id": "90000000022",
      "name": "Coach B",
      "date": "2031-02-25",
      "round": 1,
@@ -754,7 +754,7 @@
     "title": "How hard was Coach B?",
     "meaning": "Optional.",
     "ref": {
-     "activity_id": "90000000002"
+     "activity_id": "90000000022"
     },
     "metric": {
      "optional": true
@@ -794,6 +794,14 @@
      "label": "How hard it felt",
      "value": "5 of 10",
      "mark": "typed"
+    }
+   ],
+   "truecoach": [
+    {
+     "label": "Row pace per 500 m",
+     "value": "1:58 /500 m",
+     "mark": "from TrueCoach",
+     "note": "part A"
     }
    ],
    "calculated": [
@@ -1986,6 +1994,36 @@
       "9.5",
       "7.5",
       "300"
+     ],
+     [
+      "Fri 21 Feb · Easy run",
+      "6:05",
+      "156",
+      "108",
+      "281",
+      "9.8",
+      "8.1",
+      "262"
+     ],
+     [
+      "Wed 19 Feb · Easy run",
+      "6:10",
+      "155",
+      "107",
+      "283",
+      "9.9",
+      "8.2",
+      "258"
+     ],
+     [
+      "Mon 17 Feb · Easy run",
+      "6:00",
+      "157",
+      "109",
+      "279",
+      "9.7",
+      "8.0",
+      "265"
      ]
     ]
    },

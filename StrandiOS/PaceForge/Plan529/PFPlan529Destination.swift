@@ -73,6 +73,8 @@ final class PFPlan529Router: ObservableObject {
     @Published var chipRequest: CalendarChip?
     /// The ISO week the Week chip should open on, until the athlete pages elsewhere. Read by the Week screen.
     @Published var week: String?
+    /// Counts the times the Plan tab was asked to scroll to its top: another week opened from far down the one on screen.
+    @Published var topRequests = 0
 }
 
 /// Presents `PFPlan529Router.sheet` over the Plan tab, in its own navigation stack so a sheet can push further destinations.

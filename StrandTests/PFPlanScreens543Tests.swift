@@ -473,6 +473,11 @@ final class PFPlanScreens543Tests: XCTestCase {
         XCTAssertEqual(PFReportSeries.runs([[0, 90], [10, 95], [40, 120]], bucket: 10).map { $0.count }, [2, 1])
     }
 
+    func testAWideReportTableIsTurnedOnItsSide() {
+        let wide = PFWorkoutReportDoc.Table(columns: ["Run", "a", "b", "c", "d", "e"], rows: [["Mon", "1", "2", "3", "4", "5"]])
+        XCTAssertEqual(wide.fitted.rows?.first, ["a", "1"])
+    }
+
     // MARK: Text sizes
 
     func testASmallSizeIsReadAsFifteen() {

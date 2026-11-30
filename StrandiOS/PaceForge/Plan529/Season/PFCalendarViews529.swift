@@ -329,7 +329,7 @@ struct PFCalendarDayPanel529: View {
             }
             .padding(.top, 8)
         }
-        .planCard529()
+        .frame(maxWidth: .infinity, alignment: .leading)
         .containerIdentifier("calendar-day-panel")
         .pfResultsSheet529($results)
         .background { Color.clear.sheet(item: $report) { PFReportSheet529(reportId: $0.id, results: $0.results) } }

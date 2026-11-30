@@ -5,6 +5,8 @@ import Foundation
 struct PFWorkoutReportDoc: Codable, Equatable {
     var version: Int?
     var reportId: String?
+    /// activity | ride
+    var kind: String?
     var header: Header?
     var results: Results?
     var target: Target?
@@ -41,12 +43,22 @@ struct PFWorkoutReportDoc: Codable, Equatable {
         var title: String?
         var columns: [String]?
         var rows: [[String]]?
+
+        /// As it is up to five columns; a wider one with its rows as columns, the first column's cells as the headings.
+        var fitted: Table {
+            guard let columns, columns.count > 5, let rows, !rows.isEmpty else { return self }
+            func cell(_ row: [String], _ index: Int) -> String { index < row.count ? row[index] : "\u{2013}" }
+            return Table(title: title, columns: [columns[0]] + rows.map { cell($0, 0) },
+                         rows: (1..<columns.count).map { index in [columns[index]] + rows.map { cell($0, index) } })
+        }
     }
 
     struct Results: Codable, Equatable {
         var title: String?
         var parts: [Part]?
         var typed: [Row]?
+        /// Values read from the TrueCoach entry, each with its own mark.
+        var truecoach: [Row]?
         var calculated: [Row]?
         var checks: [String]?
     }

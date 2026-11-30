@@ -163,9 +163,9 @@ struct PFSessionSheet529: View {
         let date = day.date ?? ""
         return VStack(alignment: .leading, spacing: 12) {
             PFWorkoutReportView(doc: report)
-            if let id = item.reportId {
-                PFAfterWorkoutLink543(activityID: id, sessionID: item.sessionId, title: item.title ?? "", date: date,
-                                      hasCoachResults: !(item.coachResults ?? []).isEmpty)
+            if let id = item.activityId ?? item.reportId {
+                PFAfterWorkoutLink543(activityID: id, reportID: item.reportId, sessionID: item.sessionId, title: item.title ?? "",
+                                      date: date, hasCoachResults: !(item.coachResults ?? []).isEmpty)
             }
             if report.target == nil, let asked = PFPlanRow543.clean(item.originalText) ?? PFPlanRow543.clean(item.do) {
                 PFTextLink529(title: "What the coach asked for", text: asked, identifier: "plan529-asked")

@@ -58,7 +58,10 @@ final class PlanRedesignUITests: XCTestCase {
         let height = app.windows.firstMatch.frame.height
         for _ in 0..<maxSwipes {
             if element.exists && element.isHittable && element.frame.maxY < height * 0.84 { return true }
+            let before = element.exists ? element.frame : nil
             drag(app, from: 0.68, to: 0.42)
+            // The last thing on a page cannot be dragged any higher.
+            if let before, element.exists, element.isHittable, abs(element.frame.minY - before.minY) < 2 { return true }
         }
         return element.exists && element.isHittable
     }
@@ -178,6 +181,7 @@ final class PlanRedesignUITests: XCTestCase {
         let app = try openSession("2031-W09", "syn-d1")
         XCTAssertTrue(app.element("pf-report-headline").waitForExistence(timeout: 20), "The report should lead with its result.")
         XCTAssertTrue(app.element("pf-report-check-0").exists)
+        XCTAssertTrue(app.element("pf-report-truecoach").exists, "A value read from TrueCoach should show with the results.")
         attachPages(app, "RD08 report", until: app.element("plan529-sheet-note"))
         for block in ["results", "target", "pieces", "heart", "form", "recovery", "load", "gaps"] {
             XCTAssertTrue(app.element("pf-report-\(block)").exists, "The report should draw \(block).")

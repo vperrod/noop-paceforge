@@ -67,6 +67,9 @@ struct PFWorkoutReportView: View {
                     partView(part, showsSource: sources.count > 1)
                 }
                 if let typed = results.typed, !typed.isEmpty { PFReportRows529(rows: typed) }
+                if let entered = results.truecoach, !entered.isEmpty {
+                    PFReportRows529(rows: entered).containerIdentifier("pf-report-truecoach")
+                }
                 if let calculated = results.calculated, !calculated.isEmpty { PFReportRows529(rows: calculated) }
                 ForEach(Array((results.checks ?? []).enumerated()), id: \.offset) { offset, line in
                     Text(hiding.text(line))
@@ -109,8 +112,8 @@ struct PFWorkoutReportView: View {
         section(target.title, sub: target.sourceLabel, id: "target") {
             VStack(alignment: .leading, spacing: 8) {
                 if let table = target.table { PFReportTable529(table: table) }
-                if let text = PFPlanRow543.clean(target.text), let title = target.title {
-                    PFTextLink529(title: title, text: text, identifier: "pf-report-asked")
+                if let text = PFPlanRow543.clean(target.text) {
+                    PFTextLink529(title: "What the coach asked for", text: text, identifier: "pf-report-asked")
                 }
             }
         }
@@ -120,7 +123,7 @@ struct PFWorkoutReportView: View {
         section(heart.title, id: "heart") {
             VStack(alignment: .leading, spacing: 10) {
                 PFReportRows529(rows: heart.rows ?? [])
-                if heart.durationS != nil { PFReportHeartChart529(heart: heart, isRide: doc.reportId?.hasPrefix("bike:") == true) }
+                if heart.durationS != nil { PFReportHeartChart529(heart: heart, isRide: doc.kind == "ride") }
                 notes(heart.notes, title: (heart.disagreements ?? []).isEmpty ? nil : "Strap disagrees", id: "heart")
                 if let zones = heart.zones { PFReportZones529(zones: zones) }
             }
@@ -278,25 +281,18 @@ struct PFReportRows529: View {
     }
 }
 
-/// A server table. Up to five columns wrap to the screen's width; a wider one scrolls sideways.
+/// A server table. One with more than five columns is turned on its side (its first column becomes the headings), so every figure shows
+/// on the phone without scrolling sideways.
 struct PFReportTable529: View {
     let table: PFWorkoutReportDoc.Table
 
     private let hiding = PFHiding()
 
-    private var columns: [String] { table.columns ?? [] }
-    private var rows: [[String]] { table.rows ?? [] }
-    private var isWide: Bool { columns.count > 5 }
+    private var shown: PFWorkoutReportDoc.Table { table.fitted }
+    private var columns: [String] { shown.columns ?? [] }
+    private var rows: [[String]] { shown.rows ?? [] }
 
     var body: some View {
-        if isWide {
-            ScrollView(.horizontal, showsIndicators: true) { grid.padding(.bottom, 8) }
-        } else {
-            grid
-        }
-    }
-
-    private var grid: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 8, verticalSpacing: 6) {
             if columns.contains(where: { !$0.isEmpty }) {
                 GridRow {
@@ -310,15 +306,14 @@ struct PFReportTable529: View {
                 }
             }
         }
-        .frame(maxWidth: isWide ? nil : .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func cell(_ text: String, column: Int, isHead: Bool) -> some View {
         Text(hiding.text(text))
             .font(.system(isHead ? .caption : .footnote).weight(column == 0 && !isHead ? .semibold : .regular))
             .foregroundStyle(isHead ? NoopLook.textSecondary : NoopLook.textPrimary)
-            .frame(minWidth: isWide ? (column == 0 ? 120 : 62) : 0, maxWidth: isWide ? (column == 0 ? 160 : 96) : .infinity,
-                   alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

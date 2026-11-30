@@ -30,7 +30,8 @@ struct PFPlanChangeSheet529: View {
 
     private var window: ClosedRange<Date> {
         let day: TimeInterval = 86_400
-        return Date(timeIntervalSinceNow: -399 * day)...Date(timeIntervalSinceNow: 399 * day)
+        let own = PFFormat.date(target.date)
+        return min(own, Date(timeIntervalSinceNow: -399 * day))...max(own, Date(timeIntervalSinceNow: 399 * day))
     }
 
     var body: some View {
