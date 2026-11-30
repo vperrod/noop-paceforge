@@ -58,7 +58,8 @@ struct PFDescribeTarget529: Equatable {
 
     init(item: PFPlanWeekDoc.Item, sessionID: String) {
         self.sessionID = sessionID
-        title = item.title ?? ""
+        // The Edit box starts from the stored name; the heading the screens show is the server's and is not the name.
+        title = item.name ?? item.title ?? ""
         description = PFSessionDescription.currentText(description: item.description, coachDetails: item.coachDetails, do: item.do)
         isDone = ["done", "partial"].contains(item.status ?? "")
         isCoach = item.coachAssigned == true

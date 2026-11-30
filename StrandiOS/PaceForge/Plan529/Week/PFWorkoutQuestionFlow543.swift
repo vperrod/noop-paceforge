@@ -22,6 +22,15 @@ struct PFWorkoutQuestionFlow543: View {
     private var totalSeconds: Double? { model.snapshot?.activities[item.activityID ?? ""]?.durationS }
 
     var body: some View {
+        if let ask = item.workout, ask.isShortCard {
+            PFAfterWorkout543(activityID: ask.activityID, title: PFPlanRow543.clean(ask.name) ?? item.title, date: ask.date, questions: item)
+        } else {
+            paged
+        }
+    }
+
+    /// A card of an earlier server: the questions one at a time.
+    private var paged: some View {
         VStack(alignment: .leading, spacing: 14) {
             topRow
             Text(titleLine)

@@ -136,6 +136,32 @@ enum PFPlanRow543 {
         return parts.isEmpty ? nil : parts.joined(separator: " \u{00B7} ")
     }
 
+    // MARK: The week row (30 Nov)
+
+    /// The line under a row's title: a finished session's done line, else the server's summary (a class says so after it). A server that
+    /// writes no summary or steps keeps the line the row had.
+    static func rowLine(_ item: PFPlanWeekDoc.Item) -> String? {
+        if isDone(item), let line = clean(item.done?.line) { return line }
+        guard item.summary != nil || item.steps != nil else { return summary(item) }
+        let parts = [clean(item.summary), source(item) == classSource ? classSource.lowercased() : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " \u{00B7} ")
+    }
+
+    /// The states a row still names in words beside the done tick: missed, moved, skipped, partly done, optional, and a waiting answer.
+    static func rowBadges(_ item: PFPlanWeekDoc.Item) -> [PFPlanBadge543] {
+        badges(item).filter { [.moved, .skipped, .needsYou].contains($0.tone) || ["Optional", "Partly done"].contains($0.text) }
+    }
+
+    /// "Mon 30 Nov \u{00B7} from your coach \u{00B7} 45 min \u{00B7} threshold": only what the server states.
+    static func subtitle(_ item: PFPlanWeekDoc.Item, day: String) -> String {
+        var parts = [day]
+        if let source = clean(item.sourceLabel) { parts.append(source.prefix(1).lowercased() + source.dropFirst()) }
+        if item.optional == true { parts.append("optional") }
+        if let minutes = item.minutes { parts.append("\(minutes) min") }
+        if let effort = clean(item.effort) { parts.append(effort) }
+        return parts.filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+    }
+
     // MARK: VoiceOver
 
     /// The whole row as one sentence: "Monday, run test, from your coach, required this week, to do". The overlap and a waiting question follow.
@@ -433,37 +459,31 @@ enum PFSkipCoachConfirm543 {
 
 // MARK: The three dots
 
-/// What the ··· menu of a session offers, in the order of the drawing: move, skip, swap, make optional, then the rest.
+/// What a session screen offers (30 Nov drawings): Move and Skip as their own buttons, and Edit, Note and Delete under ···. A finished
+/// session keeps how it was judged and a question for the Coach under ···.
 enum PFMenuItem543: String, Equatable {
-    case move, skip, swap, optional, accept, drop, easier, details, askCoach, judged
+    case move, skip, edit, note, delete, askCoach, judged
 }
 
 enum PFSessionMenu543 {
-    /// A planned, optional or missed session gets every change; a finished one only how it was judged and a question for the Coach.
-    static func items(status: String, isOptional: Bool, isDone: Bool) -> [PFMenuItem543] {
+    private static let changeable = ["planned", "optional", "missed"]
+
+    static func buttons(status: String, isDone: Bool) -> [PFMenuItem543] {
+        !isDone && changeable.contains(status) ? [.move, .skip] : []
+    }
+
+    static func items(status: String, isDone: Bool) -> [PFMenuItem543] {
         if isDone { return [.judged, .askCoach] }
-        var out: [PFMenuItem543] = []
-        if ["planned", "optional", "missed"].contains(status) {
-            out.append(contentsOf: [.move, .skip, .swap])
-            out.append(contentsOf: (isOptional || status == "optional") ? [.accept, .drop] : [.optional])
-            out.append(contentsOf: [.easier, .details])
-        } else {
-            out.append(.swap)
-        }
-        out.append(contentsOf: [.judged, .askCoach])
-        return out
+        return changeable.contains(status) ? [.edit, .note, .delete] : [.edit, .note]
     }
 
     static func title(_ item: PFMenuItem543) -> String {
         switch item {
-        case .move: return "Move to another day"
+        case .move: return "Move"
         case .skip: return "Skip"
-        case .swap: return "Swap for another workout"
-        case .optional: return "Make optional"
-        case .accept: return "Accept this draft"
-        case .drop: return "Drop this draft"
-        case .easier: return "Make it easier"
-        case .details: return "Change length or effort"
+        case .edit: return "Edit"
+        case .note: return "Note"
+        case .delete: return "Delete"
         case .askCoach: return "Ask the Coach about it"
         case .judged: return "How it was judged"
         }
@@ -486,39 +506,5 @@ enum PFPlanTextStyle543: String, Equatable {
         case ..<25: return .title2
         default: return .title
         }
-    }
-}
-
-// MARK: Finished week
-
-/// One line of "Planned against done" in a finished week's report: the session and where it ended up.
-struct PFReportRow543: Equatable {
-    let title: String
-    let day: String?
-    let state: String
-    let isCoach: Bool
-    let sessionID: String?
-    let activityID: String?
-
-    /// "Run test, from your coach, done".
-    var sentence: String {
-        [title.lowercased(), isCoach ? PFPlanRow543.coachSource.lowercased() : nil, state.lowercased()].compactMap { $0 }.joined(separator: ", ")
-    }
-}
-
-enum PFReportSessions543 {
-    /// Every session of the finished week once, the coach's first. A session still "to do" in a finished week was not done.
-    static func rows(_ doc: PFPlanWeekDoc) -> [PFReportRow543] {
-        var out: [PFReportRow543] = []
-        for day in doc.days ?? [] {
-            for item in day.items ?? [] where PFPlanRow543.isSession(item) {
-                var state = PFPlanRow543.stateWord(item) ?? "Not done"
-                if state == "To do" { state = "Not done" }
-                out.append(PFReportRow543(title: PFPlanRow543.clean(item.title) ?? "Session", day: PFPlanRow543.dayName(day.dow),
-                                          state: state, isCoach: PFPlanRow543.isCoach(item), sessionID: item.sessionId,
-                                          activityID: item.activityId))
-            }
-        }
-        return out.filter { $0.isCoach } + out.filter { !$0.isCoach }
     }
 }

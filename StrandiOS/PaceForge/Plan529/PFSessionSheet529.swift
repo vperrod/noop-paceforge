@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 import StrandDesign
 
-/// W2 (build 543, drawings 3.2, 3.3, 3.6, 3.7): one session on one screen. The header with its badges and the same three actions in the same
-/// place (Edit, Note, ···), what to do as numbered pieces, what you did against what was asked, the assessment, and the notes thread with the
-/// composer. Why this session, the long briefing and the last time are one tap further down.
+/// One session on one screen. A planned workout the server writes as ordered steps (30 Nov drawings) shows the steps, what the coach says,
+/// the original text, then Move, Skip and ···. A finished workout with a report shows the report. Without them the screen is the earlier one:
+/// the header with its actions, what to do as numbered pieces, what you did, the assessment and the notes thread.
 struct PFSessionSheet529: View {
     let week: String
     let sessionId: String
@@ -14,7 +14,8 @@ struct PFSessionSheet529: View {
     @StateObject private var store: PFDocStore529<PFPlanWeekDoc>
     @ObservedObject private var model = PFUnified.model
     @State private var results: PFResultsTarget529?
-    @State private var swap: PFSwapTarget529?
+    @State private var showsNotes = false
+    @State private var removed: PFRemovedSession529?
     @State private var describeTarget: PFDescribeTarget529?
     @State private var execution: PFSessionExecution543?
     @State private var thread: PFSessionThread543?
@@ -58,6 +59,7 @@ struct PFSessionSheet529: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    if let removed { PFRemovedLine529(removed: removed) { self.removed = nil } }
                     switch store.state {
                     case .loading:
                         PFWeekState529(kind: .loading, message: "Loading the session")
@@ -68,7 +70,7 @@ struct PFSessionSheet529: View {
                     case .loaded:
                         if let found {
                             content(day: found.day, item: found.item, proxy: proxy)
-                        } else {
+                        } else if removed == nil {
                             PFWeekState529(kind: .empty, message: "This session is no longer on your plan.")
                         }
                     }
@@ -85,9 +87,6 @@ struct PFSessionSheet529: View {
         .containerIdentifier("plan529-session")
         // One sheet per view: two sheet modifiers on the same view leave only the last one working.
         .background { Color.clear.pfResultsSheet529($results) }
-        .background {
-            Color.clear.sheet(item: $swap) { target in PFChangeWorkoutSheet529(target: target) }
-        }
         .background {
             Color.clear.sheet(isPresented: describeBinding) {
                 if let target = describeTarget {
@@ -123,11 +122,73 @@ struct PFSessionSheet529: View {
 
     // MARK: Content
 
-    @ViewBuilder private func content(day: PFPlanWeekDoc.Day, item: PFPlanWeekDoc.Item, proxy: ScrollViewProxy) -> some View {
+    /// Each layout is type-erased: one generic type over all three would be resolved on the main thread (see `PFCard`).
+    private func content(day: PFPlanWeekDoc.Day, item: PFPlanWeekDoc.Item, proxy: ScrollViewProxy) -> AnyView {
+        let isDone = PFPlanRow543.isDone(item)
+        if isDone, let reportId = PFPlanRow543.clean(item.reportId) {
+            return AnyView(PFReportHost529(reportId: reportId,
+                                           report: { AnyView(finished($0, day: day, item: item, proxy: proxy)) },
+                                           fallback: { AnyView(earlier(day: day, item: item, proxy: proxy)) }))
+        }
+        if !isDone, let steps = item.steps { return AnyView(planned(steps, day: day, item: item, proxy: proxy)) }
+        return AnyView(earlier(day: day, item: item, proxy: proxy))
+    }
+
+    /// The planned workout: steps, the coach's words, the original text and the actions.
+    private func planned(_ steps: [PFPlanWeekDoc.Step], day: PFPlanWeekDoc.Day, item: PFPlanWeekDoc.Item,
+                         proxy: ScrollViewProxy) -> some View {
+        let date = day.date ?? ""
+        return VStack(alignment: .leading, spacing: 12) {
+            PFScreenTitle529(title: item.title ?? "",
+                             sub: PFPlanRow543.subtitle(item, day: date.isEmpty ? "" : PFFormat.dayTitle(date)),
+                             identifier: "plan529-session-title", subIdentifier: "plan529-session-date")
+            PFCoachSessionNote542(item: item, idPrefix: "plan529-sheet-coach", showsMustLine: false)
+            PFWatchChip529(sessionID: item.sessionId)
+            if !steps.isEmpty { PFPlannedSteps529(steps: steps) }
+            if let quote = item.coachSays, let text = PFPlanRow543.clean(quote.text) {
+                PFQuoteBox529(label: quote.label ?? "", text: text, identifier: "plan529-coach-says")
+            }
+            if let text = PFPlanRow543.clean(item.originalText), let label = PFPlanRow543.clean(item.originalLabel) {
+                PFTextLink529(title: label, text: text, identifier: "plan529-original")
+            }
+            actionBar(item, day: day, isDone: false, proxy: proxy)
+            if showsNotes || !(thread?.messages ?? []).isEmpty || !localNotes.isEmpty { notes(item) }
+        }
+        .containerIdentifier("plan529-session-planned")
+    }
+
+    /// The finished workout: its report, then what the coach asked for, a note and the recording.
+    private func finished(_ report: PFWorkoutReportDoc, day: PFPlanWeekDoc.Day, item: PFPlanWeekDoc.Item,
+                          proxy: ScrollViewProxy) -> some View {
+        let date = day.date ?? ""
+        return VStack(alignment: .leading, spacing: 12) {
+            PFWorkoutReportView(doc: report)
+            if let id = item.reportId {
+                PFAfterWorkoutLink543(activityID: id, sessionID: item.sessionId, title: item.title ?? "", date: date,
+                                      hasCoachResults: !(item.coachResults ?? []).isEmpty)
+            }
+            if report.target == nil, let asked = PFPlanRow543.clean(item.originalText) ?? PFPlanRow543.clean(item.do) {
+                PFTextLink529(title: "What the coach asked for", text: asked, identifier: "plan529-asked")
+            }
+            if item.sessionId != nil {
+                PFLinkButton529(title: "Add a note", isOpen: showsNotes, identifier: "plan529-sheet-note") { showsNotes.toggle() }
+                if showsNotes || !(thread?.messages ?? []).isEmpty || !localNotes.isEmpty { notes(item) }
+            }
+            if let id = item.activityId {
+                PFLinkButton529(title: "Open the results", identifier: "plan529-session-results") {
+                    results = PFResultsTarget529(id: id, title: item.title, date: date)
+                }
+            }
+        }
+        .containerIdentifier("plan529-session-finished")
+    }
+
+    private func earlier(day: PFPlanWeekDoc.Day, item: PFPlanWeekDoc.Item, proxy: ScrollViewProxy) -> some View {
         let date = day.date ?? ""
         let isDone = PFPlanRow543.isDone(item)
-        VStack(alignment: .leading, spacing: 12) {
-            header(item, date: date, day: day, isDone: isDone, proxy: proxy)
+        return VStack(alignment: .leading, spacing: 12) {
+            header(item, date: date)
+            actionBar(item, day: day, isDone: isDone, proxy: proxy)
             PFCoachSessionNote542(item: item, idPrefix: "plan529-sheet-coach", showsMustLine: false)
             if !isDone { PFWatchChip529(sessionID: item.sessionId) }
             if !isDone || execution?.isAvailable != true { PFWhatToDoCard543(item: item) }
@@ -139,16 +200,52 @@ struct PFSessionSheet529: View {
                 PFAssessmentCard543(item: item, thread: thread, isReassessing: isReassessing(item),
                                     openResults: item.activityId.map { id in { results = PFResultsTarget529(id: id, title: item.title, date: date) } })
             }
-            if item.sessionId != nil {
-                PFNotesCard543(thread: thread, localNotes: localNotes, draft: $noteDraft, isSending: isSendingNote, status: noteStatus,
-                               sendTitle: canReassess(item) ? PFSessionText543.sendAndReassess : PFSessionText543.sendNote,
-                               canSend: !noteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                               isFocused: $noteFocused, onSend: { Task { await sendNote(item) } })
-                    .id("plan529-composer")
-            }
+            if item.sessionId != nil { notes(item) }
             why(item)
             more(item, date: date)
             if !isDone, let id = item.sessionId { wordsEdit(sessionID: id) }
+        }
+    }
+
+    private func notes(_ item: PFPlanWeekDoc.Item) -> some View {
+        PFNotesCard543(thread: thread, localNotes: localNotes, draft: $noteDraft, isSending: isSendingNote, status: noteStatus,
+                       sendTitle: canReassess(item) ? PFSessionText543.sendAndReassess : PFSessionText543.sendNote,
+                       canSend: !noteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       isFocused: $noteFocused, onSend: { Task { await sendNote(item) } })
+            .id("plan529-composer")
+    }
+
+    @ViewBuilder private func actionBar(_ item: PFPlanWeekDoc.Item, day: PFPlanWeekDoc.Day, isDone: Bool, proxy: ScrollViewProxy) -> some View {
+        let date = day.date ?? ""
+        if let id = item.sessionId, item.kind == nil || item.kind == "session" {
+            PFSessionActionBar529(
+                target: PFSessionTarget529(sessionId: id, title: item.title ?? "", date: date, status: item.status ?? "planned",
+                                           isMandatory: item.mandatory == true, weekDays: store.doc?.days ?? []),
+                isDone: isDone,
+                idPrefix: "plan529-sheet",
+                onEdit: { describeTarget = PFDescribeTarget529(item: item, sessionID: id) },
+                onNote: { openNote(proxy) },
+                onAskCoach: { askCoach(item, date: date) },
+                onJudged: { openJudged(item, date: date, proxy: proxy) },
+                onRemoved: { removed = $0 },
+                leading: {
+                    if isDone {
+                        PFWeekButton529(title: "Edit", identifier: "plan529-sheet-describe") {
+                            describeTarget = PFDescribeTarget529(item: item, sessionID: id)
+                        }
+                        PFWeekButton529(title: "Note", identifier: "plan529-sheet-note") { openNote(proxy) }
+                    }
+                })
+        }
+    }
+
+    /// Shows the notes thread when it is folded away, then scrolls to its composer and puts the cursor in it.
+    private func openNote(_ proxy: ScrollViewProxy) {
+        showsNotes = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            withAnimation { proxy.scrollTo("plan529-composer", anchor: .center) }
+            noteFocused = true
         }
     }
 
@@ -168,7 +265,7 @@ struct PFSessionSheet529: View {
 
     // MARK: Header
 
-    private func header(_ item: PFPlanWeekDoc.Item, date: String, day: PFPlanWeekDoc.Day, isDone: Bool, proxy: ScrollViewProxy) -> some View {
+    private func header(_ item: PFPlanWeekDoc.Item, date: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(item.title ?? "")
                 .font(PFPlanFont543.text(22, weight: .bold))
@@ -181,27 +278,7 @@ struct PFSessionSheet529: View {
                 .foregroundStyle(NoopLook.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("plan529-session-date")
-            PFPlanBadgeRow543(badges: PFPlanRow543.badges(item))
-            if let id = item.sessionId, item.kind == nil || item.kind == "session" {
-                PFSessionActionBar529(
-                    target: PFSessionTarget529(sessionId: id, title: item.title ?? "", date: date, status: item.status ?? "planned",
-                                               isToday: store.doc?.strip?.first(where: { $0.date == date })?.today == true,
-                                               minutes: item.minutes, rpe: item.rpe, isMandatory: item.mandatory == true),
-                    menu: PFSessionMenu543.items(status: item.status ?? "planned", isOptional: item.optional == true, isDone: isDone),
-                    idPrefix: "plan529-sheet",
-                    onChangeWorkout: { swap = PFSwapTarget529(week: week, date: date, sessionId: id, title: item.title, minutes: item.minutes) },
-                    onAskCoach: { askCoach(item, date: date) },
-                    onJudged: { openJudged(item, date: date, proxy: proxy) },
-                    leading: {
-                        PFWeekButton529(title: "Edit", identifier: "plan529-sheet-describe") {
-                            describeTarget = PFDescribeTarget529(item: item, sessionID: id)
-                        }
-                        PFWeekButton529(title: "Note", identifier: "plan529-sheet-note") {
-                            withAnimation { proxy.scrollTo("plan529-composer", anchor: .center) }
-                            noteFocused = true
-                        }
-                    })
-            }
+            PFPlanBadgeRow543(badges: PFPlanRow543.badges(item).filter { $0.tone != .overlap })
         }
         .containerIdentifier("plan529-session-header")
     }

@@ -1,7 +1,7 @@
 import XCTest
 
-/// Build 529, Plan > Week: the coming week as one row per session (W1, redesigned in build 543), the session screen (W2), a change opened (W3),
-/// Change today (W4), Change workout (W5) and a finished week as its report (R1). Fixture-backed (`Fixtures529/week.json` over the contract examples): the weeks are
+/// Build 529, Plan > Week: the coming week as one row per session (W1), the session screen (W2), a change opened (W3), Change today (W4)
+/// and a finished week as its report (R1). Fixture-backed (`Fixtures529/week.json` over the contract examples): the weeks are
 /// 2026-W46 (finished, the report), 2026-W47 (coming, three changes) and 2026-W48 (coming). `-Plan529Open` opens a week or a sheet.
 final class Plan529WeekUITests: XCTestCase {
     private func launch(open target: String) throws -> XCUIApplication {
@@ -54,16 +54,6 @@ final class Plan529WeekUITests: XCTestCase {
         XCTAssertTrue(reveal(row, in: app), "The session \(id) should be a row on the Week page.")
         row.tap()
         XCTAssertTrue(app.element("plan529-session-title").waitForExistence(timeout: 30), "The session screen should open.")
-    }
-
-    /// Chooses one entry of the session's three-dots menu.
-    private func chooseFromMenu(_ app: XCUIApplication, _ title: String) {
-        let menu = app.element("plan529-sheet-menu")
-        XCTAssertTrue(menu.waitForExistence(timeout: 15), "The session should have its three-dots menu.")
-        menu.tap()
-        let entry = app.buttons[title]
-        XCTAssertTrue(entry.waitForExistence(timeout: 10), "The menu should offer \(title).")
-        entry.tap()
     }
 
     /// Opens Week notes (the strip of the seven days, the hours, the coach's week and the changes live there since build 543).
@@ -191,24 +181,24 @@ final class Plan529WeekUITests: XCTestCase {
 
     // MARK: W2, W3, W4
 
-    func testSessionScreenHasEditNoteAndTheThreeDotsAtTheTop() throws {
+    func testSessionScreenHasMoveSkipAndTheThreeDots() throws {
         let app = try launch(open: "session:2026-W47:448dbb84")
         app.openTab("Plan")
         XCTAssertTrue(app.element("plan529-session-title").waitForExistence(timeout: 30), "The session screen should load its session.")
-        for control in ["describe", "note", "menu"] {
-            XCTAssertTrue(app.element("plan529-sheet-\(control)").exists, "The screen should offer \(control) at the top.")
+        for control in ["move", "skip", "menu"] {
+            XCTAssertTrue(app.element("plan529-sheet-\(control)").exists, "The screen should offer \(control).")
         }
         XCTAssertTrue(app.element("plan529-session-notes").exists || reveal(app.element("plan529-session-notes"), in: app),
-                      "The notes for the Coach should be on the screen.")
+                      "The notes for the Coach should be on the screen of an earlier server's session.")
         attach(app, "W2 session screen")
     }
 
-    func testTheThreeDotsHoldMoveSkipSwapAndMakeOptional() throws {
+    func testTheThreeDotsHoldEditNoteAndDelete() throws {
         let app = try launch(open: "session:2026-W47:448dbb84")
         app.openTab("Plan")
         XCTAssertTrue(app.element("plan529-session-title").waitForExistence(timeout: 30))
         app.element("plan529-sheet-menu").tap()
-        for title in ["Move to another day", "Skip", "Swap for another workout", "Make optional"] {
+        for title in ["Edit", "Note", "Delete"] {
             XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 10), "The three dots should offer \(title).")
         }
     }
@@ -285,48 +275,15 @@ final class Plan529WeekUITests: XCTestCase {
         XCTAssertTrue(app.element("pf-adjust-result").waitForExistence(timeout: 20), "The sheet should say what it did.")
     }
 
-    // MARK: W5
-
-    func testChangeWorkoutBuildsARunAndOpensItAsAChange() throws {
-        let app = try launchWeek("2026-W48")
-        openSession(app, "448dbb84")
-        chooseFromMenu(app, "Swap for another workout")
-        XCTAssertTrue(app.element("plan529-swap-ask").waitForExistence(timeout: 15), "The picker should open.")
-        XCTAssertTrue(app.element("plan529-swap-kind-hyrox").exists, "HYROX conditioning should be a choice.")
-        XCTAssertTrue(app.element("plan529-swap-kind-strength").exists, "Strength should be a choice.")
-        XCTAssertTrue(app.element("plan529-swap-kind-bike").exists, "Cycling should be a choice.")
-        app.element("plan529-swap-kind-run").tap()
-        app.element("plan529-swap-len-30").tap()
-        attach(app, "W5 change workout")
-        app.element("plan529-swap-ask").tap()
-        XCTAssertTrue(app.element("plan529-change-built-title").waitForExistence(timeout: 30), "The built workout should show as a change.")
-        XCTAssertTrue(app.element("plan529-change-warning").exists, "A rule the swap breaks should be a warning.")
-        XCTAssertTrue(app.element("plan529-change-again").exists, "Try another should be offered.")
-        attach(app, "W5 change workout result")
-        app.element("plan529-change-keep").tap()
-        XCTAssertTrue(app.element("plan529-change-keep").waitForNonExistence(timeout: 10), "Keep the original should close the sheet.")
-    }
-
-    func testTryAnotherAsksAgainForTheSameWorkout() throws {
-        let app = try launchWeek("2026-W48")
-        openSession(app, "448dbb84")
-        chooseFromMenu(app, "Swap for another workout")
-        XCTAssertTrue(app.element("plan529-swap-kind-run").waitForExistence(timeout: 15))
-        app.element("plan529-swap-kind-run").tap()
-        app.element("plan529-swap-ask").tap()
-        let again = app.element("plan529-change-again")
-        XCTAssertTrue(again.waitForExistence(timeout: 30))
-        again.tap()
-        XCTAssertTrue(app.element("plan529-change-built-title").waitForExistence(timeout: 30), "Another variant should come back as a change.")
-    }
-
     // MARK: Review fixes (F1, F2, F7)
 
-    func testSkippingASessionFromTheThreeDotsAsksFirstAndSaysSo() throws {
+    func testSkippingASessionAsksFirstAndSaysSo() throws {
         let app = try launchWeek("2026-W47")
         openSession(app, "c10def6f")
-        chooseFromMenu(app, "Skip")
-        let confirm = app.buttons["Skip session"]
+        let skip = app.element("plan529-sheet-skip")
+        XCTAssertTrue(reveal(skip, in: app), "Skip should be a button on the session.")
+        skip.tap()
+        let confirm = app.element("plan529-skip-go")
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "Skip should ask first.")
         confirm.tap()
         XCTAssertTrue(app.element("plan529-sheet-result").waitForExistence(timeout: 20), "The skipped session should say so.")

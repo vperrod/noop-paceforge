@@ -227,6 +227,44 @@ struct PFPlanWeekDoc: Codable, Equatable {
         var minutesChoice: Int?
         var effortEstimated: Bool?
         var minutesEstimated: Bool?
+        /// The redesigned plan (30 Nov): the one line under the title, the stored name (for the Edit box only), the ordered steps (absent on
+        /// a server that does not write them), the coach's guidance, the original text and the finished workout's report.
+        var summary: String?
+        var name: String?
+        var steps: [Step]?
+        var coachSays: Quote?
+        var originalText: String?
+        var originalLabel: String?
+        var reportId: String?
+        var coachResults: [CoachResult]?
+    }
+
+    /// One step of a planned workout; a `repeat` carries its children. Every string is the server's, rendered as sent.
+    struct Step: Codable, Equatable {
+        var n: Int?
+        /// warmup | work | rest | cooldown | repeat
+        var kind: String?
+        var mark: String?
+        var label: String?
+        var what: String?
+        var note: String?
+        var verbatim: Bool?
+        var steps: [Step]?
+        var count: Int?
+        var name: String?
+        var phase: String?
+    }
+
+    struct Quote: Codable, Equatable {
+        var label: String?
+        var text: String?
+    }
+
+    /// One result the athlete entered in TrueCoach.
+    struct CoachResult: Codable, Equatable {
+        var label: String?
+        var name: String?
+        var result: String?
     }
 
     /// One numbered piece of a workout: "Warm-up 2 km", its detail, its effort word and the band the Coach will judge it against.

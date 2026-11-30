@@ -1,0 +1,227 @@
+import XCTest
+
+/// The plan redesign (30 Nov): the week as one row per session, the calendar, the Changes screen, a planned workout in steps, Move and
+/// Skip with Undo, a finished workout's report, the questions after a workout and a finished week. Every value comes from the made-up
+/// fixture `Fixtures529/zzzz-plan-redesign.json`; each test attaches screenshots named RD.
+final class PlanRedesignUITests: XCTestCase {
+    private let ride = "bike:2031-02-27T18:00:00"
+
+    /// The merged fixture with this file's week index and Needs you list in place, on Monday 3 March 2031.
+    private func launch(open target: String? = nil) throws -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments.append(contentsOf: ["--demo-seed", "-theme.appearance", "dark", "-PaceForgeFixture"])
+        if let target { app.launchArguments.append(contentsOf: ["-Plan529Open", target]) }
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "PaceForgeFixture", withExtension: "json"),
+                                "The synthetic fixture should be bundled with the UI tests.")
+        let merged = try Fixtures529.merged(Data(contentsOf: url), today: "2031-03-03")
+        var files = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(merged.utf8)) as? [String: Any])
+        files["data/plan-week/index.json"] = files["redesign/plan-week-index.json"]
+        files["data/needs-you.json"] = files["redesign/needs-you.json"]
+        // A saved answer that sends no new list: the other questions keep waiting.
+        files["api/app/answer"] = ["ok": true, "message": "Synthetic: saved."]
+        app.launchEnvironment["PF_FIXTURE_JSON"] = String(decoding: try JSONSerialization.data(withJSONObject: files), as: UTF8.self)
+        app.launch()
+        dumpHierarchyOnFailure(app)
+        return app
+    }
+
+    private func openWeek(_ week: String) throws -> XCUIApplication {
+        let app = try launch(open: "week:\(week)")
+        app.openTab("Plan")
+        XCTAssertTrue(app.element("plan529-week-label").waitForExistence(timeout: 30), "The Week page should show its week.")
+        return app
+    }
+
+    private func openSession(_ week: String, _ id: String) throws -> XCUIApplication {
+        let app = try launch(open: "session:\(week):\(id)")
+        app.openTab("Plan")
+        XCTAssertTrue(app.element("plan529-session-title").waitForExistence(timeout: 30), "The session screen should open.")
+        return app
+    }
+
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    private func drag(_ app: XCUIApplication, from: CGFloat, to: CGFloat) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)),
+                   withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+
+    /// Scrolls down until the element can be tapped and sits clear of the floating tab bar.
+    @discardableResult
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 40) -> Bool {
+        let height = app.windows.firstMatch.frame.height
+        for _ in 0..<maxSwipes {
+            if element.exists && element.isHittable && element.frame.maxY < height * 0.84 { return true }
+            drag(app, from: 0.68, to: 0.42)
+        }
+        return element.exists && element.isHittable
+    }
+
+    /// Screenshots of a long page, one screen at a time, until `last` is on screen.
+    private func attachPages(_ app: XCUIApplication, _ name: String, until last: XCUIElement, maxPages: Int = 12) {
+        let height = app.windows.firstMatch.frame.height
+        for page in 1...maxPages {
+            attach(app, "\(name) \(page)")
+            if last.exists && last.frame.maxY < height * 0.86 { return }
+            drag(app, from: 0.78, to: 0.24)
+        }
+    }
+
+    func testTheWeekHasOneRowPerSessionADotPerSessionAndOneLineForTheWaitingChange() throws {
+        let app = try openWeek("2031-W10")
+        let notice = app.element("plan529-needs-strip")
+        XCTAssertTrue(notice.waitForExistence(timeout: 20))
+        XCTAssertEqual(notice.label, "1 change waiting for you")
+        XCTAssertTrue(app.element("plan529-dots-2031-03-03").exists, "The seven days should carry their dots.")
+        XCTAssertTrue(app.element("pf-workout-syn-ski").exists && app.element("pf-workout-syn-a").exists,
+                      "Two sessions on a day are two rows.")
+        XCTAssertFalse(app.element("plan529-overlap-syn-a").exists, "Two sessions on a day are not a warning.")
+        attach(app, "RD01 week")
+        let last = app.element("pf-workout-syn-c")
+        XCTAssertTrue(reveal(last, in: app))
+        attach(app, "RD01 week lower")
+    }
+
+    func testTheChangesScreenOffersTheServersTwoAnswers() throws {
+        let app = try openWeek("2031-W10")
+        let notice = app.element("plan529-needs-strip")
+        XCTAssertTrue(notice.waitForExistence(timeout: 20))
+        notice.tap()
+        let add = app.element("plan529-change-accept-syn-add-1")
+        XCTAssertTrue(add.waitForExistence(timeout: 15), "The proposal should be on the Changes screen.")
+        XCTAssertEqual(add.label, "Add it")
+        XCTAssertEqual(app.element("plan529-change-keep-syn-add-1").label, "Leave it out")
+        attach(app, "RD02 changes")
+    }
+
+    func testTheCalendarShowsDotsAndTheDaysRows() throws {
+        let app = try launch()
+        app.openChip("Plan", "calendar")
+        XCTAssertTrue(app.element("calendar-legend").waitForExistence(timeout: 30), "The grid should say what its dots mean.")
+        XCTAssertTrue(app.element("calendar-item-syn-a").waitForExistence(timeout: 30), "Today's sessions should be rows.")
+        attach(app, "RD03 calendar")
+        XCTAssertTrue(reveal(app.element("calendar-item-syn-a"), in: app))
+        attach(app, "RD03 calendar day")
+    }
+
+    func testAPlannedWorkoutShowsStepsWhatTheCoachSaysAndTheOriginalText() throws {
+        let app = try openSession("2031-W10", "syn-a")
+        XCTAssertEqual(app.element("plan529-session-date").label, "Mon 3 Mar \u{00B7} from your coach")
+        XCTAssertTrue(app.element("plan529-repeat-1").label.hasPrefix("A \u{00B7} 5 times"), app.element("plan529-repeat-1").label)
+        XCTAssertTrue(app.element("plan529-coach-says").exists)
+        attach(app, "RD04 planned workout")
+        let original = app.element("plan529-original")
+        XCTAssertTrue(reveal(original, in: app))
+        original.tap()
+        XCTAssertTrue(app.element("plan529-original-text").waitForExistence(timeout: 10))
+        XCTAssertTrue(reveal(app.element("plan529-sheet-move"), in: app), "Move should be its own button.")
+        XCTAssertTrue(app.element("plan529-sheet-skip").exists, "Skip should be its own button.")
+        attach(app, "RD04 planned workout lower")
+        app.element("plan529-sheet-menu").tap()
+        for title in ["Edit", "Note", "Delete"] {
+            XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 10), "The three dots should offer \(title).")
+        }
+        attach(app, "RD04 planned workout menu")
+    }
+
+    func testAStrengthWorkoutIsOneStepPerExercise() throws {
+        let app = try openSession("2031-W10", "syn-str")
+        XCTAssertTrue(app.element("plan529-step-0").waitForExistence(timeout: 15))
+        attach(app, "RD04 strength")
+        XCTAssertTrue(reveal(app.element("plan529-sheet-move"), in: app))
+        attach(app, "RD04 strength lower")
+    }
+
+    func testMoveSaysWhatIsOnEachDayAndSkipSaysWhatItMeansAndOffersUndo() throws {
+        let app = try openSession("2031-W10", "syn-run")
+        let move = app.element("plan529-sheet-move")
+        XCTAssertTrue(reveal(move, in: app))
+        move.tap()
+        let empty = app.element("plan529-move-day-2031-03-09")
+        XCTAssertTrue(empty.waitForExistence(timeout: 15), "Move should list the week's days.")
+        XCTAssertEqual(empty.label, "Sun 9. Nothing booked")
+        XCTAssertEqual(app.element("plan529-move-day-2031-03-03").label, "Mon 3. Studio ski 2.1 \u{00B7} Coach A")
+        empty.tap()
+        XCTAssertEqual(app.element("plan529-move-go").label, "Move to Sun 9")
+        attach(app, "RD05 move")
+        app.element("plan529-move-cancel").tap()
+        let skip = app.element("plan529-sheet-skip")
+        XCTAssertTrue(skip.waitForExistence(timeout: 10))
+        XCTAssertTrue(reveal(skip, in: app))
+        skip.tap()
+        XCTAssertTrue(app.element("plan529-skip-meaning").waitForExistence(timeout: 15))
+        attach(app, "RD06 skip")
+        app.element("plan529-skip-go").tap()
+        let result = app.element("plan529-sheet-result")
+        XCTAssertTrue(result.waitForExistence(timeout: 20), "The skipped session should say so.")
+        XCTAssertEqual(result.label, "\u{201C}Coach run skipped\u{201D}")
+        XCTAssertTrue(app.element("plan529-sheet-undo").exists)
+        attach(app, "RD07 skipped with undo")
+        app.element("plan529-sheet-undo").tap()
+        XCTAssertTrue(result.waitForNonExistence(timeout: 20), "Undo should take the line away.")
+    }
+
+    func testTheFinishedWeekIsTheHoursDoneAndATickedRowPerSession() throws {
+        let app = try openWeek("2031-W09")
+        XCTAssertTrue(app.element("plan529-week-done").waitForExistence(timeout: 20))
+        XCTAssertTrue(app.element("pf-workout-syn-d1").exists)
+        attach(app, "RD09 finished week")
+    }
+
+    func testAFinishedRunShowsItsReport() throws {
+        let app = try openSession("2031-W09", "syn-d1")
+        XCTAssertTrue(app.element("pf-report-headline").waitForExistence(timeout: 20), "The report should lead with its result.")
+        XCTAssertTrue(app.element("pf-report-check-0").exists)
+        attachPages(app, "RD08 report", until: app.element("plan529-sheet-note"))
+        for block in ["results", "target", "pieces", "heart", "form", "recovery", "load", "gaps"] {
+            XCTAssertTrue(app.element("pf-report-\(block)").exists, "The report should draw \(block).")
+        }
+        for box in ["result", "heart", "form", "recovery"] {
+            XCTAssertTrue(app.element("pf-report-meaning-\(box)").exists, "The \(box) box should be there.")
+        }
+    }
+
+    func testAfterAWorkoutOnlyTheMissingPaceAndTheOptionalEffortAndNoteAreAsked() throws {
+        let app = try openSession("2031-W09", "syn-d2")
+        let open = app.element("pf-after-open")
+        XCTAssertTrue(reveal(open, in: app), "The report should offer the questions.")
+        open.tap()
+        XCTAssertTrue(app.element("pf-after-truecoach").waitForExistence(timeout: 20), "It should say the TrueCoach results are in.")
+        let pace = app.element("plan529-q-input-row.pace_500m_s")
+        XCTAssertTrue(pace.exists, "The optional row pace should have its box.")
+        XCTAssertTrue(app.element("pf-after-effort-7").exists)
+        XCTAssertTrue(app.element("pf-after-note").exists)
+        attach(app, "RD10 after workout")
+        app.element("pf-after-effort-7").tap()
+        pace.tap()
+        pace.typeText("2:05\n")
+        let save = app.element("pf-after-save")
+        XCTAssertTrue(reveal(save, in: app))
+        XCTAssertTrue(save.isEnabled)
+        attach(app, "RD10 after workout filled")
+        save.tap()
+        XCTAssertTrue(app.element("pf-after-result").waitForExistence(timeout: 20), "A saved answer should say so.")
+    }
+
+    func testARideWithoutASessionOpensItsReport() throws {
+        let app = try openWeek("2031-W09")
+        let row = app.element("plan529-open-\(ride)")
+        XCTAssertTrue(reveal(row, in: app))
+        row.tap()
+        XCTAssertTrue(app.element("pf-report-heart").waitForExistence(timeout: 20))
+        attach(app, "RD11 ride report")
+    }
+
+    func testAFinishedWorkoutWithoutAReportKeepsTheEarlierScreen() throws {
+        let app = try openSession("2031-W09", "syn-d3")
+        XCTAssertTrue(app.element("plan529-session-did").waitForExistence(timeout: 20), "Without a report the screen is as before.")
+        XCTAssertFalse(app.element("pf-report").exists)
+        attach(app, "RD12 no report")
+    }
+}

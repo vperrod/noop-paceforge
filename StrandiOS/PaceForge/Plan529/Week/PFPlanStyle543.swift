@@ -165,8 +165,3 @@ struct PFPlanChoiceChip543: View {
         .accessibilityIdentifier(identifier)
     }
 }
-
-/// The tint a coach session's card edge and row accent take: purple, as the design says.
-enum PFPlanCoachEdge543 {
-    static let color = PFColor.violet
-}

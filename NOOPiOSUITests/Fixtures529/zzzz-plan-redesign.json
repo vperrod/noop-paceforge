@@ -1,0 +1,2527 @@
+{
+ "_synthetic": "Synthetic: every value in this file is made up for the UI tests of the plan redesign.",
+ "data/plan-week/2031-W09.json": {
+  "version": 2,
+  "week": "2031-W09",
+  "from": "2031-02-24",
+  "to": "2031-03-02",
+  "label": "Week 9 · 24 Feb–2 Mar",
+  "state": "finished",
+  "strip": [
+   {
+    "date": "2031-02-24",
+    "dow": "M",
+    "today": false,
+    "bars": [
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "done"
+     }
+    ]
+   },
+   {
+    "date": "2031-02-25",
+    "dow": "T",
+    "today": false,
+    "bars": [
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "done"
+     }
+    ]
+   },
+   {
+    "date": "2031-02-26",
+    "dow": "W",
+    "today": false,
+    "bars": [
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "done"
+     }
+    ]
+   },
+   {
+    "date": "2031-02-27",
+    "dow": "T",
+    "today": false,
+    "bars": [
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "done"
+     }
+    ]
+   },
+   {
+    "date": "2031-02-28",
+    "dow": "F",
+    "today": false,
+    "bars": []
+   },
+   {
+    "date": "2031-03-01",
+    "dow": "S",
+    "today": false,
+    "bars": []
+   },
+   {
+    "date": "2031-03-02",
+    "dow": "S",
+    "today": false,
+    "bars": []
+   }
+  ],
+  "hours": {
+   "done": 4.2,
+   "target": 4.0,
+   "done_label": "4 h 12",
+   "target_label": "4 h"
+  },
+  "days": [
+   {
+    "date": "2031-02-24",
+    "dow": "Mon",
+    "items": [
+     {
+      "kind": "session",
+      "session_id": "syn-d1",
+      "title": "Coach run",
+      "name": "Coach run",
+      "status": "done",
+      "summary": null,
+      "minutes": null,
+      "effort": null,
+      "effort_label": null,
+      "source_label": "From your coach",
+      "coach_assigned": true,
+      "mandatory": false,
+      "optional": false,
+      "steps": [],
+      "coach_says": null,
+      "original_text": null,
+      "original_label": null,
+      "report_id": "90000000001",
+      "coach_results": null,
+      "actions": [
+       "more"
+      ],
+      "done": {
+       "line": "30 min · 6 km"
+      },
+      "review": null,
+      "activity_id": "90000000001"
+     }
+    ]
+   },
+   {
+    "date": "2031-02-25",
+    "dow": "Tue",
+    "items": [
+     {
+      "kind": "session",
+      "session_id": "syn-d2",
+      "title": "Coach B",
+      "name": "Coach B",
+      "status": "done",
+      "summary": null,
+      "minutes": null,
+      "effort": null,
+      "effort_label": null,
+      "source_label": "From your coach",
+      "coach_assigned": true,
+      "mandatory": false,
+      "optional": false,
+      "steps": [],
+      "coach_says": null,
+      "original_text": null,
+      "original_label": null,
+      "report_id": "90000000002",
+      "coach_results": [
+       {
+        "label": "A",
+        "name": "Rowing",
+        "result": "made-up entry"
+       }
+      ],
+      "actions": [
+       "more"
+      ],
+      "done": {
+       "line": "34 min"
+      },
+      "review": null,
+      "activity_id": "90000000002"
+     }
+    ]
+   },
+   {
+    "date": "2031-02-26",
+    "dow": "Wed",
+    "items": [
+     {
+      "kind": "session",
+      "session_id": "syn-d3",
+      "title": "Coach Strength B",
+      "name": "Coach Strength B",
+      "status": "done",
+      "summary": null,
+      "minutes": null,
+      "effort": null,
+      "effort_label": null,
+      "source_label": "From your coach",
+      "coach_assigned": true,
+      "mandatory": false,
+      "optional": false,
+      "steps": [],
+      "coach_says": null,
+      "original_text": null,
+      "original_label": null,
+      "report_id": "90000000404",
+      "coach_results": null,
+      "actions": [
+       "more"
+      ],
+      "done": {
+       "line": "45 min"
+      },
+      "review": null,
+      "activity_id": "90000000404"
+     }
+    ]
+   },
+   {
+    "date": "2031-02-27",
+    "dow": "Thu",
+    "items": [
+     {
+      "kind": "session",
+      "title": "Ride",
+      "status": "done",
+      "done": {
+       "line": "Done: 25 min"
+      },
+      "report_id": "bike:2031-02-27T18:00:00",
+      "ride_id": "bike:2031-02-27T18:00:00"
+     }
+    ]
+   },
+   {
+    "date": "2031-02-28",
+    "dow": "Fri",
+    "items": [
+     {
+      "kind": "rest",
+      "title": "Rest"
+     }
+    ]
+   },
+   {
+    "date": "2031-03-01",
+    "dow": "Sat",
+    "items": [
+     {
+      "kind": "rest",
+      "title": "Rest"
+     }
+    ]
+   },
+   {
+    "date": "2031-03-02",
+    "dow": "Sun",
+    "items": [
+     {
+      "kind": "rest",
+      "title": "Rest"
+     }
+    ]
+   }
+  ],
+  "report": {
+   "ready_at": "2031-03-02T19:00:00+00:00",
+   "verdict": "A made-up week, done as written."
+  }
+ },
+ "data/plan-week/2031-W10.json": {
+  "version": 2,
+  "week": "2031-W10",
+  "from": "2031-03-03",
+  "to": "2031-03-09",
+  "label": "Week 10 · 3–9 Mar",
+  "state": "current",
+  "phase": {
+   "key": "build",
+   "pill": "Base, week 2"
+  },
+  "next_race": {
+   "pill": "30 days to Synthetic Open"
+  },
+  "strip": [
+   {
+    "date": "2031-03-03",
+    "dow": "M",
+    "today": true,
+    "bars": [
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "planned"
+     },
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "planned"
+     }
+    ]
+   },
+   {
+    "date": "2031-03-04",
+    "dow": "T",
+    "today": false,
+    "bars": [
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "planned"
+     }
+    ]
+   },
+   {
+    "date": "2031-03-05",
+    "dow": "W",
+    "today": false,
+    "bars": []
+   },
+   {
+    "date": "2031-03-06",
+    "dow": "T",
+    "today": false,
+    "bars": [
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "planned"
+     }
+    ]
+   },
+   {
+    "date": "2031-03-07",
+    "dow": "F",
+    "today": false,
+    "bars": [
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "planned"
+     }
+    ]
+   },
+   {
+    "date": "2031-03-08",
+    "dow": "S",
+    "today": false,
+    "bars": [
+     {
+      "minutes": 40,
+      "effort": null,
+      "state": "planned"
+     }
+    ]
+   },
+   {
+    "date": "2031-03-09",
+    "dow": "S",
+    "today": false,
+    "bars": []
+   }
+  ],
+  "changes": [
+   {
+    "id": "syn-add-1",
+    "title": "Add an easy jog on Wed 5 Mar",
+    "one_line": "Optional new session · 25 min",
+    "before": {
+     "label": "Nothing",
+     "sub": "no run that day"
+    },
+    "after": {
+     "label": "25 min",
+     "sub": "easy · 4 km"
+    },
+    "accept_label": "Add it",
+    "keep_label": "Leave it out"
+   }
+  ],
+  "days": [
+   {
+    "date": "2031-03-03",
+    "dow": "Mon",
+    "items": [
+     {
+      "kind": "session",
+      "session_id": "syn-ski",
+      "title": "Studio ski 2.1",
+      "name": "Studio ski 2.1",
+      "status": "planned",
+      "summary": "5 × 3 min · 200–210 W",
+      "minutes": 40,
+      "effort": "hard",
+      "effort_label": null,
+      "source_label": "Class",
+      "coach_assigned": false,
+      "mandatory": false,
+      "optional": false,
+      "steps": [
+       {
+        "n": 1,
+        "kind": "repeat",
+        "label": "5 times",
+        "count": 5,
+        "steps": [
+         {
+          "kind": "work",
+          "label": "Ski",
+          "what": "3:00 hard",
+          "note": "200–210 W"
+         },
+         {
+          "kind": "rest",
+          "label": "Rest",
+          "what": "1:00"
+         }
+        ]
+       }
+      ],
+      "coach_says": {
+       "label": "Cue",
+       "text": "Made-up cue: long strokes."
+      },
+      "original_text": null,
+      "original_label": null,
+      "report_id": null,
+      "coach_results": null,
+      "actions": [
+       "more",
+       "move",
+       "skip",
+       "delete"
+      ],
+      "done": null,
+      "review": null,
+      "activity_id": null
+     },
+     {
+      "kind": "session",
+      "session_id": "syn-a",
+      "title": "Coach A",
+      "name": "Coach A",
+      "status": "planned",
+      "summary": "5 × 1 km at 4:40–4:50 /km",
+      "minutes": null,
+      "effort": null,
+      "effort_label": null,
+      "source_label": "From your coach",
+      "coach_assigned": true,
+      "mandatory": false,
+      "optional": false,
+      "steps": [
+       {
+        "n": 1,
+        "kind": "warmup",
+        "label": "Warm-up",
+        "what": "3 km"
+       },
+       {
+        "n": 2,
+        "kind": "repeat",
+        "mark": "A",
+        "label": "5 times",
+        "count": 5,
+        "steps": [
+         {
+          "kind": "work",
+          "label": "Run",
+          "what": "1 km at 4:40–4:50 /km"
+         },
+         {
+          "kind": "rest",
+          "label": "Recover",
+          "what": "75 seconds"
+         }
+        ]
+       },
+       {
+        "n": 3,
+        "kind": "cooldown",
+        "label": "Cool-down",
+        "what": "1 km"
+       }
+      ],
+      "coach_says": {
+       "label": "Coach says",
+       "text": "made-up note: open slowly and build"
+      },
+      "original_text": "Warm-up: 3 km\nA. Run - 5 x 1 km",
+      "original_label": "Coach’s original text",
+      "report_id": null,
+      "coach_results": null,
+      "actions": [
+       "more",
+       "move",
+       "skip",
+       "delete"
+      ],
+      "done": null,
+      "review": null,
+      "activity_id": null
+     }
+    ]
+   },
+   {
+    "date": "2031-03-04",
+    "dow": "Tue",
+    "items": [
+     {
+      "kind": "session",
+      "session_id": "syn-str",
+      "title": "Coach Strength A",
+      "name": "Coach Strength A",
+      "status": "planned",
+      "summary": "Goblet squat, floor press +2",
+      "minutes": null,
+      "effort": null,
+      "effort_label": null,
+      "source_label": "From your coach",
+      "coach_assigned": true,
+      "mandatory": false,
+      "optional": false,
+      "steps": [
+       {
+        "n": 1,
+        "kind": "work",
+        "mark": "A",
+        "label": "A",
+        "what": "Goblet squat",
+        "note": "4 × 8"
+       },
+       {
+        "n": 2,
+        "kind": "work",
+        "mark": "B",
+        "label": "B",
+        "what": "Floor press",
+        "note": "3 × 10"
+       },
+       {
+        "n": 3,
+        "kind": "work",
+        "mark": "C",
+        "label": "C",
+        "what": "Hip hinge, then hold\nas the coach wrote it",
+        "verbatim": true
+       },
+       {
+        "n": 4,
+        "kind": "repeat",
+        "mark": "D",
+        "label": "3 times",
+        "count": 3,
+        "steps": [
+         {
+          "kind": "work",
+          "label": "",
+          "what": "15 box step-ups",
+          "note": "steady"
+         },
+         {
+          "kind": "rest",
+          "label": "Rest",
+          "what": "90 seconds"
+         }
+        ]
+       }
+      ],
+      "coach_says": null,
+      "original_text": null,
+      "original_label": null,
+      "report_id": null,
+      "coach_results": null,
+      "actions": [
+       "more",
+       "move",
+       "skip",
+       "delete"
+      ],
+      "done": null,
+      "review": null,
+      "activity_id": null
+     }
+    ]
+   },
+   {
+    "date": "2031-03-05",
+    "dow": "Wed",
+    "items": [
+     {
+      "kind": "rest",
+      "title": "Rest"
+     }
+    ]
+   },
+   {
+    "date": "2031-03-06",
+    "dow": "Thu",
+    "items": [
+     {
+      "kind": "session",
+      "session_id": "syn-cls",
+      "title": "Studio class",
+      "name": "Studio class",
+      "status": "planned",
+      "summary": "50 min",
+      "minutes": 50,
+      "effort": null,
+      "effort_label": null,
+      "source_label": "Class",
+      "coach_assigned": false,
+      "mandatory": false,
+      "optional": false,
+      "steps": [],
+      "coach_says": null,
+      "original_text": null,
+      "original_label": null,
+      "report_id": null,
+      "coach_results": null,
+      "actions": [
+       "more",
+       "move",
+       "skip",
+       "delete"
+      ],
+      "done": null,
+      "review": null,
+      "activity_id": null
+     }
+    ]
+   },
+   {
+    "date": "2031-03-07",
+    "dow": "Fri",
+    "items": [
+     {
+      "kind": "session",
+      "session_id": "syn-run",
+      "title": "Coach run",
+      "name": "Coach run",
+      "status": "planned",
+      "summary": "8–10 km at 5:20–5:40",
+      "minutes": null,
+      "effort": null,
+      "effort_label": null,
+      "source_label": "From your coach",
+      "coach_assigned": true,
+      "mandatory": false,
+      "optional": false,
+      "steps": [
+       {
+        "n": 1,
+        "kind": "work",
+        "label": "Run",
+        "what": "8–10 km at 5:20–5:40 /km"
+       }
+      ],
+      "coach_says": null,
+      "original_text": null,
+      "original_label": null,
+      "report_id": null,
+      "coach_results": null,
+      "actions": [
+       "more",
+       "move",
+       "skip",
+       "delete"
+      ],
+      "done": null,
+      "review": null,
+      "activity_id": null
+     }
+    ]
+   },
+   {
+    "date": "2031-03-08",
+    "dow": "Sat",
+    "items": [
+     {
+      "kind": "session",
+      "session_id": "syn-c",
+      "title": "Coach C",
+      "name": "Coach C",
+      "status": "planned",
+      "summary": "4 rounds: run and stations",
+      "minutes": null,
+      "effort": null,
+      "effort_label": null,
+      "source_label": "From your coach",
+      "coach_assigned": true,
+      "mandatory": false,
+      "optional": false,
+      "steps": [],
+      "coach_says": null,
+      "original_text": null,
+      "original_label": null,
+      "report_id": null,
+      "coach_results": null,
+      "actions": [
+       "more",
+       "move",
+       "skip",
+       "delete"
+      ],
+      "done": null,
+      "review": null,
+      "activity_id": null
+     }
+    ]
+   },
+   {
+    "date": "2031-03-09",
+    "dow": "Sun",
+    "items": [
+     {
+      "kind": "rest",
+      "title": "Rest"
+     }
+    ]
+   }
+  ]
+ },
+ "redesign/plan-week-index.json": {
+  "current": "2031-W10",
+  "weeks": [
+   {
+    "week": "2031-W09",
+    "from": "2031-02-24",
+    "to": "2031-03-02",
+    "label": "Week 9 · 24 Feb–2 Mar",
+    "state": "finished"
+   },
+   {
+    "week": "2031-W10",
+    "from": "2031-03-03",
+    "to": "2031-03-09",
+    "label": "Week 10 · 3–9 Mar",
+    "state": "current"
+   }
+  ]
+ },
+ "redesign/needs-you.json": {
+  "items": [
+   {
+    "id": "workout_questions:90000000002",
+    "kind": "workout_questions",
+    "title": "Coach B",
+    "meaning": "Optional: a pace the app does not have.",
+    "metric": {
+     "activity_id": "90000000002",
+     "name": "Coach B",
+     "date": "2031-02-25",
+     "round": 1,
+     "optional": true,
+     "questions": [
+      {
+       "key": "row.pace_500m_s",
+       "modality": "row",
+       "name": "pace_500m_s",
+       "type": "number",
+       "unit": "s per 500 m",
+       "min": 60,
+       "max": 400,
+       "text": "Rowing erg: your average pace per 500 m (like 2:05)? Optional.",
+       "required": false,
+       "optional": true,
+       "prefill": null,
+       "confirm": false
+      }
+     ]
+    }
+   },
+   {
+    "id": "rpe:90000000002",
+    "kind": "rpe",
+    "title": "How hard was Coach B?",
+    "meaning": "Optional.",
+    "ref": {
+     "activity_id": "90000000002"
+    },
+    "metric": {
+     "optional": true
+    }
+   }
+  ]
+ },
+ "data/workout-report/90000000001.json": {
+  "version": 1,
+  "report_id": "90000000001",
+  "kind": "activity",
+  "activity_id": "90000000001",
+  "session_id": "syn-d1",
+  "date": "2031-02-24",
+  "header": {
+   "title": "Coach run",
+   "date_label": "Mon 24 Feb · treadmill · 30 min",
+   "headline": {
+    "value": "12:00",
+    "label": "5 km run · 2:24 /km",
+    "mark": "typed"
+   }
+  },
+  "results": {
+   "title": "Your results",
+   "parts": [
+    {
+     "label": "A",
+     "name": "Run",
+     "text": "made-up note",
+     "source": "TrueCoach",
+     "planned": "A. Run - 3 km\n  steady"
+    }
+   ],
+   "typed": [
+    {
+     "label": "How hard it felt",
+     "value": "5 of 10",
+     "mark": "typed"
+    }
+   ],
+   "calculated": [
+    {
+     "label": "SkiErg power",
+     "value": "about 159 W",
+     "mark": "calculated",
+     "note": "from your typed pace 2:10 /500 m"
+    }
+   ],
+   "checks": [
+    "Check: 500 m in 2:00 is 2:00 /500 m pace. At your typed 2:10 /500 m it would be 462 m."
+   ]
+  },
+  "target": {
+   "title": "What was asked",
+   "source_label": "From your coach",
+   "text": "A. Run - 3 km",
+   "table": {
+    "columns": [
+     "",
+     "Target",
+     "You"
+    ],
+    "rows": [
+     [
+      "Pace /500 m",
+      "1:55–1:57",
+      "2:10 (typed)"
+     ]
+    ]
+   }
+  },
+  "pieces": {
+   "title": "Each piece",
+   "source_label": "Watch laps",
+   "columns": [
+    "Piece",
+    "Distance",
+    "Time",
+    "/km",
+    "Heart avg / max"
+   ],
+   "rows": [
+    [
+     "Warm-up",
+     "2.00 km",
+     "12:00",
+     "6:00",
+     "121 / 133"
+    ],
+    [
+     "Work",
+     "3.00 km",
+     "15:00",
+     "5:00",
+     "150 / 160"
+    ],
+    [
+     "Cool-down",
+     "0.50 km",
+     "3:00",
+     "6:00",
+     "139 / 151"
+    ]
+   ]
+  },
+  "heart": {
+   "title": "Heart rate",
+   "rows": [
+    {
+     "label": "Average",
+     "value": "141 bpm"
+    },
+    {
+     "label": "Peak",
+     "value": "160 bpm",
+     "note": "from strap"
+    }
+   ],
+   "duration_s": 1800,
+   "bucket_s": 18,
+   "series": [
+    [
+     0,
+     118
+    ],
+    [
+     18,
+     120
+    ],
+    [
+     36,
+     122
+    ],
+    [
+     54,
+     124
+    ],
+    [
+     72,
+     126
+    ],
+    [
+     90,
+     128
+    ],
+    [
+     108,
+     130
+    ],
+    [
+     126,
+     132
+    ],
+    [
+     144,
+     133
+    ],
+    [
+     162,
+     134
+    ],
+    [
+     180,
+     136
+    ],
+    [
+     198,
+     136
+    ],
+    [
+     216,
+     137
+    ],
+    [
+     234,
+     138
+    ],
+    [
+     252,
+     138
+    ],
+    [
+     270,
+     138
+    ],
+    [
+     288,
+     138
+    ],
+    [
+     306,
+     138
+    ],
+    [
+     324,
+     138
+    ],
+    [
+     342,
+     137
+    ],
+    [
+     360,
+     136
+    ],
+    [
+     378,
+     136
+    ],
+    [
+     396,
+     135
+    ],
+    [
+     414,
+     134
+    ],
+    [
+     432,
+     133
+    ],
+    [
+     450,
+     132
+    ],
+    [
+     468,
+     131
+    ],
+    [
+     486,
+     130
+    ],
+    [
+     504,
+     129
+    ],
+    [
+     522,
+     129
+    ],
+    [
+     540,
+     128
+    ],
+    [
+     558,
+     128
+    ],
+    [
+     576,
+     127
+    ],
+    [
+     594,
+     127
+    ],
+    [
+     612,
+     127
+    ],
+    [
+     630,
+     126
+    ],
+    [
+     648,
+     126
+    ],
+    [
+     666,
+     126
+    ],
+    [
+     684,
+     126
+    ],
+    [
+     702,
+     127
+    ],
+    [
+     720,
+     127
+    ],
+    [
+     738,
+     128
+    ],
+    [
+     756,
+     129
+    ],
+    [
+     774,
+     130
+    ],
+    [
+     792,
+     131
+    ],
+    [
+     810,
+     132
+    ],
+    [
+     828,
+     134
+    ],
+    [
+     846,
+     135
+    ],
+    [
+     864,
+     137
+    ],
+    [
+     882,
+     138
+    ],
+    [
+     900,
+     140
+    ],
+    [
+     918,
+     141
+    ],
+    [
+     936,
+     143
+    ],
+    [
+     954,
+     144
+    ],
+    [
+     972,
+     145
+    ],
+    [
+     990,
+     147
+    ],
+    [
+     1008,
+     148
+    ],
+    [
+     1026,
+     148
+    ],
+    [
+     1044,
+     149
+    ],
+    [
+     1062,
+     150
+    ],
+    [
+     1260,
+     143
+    ],
+    [
+     1278,
+     142
+    ],
+    [
+     1296,
+     140
+    ],
+    [
+     1314,
+     138
+    ],
+    [
+     1332,
+     137
+    ],
+    [
+     1350,
+     135
+    ],
+    [
+     1368,
+     134
+    ],
+    [
+     1386,
+     133
+    ],
+    [
+     1404,
+     131
+    ],
+    [
+     1422,
+     130
+    ],
+    [
+     1440,
+     129
+    ],
+    [
+     1458,
+     128
+    ],
+    [
+     1476,
+     127
+    ],
+    [
+     1494,
+     127
+    ],
+    [
+     1512,
+     126
+    ],
+    [
+     1530,
+     126
+    ],
+    [
+     1548,
+     126
+    ],
+    [
+     1566,
+     126
+    ],
+    [
+     1584,
+     127
+    ],
+    [
+     1602,
+     127
+    ],
+    [
+     1620,
+     128
+    ],
+    [
+     1638,
+     129
+    ],
+    [
+     1656,
+     130
+    ],
+    [
+     1674,
+     131
+    ],
+    [
+     1692,
+     132
+    ],
+    [
+     1710,
+     134
+    ],
+    [
+     1728,
+     135
+    ],
+    [
+     1746,
+     137
+    ],
+    [
+     1764,
+     138
+    ],
+    [
+     1782,
+     140
+    ]
+   ],
+   "strap_filled": [
+    {
+     "from_s": 1080,
+     "to_s": 1260,
+     "label": "from strap",
+     "points": [
+      [
+       1080,
+       150
+      ],
+      [
+       1098,
+       150
+      ],
+      [
+       1116,
+       150
+      ],
+      [
+       1134,
+       150
+      ],
+      [
+       1152,
+       149
+      ],
+      [
+       1170,
+       149
+      ],
+      [
+       1188,
+       148
+      ],
+      [
+       1206,
+       147
+      ],
+      [
+       1224,
+       146
+      ],
+      [
+       1242,
+       144
+      ]
+     ]
+    }
+   ],
+   "disagreements": [
+    {
+     "from_s": 180,
+     "to_s": 540,
+     "garmin_avg": 120,
+     "strap_avg": 145,
+     "strap": [
+      [
+       180,
+       158
+      ],
+      [
+       198,
+       158
+      ],
+      [
+       216,
+       159
+      ],
+      [
+       234,
+       160
+      ],
+      [
+       252,
+       160
+      ],
+      [
+       270,
+       160
+      ],
+      [
+       288,
+       160
+      ],
+      [
+       306,
+       160
+      ],
+      [
+       324,
+       160
+      ],
+      [
+       342,
+       159
+      ],
+      [
+       360,
+       158
+      ],
+      [
+       378,
+       158
+      ],
+      [
+       396,
+       157
+      ],
+      [
+       414,
+       156
+      ],
+      [
+       432,
+       155
+      ],
+      [
+       450,
+       154
+      ],
+      [
+       468,
+       153
+      ],
+      [
+       486,
+       152
+      ],
+      [
+       504,
+       151
+      ],
+      [
+       522,
+       151
+      ],
+      [
+       540,
+       150
+      ]
+     ]
+    }
+   ],
+   "marks": [
+    {
+     "from_s": 0,
+     "to_s": 600,
+     "label": "Warm-up"
+    },
+    {
+     "from_s": 600,
+     "to_s": 1500,
+     "label": "Work"
+    },
+    {
+     "from_s": 1500,
+     "to_s": 1800,
+     "label": "Cool-down"
+    }
+   ],
+   "notes": [
+    "From 3:00 to 9:00 Garmin averaged 120 bpm, the strap 145 bpm.",
+    "The app can't tell which is right."
+   ],
+   "zones": {
+    "title": "Time in zones",
+    "rows": [
+     {
+      "zone": 1,
+      "low_bpm": 90,
+      "minutes": 4.5,
+      "label": "Z1 90+",
+      "value": "4.5 min"
+     },
+     {
+      "zone": 2,
+      "low_bpm": 110,
+      "minutes": 8.0,
+      "label": "Z2 110+",
+      "value": "8.0 min"
+     },
+     {
+      "zone": 3,
+      "low_bpm": 130,
+      "minutes": 11.5,
+      "label": "Z3 130+",
+      "value": "11.5 min"
+     },
+     {
+      "zone": 4,
+      "low_bpm": 150,
+      "minutes": 5.0,
+      "label": "Z4 150+",
+      "value": "5.0 min"
+     },
+     {
+      "zone": 5,
+      "low_bpm": 168,
+      "minutes": 1.0,
+      "label": "Z5 168+",
+      "value": "1.0 min"
+     }
+    ]
+   }
+  },
+  "form": {
+   "title": "Running form",
+   "parts": {
+    "title": "Inside: Work",
+    "columns": [
+     "Minutes",
+     "Heart rate",
+     "Cadence",
+     "Stride cm (watch estimate)"
+    ],
+    "rows": [
+     [
+      "0–5",
+      "148",
+      "160",
+      "120"
+     ],
+     [
+      "5–10",
+      "151",
+      "161",
+      "121"
+     ]
+    ]
+   },
+   "charts": [
+    {
+     "key": "cadence",
+     "title": "Cadence, steps a minute",
+     "duration_s": 900,
+     "points": [
+      [
+       0,
+       160
+      ],
+      [
+       15,
+       160
+      ],
+      [
+       30,
+       160
+      ],
+      [
+       45,
+       160
+      ],
+      [
+       60,
+       160
+      ],
+      [
+       75,
+       160
+      ],
+      [
+       90,
+       161
+      ],
+      [
+       105,
+       161
+      ],
+      [
+       120,
+       161
+      ],
+      [
+       135,
+       161
+      ],
+      [
+       150,
+       161
+      ],
+      [
+       165,
+       161
+      ],
+      [
+       180,
+       162
+      ],
+      [
+       195,
+       162
+      ],
+      [
+       210,
+       162
+      ],
+      [
+       225,
+       162
+      ],
+      [
+       240,
+       162
+      ],
+      [
+       255,
+       162
+      ],
+      [
+       270,
+       160
+      ],
+      [
+       285,
+       160
+      ],
+      [
+       300,
+       160
+      ],
+      [
+       315,
+       160
+      ],
+      [
+       330,
+       160
+      ],
+      [
+       345,
+       160
+      ],
+      [
+       360,
+       161
+      ],
+      [
+       375,
+       161
+      ],
+      [
+       390,
+       161
+      ],
+      [
+       405,
+       161
+      ],
+      [
+       420,
+       161
+      ],
+      [
+       435,
+       161
+      ],
+      [
+       450,
+       162
+      ],
+      [
+       465,
+       162
+      ],
+      [
+       480,
+       162
+      ],
+      [
+       495,
+       162
+      ],
+      [
+       510,
+       162
+      ],
+      [
+       525,
+       162
+      ],
+      [
+       540,
+       160
+      ],
+      [
+       555,
+       160
+      ],
+      [
+       570,
+       160
+      ],
+      [
+       585,
+       160
+      ],
+      [
+       600,
+       160
+      ],
+      [
+       615,
+       160
+      ],
+      [
+       630,
+       161
+      ],
+      [
+       645,
+       161
+      ],
+      [
+       660,
+       161
+      ],
+      [
+       675,
+       161
+      ],
+      [
+       690,
+       161
+      ],
+      [
+       705,
+       161
+      ],
+      [
+       720,
+       162
+      ],
+      [
+       735,
+       162
+      ],
+      [
+       750,
+       162
+      ],
+      [
+       765,
+       162
+      ],
+      [
+       780,
+       162
+      ],
+      [
+       795,
+       162
+      ],
+      [
+       810,
+       160
+      ],
+      [
+       825,
+       160
+      ],
+      [
+       840,
+       160
+      ],
+      [
+       855,
+       160
+      ],
+      [
+       870,
+       160
+      ],
+      [
+       885,
+       160
+      ]
+     ]
+    },
+    {
+     "key": "stride",
+     "title": "Stride length, cm (watch estimate)",
+     "duration_s": 900,
+     "points": [
+      [
+       0,
+       118
+      ],
+      [
+       15,
+       118
+      ],
+      [
+       30,
+       118
+      ],
+      [
+       45,
+       118
+      ],
+      [
+       60,
+       119
+      ],
+      [
+       75,
+       119
+      ],
+      [
+       90,
+       119
+      ],
+      [
+       105,
+       119
+      ],
+      [
+       120,
+       120
+      ],
+      [
+       135,
+       120
+      ],
+      [
+       150,
+       120
+      ],
+      [
+       165,
+       120
+      ],
+      [
+       180,
+       121
+      ],
+      [
+       195,
+       121
+      ],
+      [
+       210,
+       121
+      ],
+      [
+       225,
+       121
+      ],
+      [
+       240,
+       118
+      ],
+      [
+       255,
+       118
+      ],
+      [
+       270,
+       118
+      ],
+      [
+       285,
+       118
+      ],
+      [
+       300,
+       119
+      ],
+      [
+       315,
+       119
+      ],
+      [
+       330,
+       119
+      ],
+      [
+       345,
+       119
+      ],
+      [
+       360,
+       120
+      ],
+      [
+       375,
+       120
+      ],
+      [
+       390,
+       120
+      ],
+      [
+       405,
+       120
+      ],
+      [
+       420,
+       121
+      ],
+      [
+       435,
+       121
+      ],
+      [
+       450,
+       121
+      ],
+      [
+       465,
+       121
+      ],
+      [
+       480,
+       118
+      ],
+      [
+       495,
+       118
+      ],
+      [
+       510,
+       118
+      ],
+      [
+       525,
+       118
+      ],
+      [
+       540,
+       119
+      ],
+      [
+       555,
+       119
+      ],
+      [
+       570,
+       119
+      ],
+      [
+       585,
+       119
+      ],
+      [
+       600,
+       120
+      ],
+      [
+       615,
+       120
+      ],
+      [
+       630,
+       120
+      ],
+      [
+       645,
+       120
+      ],
+      [
+       660,
+       121
+      ],
+      [
+       675,
+       121
+      ],
+      [
+       690,
+       121
+      ],
+      [
+       705,
+       121
+      ],
+      [
+       720,
+       118
+      ],
+      [
+       735,
+       118
+      ],
+      [
+       750,
+       118
+      ],
+      [
+       765,
+       118
+      ],
+      [
+       780,
+       119
+      ],
+      [
+       795,
+       119
+      ],
+      [
+       810,
+       119
+      ],
+      [
+       825,
+       119
+      ],
+      [
+       840,
+       120
+      ],
+      [
+       855,
+       120
+      ],
+      [
+       870,
+       120
+      ],
+      [
+       885,
+       120
+      ]
+     ]
+    }
+   ],
+   "recent": {
+    "title": "Whole session against recent runs",
+    "columns": [
+     "Run",
+     "/km",
+     "Cadence",
+     "Stride cm (watch estimate)",
+     "Ground contact ms",
+     "Vertical oscillation cm",
+     "Vertical ratio %",
+     "Power W"
+    ],
+    "rows": [
+     [
+      "Mon 24 Feb · Coach run",
+      "5:10",
+      "160",
+      "121",
+      "260",
+      "9.5",
+      "7.5",
+      "300"
+     ]
+    ]
+   },
+   "efficiency": {
+    "title": "Efficiency: metres per heartbeat",
+    "mark": "calculated",
+    "rows": [
+     {
+      "label": "Work",
+      "value": "1.33"
+     }
+    ]
+   },
+   "notes": [
+    "From your treadmill distance and the cadence, the stride in Work averages about 125 cm (calculated)."
+   ]
+  },
+  "recovery": {
+   "title": "Recovery",
+   "after": [
+    {
+     "label": "Heart rate fall in 2 min",
+     "value": "150 → 110 bpm",
+     "delta": "−40",
+     "note": "your usual 35"
+    }
+   ],
+   "nights": {
+    "columns": [
+     "",
+     "That morning",
+     "Next morning"
+    ],
+    "rows": [
+     [
+      "HRV",
+      "50 ms",
+      "40 ms"
+     ],
+     [
+      "Resting heart rate",
+      "48 bpm",
+      "51 bpm"
+     ],
+     [
+      "Sleep",
+      "7 h",
+      "6 h 30 (from strap)"
+     ],
+     [
+      "Recovery score (strap only)",
+      "60%",
+      "40%"
+     ]
+    ]
+   },
+   "footer": "These nights reflect the whole day, not this workout alone.",
+   "notes": [
+    "HRV that morning: Garmin 50 ms, the strap 43 ms."
+   ]
+  },
+  "load": {
+   "title": "How big it was",
+   "rows": [
+    {
+     "label": "Training effect",
+     "value": "3.0 aerobic · 1.0 anaerobic"
+    },
+    {
+     "label": "Compared with your sessions",
+     "value": "harder than 50% of 40 in 90 days",
+     "note": "worked out by the app from heart rate"
+    }
+   ]
+  },
+  "gaps": [
+   "The recording ended before the planned workout did."
+  ],
+  "meaning": {
+   "result": "Made-up sentence about the result.",
+   "heart": "Made-up sentence about the heart.",
+   "form": "Made-up sentence about the form.",
+   "recovery": "Made-up sentence about recovery."
+  }
+ },
+ "data/workout-report/90000000002.json": {
+  "version": 1,
+  "report_id": "90000000002",
+  "kind": "activity",
+  "activity_id": "90000000002",
+  "session_id": "syn-d2",
+  "header": {
+   "title": "Coach B",
+   "date_label": "Tue 25 Feb · 34 min"
+  },
+  "results": {
+   "title": "Your results",
+   "parts": [
+    {
+     "label": "A",
+     "name": "Rowing",
+     "text": "made-up entry",
+     "source": "TrueCoach"
+    }
+   ]
+  },
+  "gaps": [
+   "No lap marks, so heart rate can't be tied to each part."
+  ]
+ },
+ "data/workout-report/bike:2031-02-27T18:00:00.json": {
+  "version": 1,
+  "report_id": "bike:2031-02-27T18:00:00",
+  "kind": "ride",
+  "header": {
+   "title": "Ride",
+   "date_label": "Thu 27 Feb · 25 min"
+  },
+  "heart": {
+   "title": "Heart rate",
+   "rows": [
+    {
+     "label": "Average",
+     "value": "128 bpm",
+     "note": "from the bike app"
+    }
+   ],
+   "duration_s": 1500,
+   "bucket_s": 15,
+   "series": [
+    [
+     0,
+     112
+    ],
+    [
+     15,
+     113
+    ],
+    [
+     30,
+     115
+    ],
+    [
+     45,
+     116
+    ],
+    [
+     60,
+     118
+    ],
+    [
+     75,
+     119
+    ],
+    [
+     90,
+     120
+    ],
+    [
+     105,
+     122
+    ],
+    [
+     120,
+     123
+    ],
+    [
+     135,
+     124
+    ],
+    [
+     150,
+     125
+    ],
+    [
+     165,
+     126
+    ],
+    [
+     180,
+     127
+    ],
+    [
+     195,
+     127
+    ],
+    [
+     210,
+     128
+    ],
+    [
+     225,
+     128
+    ],
+    [
+     240,
+     129
+    ],
+    [
+     255,
+     129
+    ],
+    [
+     270,
+     129
+    ],
+    [
+     285,
+     130
+    ],
+    [
+     300,
+     130
+    ],
+    [
+     315,
+     130
+    ],
+    [
+     330,
+     129
+    ],
+    [
+     345,
+     129
+    ],
+    [
+     360,
+     129
+    ],
+    [
+     375,
+     129
+    ],
+    [
+     390,
+     128
+    ],
+    [
+     405,
+     128
+    ],
+    [
+     420,
+     127
+    ],
+    [
+     435,
+     127
+    ],
+    [
+     450,
+     126
+    ],
+    [
+     465,
+     126
+    ],
+    [
+     480,
+     125
+    ],
+    [
+     495,
+     125
+    ],
+    [
+     510,
+     125
+    ],
+    [
+     525,
+     124
+    ],
+    [
+     540,
+     124
+    ],
+    [
+     555,
+     124
+    ],
+    [
+     570,
+     124
+    ],
+    [
+     585,
+     124
+    ],
+    [
+     600,
+     124
+    ],
+    [
+     615,
+     123
+    ],
+    [
+     630,
+     123
+    ],
+    [
+     645,
+     123
+    ],
+    [
+     660,
+     123
+    ],
+    [
+     675,
+     123
+    ],
+    [
+     690,
+     123
+    ],
+    [
+     705,
+     123
+    ],
+    [
+     720,
+     124
+    ],
+    [
+     735,
+     124
+    ],
+    [
+     750,
+     125
+    ],
+    [
+     765,
+     125
+    ],
+    [
+     780,
+     126
+    ],
+    [
+     795,
+     127
+    ],
+    [
+     810,
+     128
+    ],
+    [
+     825,
+     129
+    ],
+    [
+     840,
+     129
+    ],
+    [
+     855,
+     130
+    ],
+    [
+     870,
+     131
+    ],
+    [
+     885,
+     132
+    ],
+    [
+     900,
+     133
+    ],
+    [
+     915,
+     134
+    ],
+    [
+     930,
+     135
+    ],
+    [
+     945,
+     136
+    ],
+    [
+     960,
+     137
+    ],
+    [
+     975,
+     138
+    ],
+    [
+     990,
+     138
+    ],
+    [
+     1005,
+     139
+    ],
+    [
+     1020,
+     140
+    ],
+    [
+     1035,
+     140
+    ],
+    [
+     1050,
+     140
+    ],
+    [
+     1065,
+     141
+    ],
+    [
+     1080,
+     141
+    ],
+    [
+     1095,
+     141
+    ],
+    [
+     1110,
+     141
+    ],
+    [
+     1125,
+     141
+    ],
+    [
+     1140,
+     141
+    ],
+    [
+     1155,
+     140
+    ],
+    [
+     1170,
+     140
+    ],
+    [
+     1185,
+     139
+    ],
+    [
+     1200,
+     139
+    ],
+    [
+     1215,
+     138
+    ],
+    [
+     1230,
+     137
+    ],
+    [
+     1245,
+     137
+    ],
+    [
+     1260,
+     136
+    ],
+    [
+     1275,
+     135
+    ],
+    [
+     1290,
+     134
+    ],
+    [
+     1305,
+     133
+    ],
+    [
+     1320,
+     132
+    ],
+    [
+     1335,
+     131
+    ],
+    [
+     1350,
+     130
+    ],
+    [
+     1365,
+     129
+    ],
+    [
+     1380,
+     128
+    ],
+    [
+     1395,
+     127
+    ],
+    [
+     1410,
+     127
+    ],
+    [
+     1425,
+     126
+    ],
+    [
+     1440,
+     125
+    ],
+    [
+     1455,
+     125
+    ],
+    [
+     1470,
+     124
+    ],
+    [
+     1485,
+     124
+    ]
+   ],
+   "strap_filled": [],
+   "disagreements": []
+  },
+  "gaps": [
+   "Recorded by the bike app: there is no Garmin recording of this ride."
+  ]
+ }
+}

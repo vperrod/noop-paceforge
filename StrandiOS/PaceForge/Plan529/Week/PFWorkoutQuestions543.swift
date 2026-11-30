@@ -33,6 +33,9 @@ struct PFWorkoutQuestion543: Equatable, Identifiable {
     let impliedByExact: Bool
     let proposedStartS: Double?
     let proposedEndS: Double?
+    /// The server's own flags on a short card (30 Nov): nil from a server that does not send them. An `optional` box may be left empty.
+    var required: Bool? = nil
+    var optional: Bool = false
 
     var id: String { key }
     var pageID: String { group ?? key }
@@ -60,7 +63,8 @@ struct PFWorkoutQuestion543: Equatable, Identifiable {
             confirmsPrefill: j["confirm"].bool == true && prefill.exists,
             why: j["why"].text, group: j["group"].text, showIf: showIf,
             impliedByExact: j["implied_by_exact"].bool == true,
-            proposedStartS: j["proposed"]["start_s"].double, proposedEndS: j["proposed"]["end_s"].double)
+            proposedStartS: j["proposed"]["start_s"].double, proposedEndS: j["proposed"]["end_s"].double,
+            required: j["required"].bool, optional: j["optional"].bool == true)
     }
 }
 
@@ -71,6 +75,13 @@ struct PFWorkoutAsk543: Equatable {
     let date: String?
     let round: Int
     let questions: [PFWorkoutQuestion543]
+
+    /// A card of the new server: every question says whether it is required. It is drawn as one "After your workout" page; any other card
+    /// keeps the questions one at a time.
+    var isShortCard: Bool { questions.allSatisfy { $0.required != nil } }
+
+    /// True when nothing on the card has to be answered.
+    var isOptionalOnly: Bool { questions.allSatisfy { $0.optional } }
 
     /// One item of `GET workout-questions`, or the `metric` of a Needs-you item of kind `workout_questions` (both carry the same keys).
     static func parse(_ j: PFJ) -> PFWorkoutAsk543? {
@@ -308,6 +319,7 @@ struct PFQuestionFlow543: Equatable {
     /// The grey hint inside the empty field: "m:ss" for a time in seconds.
     static func placeholder(_ question: PFWorkoutQuestion543) -> String {
         if question.kind == .date { return "YYYY-MM-DD" }
+        if question.unit?.lowercased().hasPrefix("s per") == true { return "m:ss" }
         return isSecondsQuestion(question) ? "m:ss" : "Type a number"
     }
 

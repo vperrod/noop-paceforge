@@ -437,18 +437,40 @@ final class PFPlanScreens543Tests: XCTestCase {
 
     // MARK: The three dots
 
-    func testAPlannedSessionOffersEveryChange() {
-        XCTAssertEqual(PFSessionMenu543.items(status: "planned", isOptional: false, isDone: false),
-                       [.move, .skip, .swap, .optional, .easier, .details, .judged, .askCoach])
+    func testAPlannedSessionHasMoveAndSkipAsButtons() {
+        XCTAssertEqual(PFSessionMenu543.buttons(status: "planned", isDone: false), [.move, .skip])
     }
 
-    func testAnOptionalDraftOffersAcceptAndDrop() {
-        XCTAssertEqual(PFSessionMenu543.items(status: "optional", isOptional: true, isDone: false),
-                       [.move, .skip, .swap, .accept, .drop, .easier, .details, .judged, .askCoach])
+    func testTheThreeDotsOfAPlannedSessionHoldEditNoteAndDelete() {
+        XCTAssertEqual(PFSessionMenu543.items(status: "optional", isDone: false), [.edit, .note, .delete])
     }
 
     func testADoneSessionOffersHowItWasJudgedAndTheCoach() {
-        XCTAssertEqual(PFSessionMenu543.items(status: "done", isOptional: false, isDone: true), [.judged, .askCoach])
+        XCTAssertEqual(PFSessionMenu543.items(status: "done", isDone: true), [.judged, .askCoach])
+    }
+
+    // MARK: The redesigned row
+
+    func testARowShowsTheServersSummaryAndSaysAClassIsOne() throws {
+        let row = try item(#"{"kind":"session","title":"Studio ski","summary":"4 x 5 min","source_label":"Class","status":"planned"}"#)
+        XCTAssertEqual(PFPlanRow543.rowLine(row), "4 x 5 min \u{00B7} class")
+    }
+
+    func testTheSessionSublineHoldsOnlyWhatTheServerStates() throws {
+        let row = try item(#"{"kind":"session","source_label":"From your coach","minutes":null,"effort":null,"steps":[]}"#)
+        XCTAssertEqual(PFPlanRow543.subtitle(row, day: "Mon 7 Jan"), "Mon 7 Jan \u{00B7} from your coach")
+    }
+
+    func testANewCardIsShortAndAnOldOneIsNot() {
+        let new = PFWorkoutAsk543.parse(PFJ(data: Data(#"{"activity_id":"1","questions":[{"key":"row.pace_500m_s","text":"Pace?","type":"number","required":false,"optional":true}]}"#.utf8)))
+        let old = PFWorkoutAsk543.parse(PFJ(data: Data(#"{"activity_id":"1","questions":[{"key":"session.exact","text":"Exact?","choices":["yes exactly"]}]}"#.utf8)))
+        XCTAssertEqual([new?.isShortCard, new?.isOptionalOnly, old?.isShortCard], [true, true, false])
+    }
+
+    // MARK: The report's heart line
+
+    func testAGapWiderThanABucketBreaksTheLine() {
+        XCTAssertEqual(PFReportSeries.runs([[0, 90], [10, 95], [40, 120]], bucket: 10).map { $0.count }, [2, 1])
     }
 
     // MARK: Text sizes
@@ -494,20 +516,6 @@ final class PFPlanScreens543Tests: XCTestCase {
 
     func testAWorkoutWithoutPiecesShowsItsTextOnce() throws {
         XCTAssertEqual(PFSessionText543.fallbackText(try item(#"{"description": "A. Run"}"#)), "A. Run")
-    }
-
-    // MARK: The finished week
-
-    func testTheFinishedWeeksSessionsListTheCoachsFirst() throws {
-        XCTAssertEqual(PFReportSessions543.rows(try doc(weekOfFive)).map { $0.title }, ["Run test", "Strength A", "Wod A", "35 min easy run"])
-    }
-
-    func testASessionStillToDoInAFinishedWeekWasNotDone() throws {
-        XCTAssertEqual(PFReportSessions543.rows(try doc(weekOfFive)).map { $0.state }, ["Done", "Not done", "Done", "Not done"])
-    }
-
-    func testAReportRowReadsAsASentence() throws {
-        XCTAssertEqual(PFReportSessions543.rows(try doc(weekOfFive)).first?.sentence, "run test, from your coach, done")
     }
 
     // MARK: Workout questions

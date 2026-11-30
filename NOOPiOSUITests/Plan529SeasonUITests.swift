@@ -1,7 +1,7 @@
 import XCTest
 
 /// Build 529, Season, Calendar and the plan settings: the season bar and the race cards (S1), a race page (S2), the calendar with its
-/// bars and day panel (C1) and "How your plan is built" (K1). Each test serves the merged synthetic fixture (`Fixtures529/*.json`) and
+/// dots and day panel (C1) and "How your plan is built" (K1). Each test serves the merged synthetic fixture (`Fixtures529/*.json`) and
 /// attaches screenshots named with the screen code.
 final class Plan529SeasonUITests: XCTestCase {
     /// `today` sets the fixture's day: the Calendar opens on today when the plan covers it, and the plan now covers the big fixture's
@@ -210,14 +210,14 @@ final class Plan529SeasonUITests: XCTestCase {
 
     // MARK: C1 Calendar
 
-    func testCalendarShowsTheMonthWithBarsAndTheHoursOfEachWeek() throws {
+    func testCalendarShowsTheMonthWithDotsAndTheirLegend() throws {
         let app = try launch(today: "2026-11-16")
         app.openChip("Plan", "calendar")
         let title = app.element("calendar-month-title")
         XCTAssertTrue(title.waitForExistence(timeout: 30), "The calendar should show a month.")
         XCTAssertTrue(title.label.lowercased().contains("november 2026"), "The month should be November 2026.")
         XCTAssertTrue(app.element("calendar-day-2026-11-17").exists, "The grid should hold the days of the month.")
-        XCTAssertTrue(app.element("calendar-week-hours-2026-11-16").waitForExistence(timeout: 20), "Each week row should end with its hours.")
+        XCTAssertTrue(app.element("calendar-legend").waitForExistence(timeout: 20), "The grid should say what its dots mean.")
         attach(app, "C1 calendar")
     }
 

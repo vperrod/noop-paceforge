@@ -63,7 +63,6 @@ struct PFWeekPage529: View {
     private let model = PFUnified.model
     @EnvironmentObject private var router: NavRouter
     @State private var results: PFResultsTarget529?
-    @State private var swap: PFSwapTarget529?
 
     init(week: String, header: PFWeekHeader529, goToWeek: @escaping (String) -> Void) {
         self.week = week
@@ -76,7 +75,6 @@ struct PFWeekPage529: View {
         PFWeekHooks529(
             openResults: { results = $0 },
             openSession: { id in PFDeepLink529.open(.sheet(.session(week: week, id: id))) },
-            openSwap: { swap = $0 },
             askCoach: { prompt in
                 PFChatPrefill.shared.text = prompt
                 router.openCoach()
@@ -105,9 +103,7 @@ struct PFWeekPage529: View {
                 }
             }
         }
-        // One sheet per view: two sheet modifiers on the same view leave only the last one working.
         .background { Color.clear.pfResultsSheet529($results) }
-        .sheet(item: $swap) { target in PFChangeWorkoutSheet529(target: target) }
         // The saved week is already on screen; the week document is asked for first, the other documents after it.
         .task {
             remember()

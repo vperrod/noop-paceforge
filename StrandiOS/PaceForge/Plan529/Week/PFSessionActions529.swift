@@ -9,12 +9,10 @@ struct PFSessionTarget529: Equatable {
     let date: String
     /// planned | optional | missed | ...
     let status: String
-    let isToday: Bool
-    /// What the edit form starts from: the session's minutes and target effort (1 to 10), when the plan has them.
-    var minutes: Int? = nil
-    var rpe: Int? = nil
-    /// A session from the athlete's coach: Skip and a move out of its week ask first and are recorded as such.
+    /// A session from the athlete's coach: removing it and a move out of its week are recorded as such.
     var isMandatory = false
+    /// The seven days of the week it is in, for the Move screen to say what each already holds.
+    var weekDays: [PFPlanWeekDoc.Day] = []
 }
 
 /// A Move or Skip asked for from a session's row in the week list: the session sheet that opens for it runs that same ··· menu action
@@ -38,56 +36,60 @@ final class PFSessionQuickAction543 {
     func clear() { pending = nil }
 }
 
-/// The change menu of one workout (build 543): the leading buttons the screen puts in front (Edit, Note) and a ··· menu with move, skip, swap,
-/// make optional (or accept and drop on a draft), make it easier, change the length or effort, ask the Coach and how it was judged. Every
-/// one is an existing job (`adjust-today`, `coach`, `calendar-edit`, `session-state`, `session-drop`); skipping and dropping ask first,
-/// and a coach's session asks with its own wording. After a job the plan is read again by every Week page (`.pfPlan529Changed`).
+/// A session that left the plan from its own screen, for the line that offers Undo. The screen holds it, so it stays when the week is read
+/// again without the session.
+struct PFRemovedSession529: Equatable {
+    let sessionId: String
+    let line: String
+}
+
+/// The actions of one workout (30 Nov drawings). A planned one: Move and Skip as their own buttons, and Edit, Note and Delete under ···. A
+/// finished one: the leading buttons the screen puts in front (Edit, Note) and how it was judged under ···. Move and Delete are
+/// `calendar-edit`; Skip is the same job as the web's Remove, and its Undo is `restore`. A coach's session the server refuses to move out of
+/// its week or to remove asks first.
 struct PFSessionActionBar529<Leading: View>: View {
     let target: PFSessionTarget529
-    let menu: [PFMenuItem543]
+    let isDone: Bool
     let idPrefix: String
-    let onChangeWorkout: () -> Void
-    let onAskCoach: () -> Void
-    let onJudged: () -> Void
+    var onEdit: () -> Void = {}
+    var onNote: () -> Void = {}
+    var onAskCoach: () -> Void = {}
+    var onJudged: () -> Void = {}
+    var onRemoved: (PFRemovedSession529) -> Void = { _ in }
     let leading: Leading
 
     @StateObject private var tracker = PFJobTracker()
-    @State private var isMoving = false
-    @State private var isEditing = false
-    @State private var newDate: Date
-    @State private var asksToSkip = false
-    @State private var asksToDrop = false
+    @State private var changeSheet: PFPlanChange529?
+    @State private var asksToDelete = false
     @State private var note: String?
-    @State private var canUndoSkip = false
     /// The confirmation the server asked for and the request it refused, kept apart from the dialog's own state so the confirm button still
     /// has them when the dialog has closed.
     @State private var pendingConfirm: PFMandatoryConfirm?
     @State private var refusedInputs: [String: Any]?
     @State private var refusedDone = ""
 
-    init(target: PFSessionTarget529, menu: [PFMenuItem543], idPrefix: String,
-         onChangeWorkout: @escaping () -> Void, onAskCoach: @escaping () -> Void, onJudged: @escaping () -> Void,
+    init(target: PFSessionTarget529, isDone: Bool, idPrefix: String,
+         onEdit: @escaping () -> Void = {}, onNote: @escaping () -> Void = {}, onAskCoach: @escaping () -> Void = {},
+         onJudged: @escaping () -> Void = {}, onRemoved: @escaping (PFRemovedSession529) -> Void = { _ in },
          @ViewBuilder leading: () -> Leading) {
         self.target = target
-        self.menu = menu
+        self.isDone = isDone
         self.idPrefix = idPrefix
-        self.onChangeWorkout = onChangeWorkout
+        self.onEdit = onEdit
+        self.onNote = onNote
         self.onAskCoach = onAskCoach
         self.onJudged = onJudged
+        self.onRemoved = onRemoved
         self.leading = leading()
-        _newDate = State(initialValue: PFFormat.date(target.date))
     }
 
+    private var buttons: [PFMenuItem543] { PFSessionMenu543.buttons(status: target.status, isDone: isDone) }
+    private var menu: [PFMenuItem543] { PFSessionMenu543.items(status: target.status, isDone: isDone) }
     private var isBusy: Bool { tracker.phase == .sending || tracker.phase == .working }
-    private var newDay: String { PFFormat.isoString(newDate) }
     private var asksToConfirm: Binding<Bool> {
         Binding(get: { pendingConfirm != nil }, set: { if !$0 { pendingConfirm = nil } })
     }
     private var canEdit: Bool { PFPlanEdit.applies(status: target.status, sessionID: target.sessionId) }
-    private var window: ClosedRange<Date> {
-        let day: TimeInterval = 86_400
-        return Date(timeIntervalSinceNow: -399 * day)...Date(timeIntervalSinceNow: 399 * day)
-    }
 
     /// The dialog's title and message: the coach's session asks in the words of drawing 3.13, any other confirmation in the server's.
     private var confirmTitle: String {
@@ -99,24 +101,18 @@ struct PFSessionActionBar529<Leading: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LookFlowLayout(spacing: 6, lineSpacing: 6) {
+            HStack(spacing: 6) {
                 leading
+                ForEach(buttons, id: \.self) { item in
+                    PFPlanButton543(title: PFSessionMenu543.title(item), isProminent: item == .move, isDisabled: isBusy || !canEdit,
+                                    identifier: "\(idPrefix)-\(item.rawValue)") { perform(item) }
+                }
                 menuButton
             }
-            if isMoving { moveRow }
             status
         }
-        .sheet(isPresented: $isEditing) {
-            PFSessionEditSheet529(sessionID: target.sessionId, title: target.title, date: target.date,
-                                  minutes: target.minutes, rpe: target.rpe) {
-                Task { await changed() }
-            }
-        }
-        .confirmationDialog("Skip this session? It is removed from your plan.", isPresented: $asksToSkip, titleVisibility: .visible) {
-            Button("Skip session", role: .destructive) { Task { await skip() } }
-        }
-        .confirmationDialog("Drop this optional session?", isPresented: $asksToDrop, titleVisibility: .visible) {
-            Button("Drop session", role: .destructive) { Task { await drop() } }
+        .confirmationDialog("Delete this session? It is removed from your plan.", isPresented: $asksToDelete, titleVisibility: .visible) {
+            Button("Delete session", role: .destructive) { Task { await remove(verb: "deleted") } }
         }
         // Its own host view: stacked presentation modifiers on one view can leave only the last one working.
         .background {
@@ -131,13 +127,20 @@ struct PFSessionActionBar529<Leading: View>: View {
                 if !confirmMessage.isEmpty { Text(confirmMessage) }
             }
         }
+        .background {
+            Color.clear.sheet(item: $changeSheet) { change in
+                PFPlanChangeSheet529(target: target, opening: change,
+                                     onMove: { day in Task { await move(to: day) } },
+                                     onSkip: { Task { await skip() } })
+            }
+        }
         .containerIdentifier("\(idPrefix)-actions")
-        // After the sheet has finished sliding in: a confirmation dialog presented while it animates can be dropped.
+        // After the sheet has finished sliding in: a sheet presented while it animates can be dropped.
         .task {
             guard PFSessionQuickAction543.shared.hasPending(for: target.sessionId) else { return }
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled,
-                  let item = PFSessionQuickAction543.shared.take(for: target.sessionId), menu.contains(item), !isDisabled(item) else { return }
+                  let item = PFSessionQuickAction543.shared.take(for: target.sessionId), buttons.contains(item), !isBusy, canEdit else { return }
             perform(item)
         }
     }
@@ -147,10 +150,10 @@ struct PFSessionActionBar529<Leading: View>: View {
     private var menuButton: some View {
         Menu {
             ForEach(menu, id: \.self) { item in
-                Button(role: buttonRole(item)) { perform(item) } label: {
+                Button(role: item == .delete ? .destructive : nil) { perform(item) } label: {
                     Text(PFSessionMenu543.title(item))
                 }
-                .disabled(isDisabled(item))
+                .disabled(item == .delete && (isBusy || !canEdit))
             }
         } label: {
             Text("\u{00B7}\u{00B7}\u{00B7}")
@@ -158,62 +161,23 @@ struct PFSessionActionBar529<Leading: View>: View {
                 .foregroundStyle(NoopLook.textPrimary)
                 .padding(.horizontal, 14)
                 .frame(minWidth: 44, minHeight: 44)
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(NoopLook.divider, lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(NoopLook.divider, lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .accessibilityLabel("More actions")
-        .accessibilityHint("Move, skip, swap, make optional or ask the Coach")
         .accessibilityIdentifier("\(idPrefix)-menu")
-    }
-
-    private func buttonRole(_ item: PFMenuItem543) -> ButtonRole? {
-        (item == .skip || item == .drop) ? .destructive : nil
-    }
-
-    private func isDisabled(_ item: PFMenuItem543) -> Bool {
-        switch item {
-        case .swap, .askCoach, .judged: return item == .swap ? isBusy : false
-        default: return isBusy || !canEdit
-        }
     }
 
     private func perform(_ item: PFMenuItem543) {
         switch item {
-        case .move:
-            withAnimation(.easeInOut(duration: 0.2)) { isMoving.toggle() }
-        case .skip:
-            if target.isMandatory {
-                // The coach's session: ask the coach's question at once; the delete is sent only with the athlete's confirmation.
-                refusedInputs = PFJobInputs.calendarDelete(sessionID: target.sessionId)
-                refusedDone = PFSkipCoachConfirm543.doneNote
-                pendingConfirm = .skipMandatory
-            } else {
-                asksToSkip = true
-            }
-        case .swap: onChangeWorkout()
-        case .optional: Task { await run(.sessionState, PFJobInputs.sessionOptional(sessionID: target.sessionId), done: "Now optional.") }
-        case .accept: Task { await run(.sessionState, PFJobInputs.sessionAccept(sessionID: target.sessionId), done: "Accepted.") }
-        case .drop: asksToDrop = true
-        case .easier: Task { await makeEasier() }
-        case .details: isEditing = true
+        case .move: changeSheet = .move
+        case .skip: changeSheet = .skip
+        case .edit: onEdit()
+        case .note: onNote()
+        case .delete:
+            if target.isMandatory { askAboutCoachSession(done: "deleted") } else { asksToDelete = true }
         case .askCoach: onAskCoach()
         case .judged: onJudged()
-        }
-    }
-
-    private var moveRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            DatePicker("Move to", selection: $newDate, in: window, displayedComponents: .date)
-                .datePickerStyle(.compact)
-                .font(PFPlanFont543.text(16, weight: .regular))
-            Text("Moving to another day of the same week needs no question.")
-                .font(PFPlanFont543.text(15, weight: .regular))
-                .foregroundStyle(NoopLook.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            PFPlanButton543(title: "Move session", isProminent: true, isDisabled: isBusy || newDay == target.date,
-                            identifier: "\(idPrefix)-move-go") {
-                Task { await move() }
-            }
         }
     }
 
@@ -231,18 +195,11 @@ struct PFSessionActionBar529<Leading: View>: View {
                 .accessibilityIdentifier("\(idPrefix)-failed")
         case .done:
             if let note {
-                HStack {
-                    Text(note)
-                        .font(PFPlanFont543.text(15, weight: .regular))
-                        .foregroundStyle(NoopLook.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("\(idPrefix)-result")
-                    if canUndoSkip {
-                        PFWeekButton529(title: "Undo", identifier: "\(idPrefix)-undo") {
-                            Task { await undoSkip() }
-                        }
-                    }
-                }
+                Text(note)
+                    .font(PFPlanFont543.text(15, weight: .regular))
+                    .foregroundStyle(NoopLook.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("\(idPrefix)-moved")
             }
         case .idle:
             EmptyView()
@@ -251,44 +208,42 @@ struct PFSessionActionBar529<Leading: View>: View {
 
     // MARK: Jobs
 
-    /// Today's session goes through `adjust-today` (Tired); any other day is an order to the coach, the job that changes the plan.
-    @MainActor private func makeEasier() async {
-        note = nil
-        if target.isToday, let inputs = PFJobInputs.adjustToday(.tired) {
-            if case .success(let result) = await tracker.run(.adjustToday, inputs: inputs) {
-                note = PFFormat.capitalized(PFAdjustToday.confirmation(result))
-                await changed()
-            }
-            return
-        }
-        let day = PFFormat.dayTitle(target.date)
-        guard let inputs = PFJobInputs.coach("Make \(target.title) on \(day) easier") else { return }
-        if case .success = await tracker.run(.coach, inputs: inputs) {
-            note = "Done. The days that changed are on this page."
-            await changed()
-        }
+    /// The coach's session: ask the coach's question at once; the delete is sent only with the athlete's confirmation.
+    private func askAboutCoachSession(done verb: String) {
+        refusedInputs = PFJobInputs.calendarDelete(sessionID: target.sessionId)
+        refusedDone = verb
+        pendingConfirm = .skipMandatory
     }
 
-    @MainActor private func move() async {
-        guard let inputs = PFJobInputs.calendarMove(sessionID: target.sessionId, to: newDay) else { return }
-        isMoving = false
-        await edit(inputs, done: "Moved to \(PFFormat.dayTitle(newDay)).")
+    @MainActor private func move(to day: String) async {
+        guard let inputs = PFJobInputs.calendarMove(sessionID: target.sessionId, to: day) else { return }
+        await edit(inputs, done: "Moved to \(PFFormat.dayTitle(day)).")
     }
 
+    /// The Skip screen is the question: a coach's session goes with the flag that says the athlete confirmed it.
     @MainActor private func skip() async {
-        guard let inputs = PFJobInputs.calendarDelete(sessionID: target.sessionId) else { return }
-        await edit(inputs, done: "Skipped.", undoable: true)
+        let inputs = PFJobInputs.calendarDelete(sessionID: target.sessionId)
+        guard let sent = target.isMandatory ? PFJobInputs.confirmed(inputs, .skipMandatory) : inputs else { return }
+        await edit(sent, done: "skipped", removes: true)
     }
 
-    /// A `calendar-edit` that the server may refuse until the athlete confirms (a coach's session moved out of its week or skipped): the
-    /// refusal opens the confirmation instead of an error, and the request goes again with the flag only after the confirm tap.
-    @MainActor private func edit(_ inputs: [String: Any], done: String, undoable: Bool = false) async {
+    @MainActor private func remove(verb: String) async {
+        guard let inputs = PFJobInputs.calendarDelete(sessionID: target.sessionId) else { return }
+        await edit(inputs, done: verb, removes: true)
+    }
+
+    /// A `calendar-edit` that the server may refuse until the athlete confirms (a coach's session moved out of its week or removed): the
+    /// refusal opens the confirmation instead of an error, and the request goes again with the flag only after the confirm tap. For a
+    /// removal `done` is the verb of the Undo line.
+    @MainActor private func edit(_ inputs: [String: Any], done: String, removes: Bool = false) async {
         note = nil
-        canUndoSkip = false
         switch await tracker.run(.calendarEdit, inputs: inputs) {
         case .success:
-            note = done
-            canUndoSkip = undoable
+            if removes {
+                onRemoved(PFRemovedSession529(sessionId: target.sessionId, line: "\u{201C}\(target.title) \(done)\u{201D}"))
+            } else {
+                note = done
+            }
             await changed()
         case .failure(let error):
             guard let confirm = PFMandatoryConfirm.needed(by: error) else { return }
@@ -301,33 +256,48 @@ struct PFSessionActionBar529<Leading: View>: View {
 
     @MainActor private func resend(_ confirm: PFMandatoryConfirm) async {
         guard let inputs = PFJobInputs.confirmed(refusedInputs, confirm) else { return }
-        await edit(inputs, done: refusedDone, undoable: confirm == .skipMandatory)
-    }
-
-    @MainActor private func undoSkip() async {
-        guard let inputs = PFJobInputs.calendarRestore(sessionID: target.sessionId) else { return }
-        if case .success = await tracker.run(.calendarEdit, inputs: inputs) {
-            note = "Back on your plan."
-            canUndoSkip = false
-            await changed()
-        }
-    }
-
-    @MainActor private func drop() async {
-        await run(.sessionDrop, PFJobInputs.sessionDrop(sessionID: target.sessionId), done: "Dropped.")
-    }
-
-    @MainActor private func run(_ job: PFJobName, _ inputs: [String: Any]?, done: String) async {
-        guard let inputs else { return }
-        note = nil
-        if case .success = await tracker.run(job, inputs: inputs) {
-            note = done
-            await changed()
-        }
+        await edit(inputs, done: refusedDone, removes: confirm == .skipMandatory)
     }
 
     @MainActor private func changed() async {
         await PFUnified.model.refresh()
         NotificationCenter.default.post(name: .pfPlan529Changed, object: nil)
+    }
+}
+
+/// "\u{201C}Coach run skipped\u{201D} \u{00B7} Undo": `calendar-edit` restore.
+struct PFRemovedLine529: View {
+    let removed: PFRemovedSession529
+    let onRestored: () -> Void
+
+    @StateObject private var tracker = PFJobTracker()
+
+    private var isBusy: Bool { tracker.phase == .sending || tracker.phase == .working }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 10) {
+                Text(removed.line)
+                    .font(PFPlanFont543.text(16, weight: .medium))
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("plan529-sheet-result")
+                Spacer(minLength: 4)
+                PFWeekButton529(title: "Undo", isDisabled: isBusy, identifier: "plan529-sheet-undo") {
+                    Task { await undo() }
+                }
+            }
+            if case .failed(let message) = tracker.phase { PFWeekSub529(text: message) }
+        }
+        .pfWeekCard()
+    }
+
+    @MainActor private func undo() async {
+        guard let inputs = PFJobInputs.calendarRestore(sessionID: removed.sessionId) else { return }
+        if case .success = await tracker.run(.calendarEdit, inputs: inputs) {
+            onRestored()
+            await PFUnified.model.refresh()
+            NotificationCenter.default.post(name: .pfPlan529Changed, object: nil)
+        }
     }
 }

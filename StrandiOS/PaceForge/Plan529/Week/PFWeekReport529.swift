@@ -1,9 +1,10 @@
 import SwiftUI
 import StrandDesign
 
-/// R1: a finished week is its report, in the order every report has: the verdict, the key numbers (planned against done), What went well
+/// R1: a finished week opens with the hours done and one ticked row per session (30 Nov drawings), then its report, in the order every
+/// report has: the verdict, the key numbers (planned against done), What went well
 /// (open), then closed until tapped: What to change (what held you back, the one thing not to do, the decision for next week), Sessions
-/// (your races, the week's sessions as one line each, recovery from each device in its own chart) and Expert notes (the links to the
+/// (your races, recovery from each device in its own chart) and Expert notes (the links to the
 /// long tables).
 struct PFWeekReport529: View {
     let week: String
@@ -18,6 +19,7 @@ struct PFWeekReport529: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            weekDone
             top
             if let review = report?.review, !review.isEmpty { PFReviewLinkRow530(week: week) }
             plannedAgainstDone
@@ -63,15 +65,40 @@ struct PFWeekReport529: View {
     @ViewBuilder private var sessionsSection: some View {
         let races = report?.races ?? []
         let series = report?.nights?.series ?? []
-        let hasRows = !PFReportSessions543.rows(doc).isEmpty
-        if !races.isEmpty || !series.isEmpty || hasRows {
-            PFDisclosure(title: "Sessions", intro: "The week table", startsOpen: false, nested: false, id: "week-sessions") {
+        if !races.isEmpty || !series.isEmpty {
+            PFDisclosure(title: "Sessions", intro: "Races and nights", startsOpen: false, nested: false, id: "week-sessions") {
                 VStack(alignment: .leading, spacing: 12) {
                     if !races.isEmpty { racesCard(races) }
-                    if hasRows { sessionRows }
                     if let nights = report?.nights, !series.isEmpty { nightsCard(nights, series) }
                 }
             }
+        }
+    }
+
+    // MARK: The week done
+
+    private var weekDone: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            if let done = PFPlanRow543.clean(doc.hours?.doneLabel) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(done)
+                        .font(LookFont.numeral(40))
+                        .foregroundStyle(NoopLook.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    PFWeekSub529(text: ["done", PFPlanRow543.clean(doc.hours?.targetLabel).map { "your target \($0)" }]
+                        .compactMap { $0 }.joined(separator: " \u{00B7} "))
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("plan529-week-done")
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(doc.days ?? [], id: \.date) { day in
+                    PFWeekDay529(week: week, day: day, isToday: false, hooks: hooks, allowsEdits: false)
+                }
+            }
+            .containerIdentifier("plan529-report-sessions")
         }
     }
 
@@ -79,7 +106,6 @@ struct PFWeekReport529: View {
 
     private var top: some View {
         VStack(alignment: .leading, spacing: 10) {
-            header
             PFWeekPills529(pills: pills)
             if let verdict = report?.verdict, !verdict.isEmpty {
                 Text(hiding.text(verdict))
@@ -186,52 +212,6 @@ struct PFWeekReport529: View {
         }
         .pfWeekCard()
         .containerIdentifier("plan529-planned-against-done")
-    }
-
-    /// Each session of the week once, the coach's first, with where it ended up as a word. The week's workouts are not repeated as cards.
-    @ViewBuilder private var sessionRows: some View {
-        let rows = PFReportSessions543.rows(doc)
-        if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { offset, row in
-                    if offset > 0 { PFDivider529() }
-                    Button {
-                        if let id = row.sessionID { hooks.openSession(id) }
-                        else if let activity = row.activityID { hooks.openResults(PFResultsTarget529(id: activity, title: row.title, date: nil)) }
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.title)
-                                    .font(PFPlanFont543.text(16, weight: .semibold))
-                                    .foregroundStyle(NoopLook.textPrimary)
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                if row.isCoach {
-                                    Text(PFPlanRow543.coachSource)
-                                        .font(PFPlanFont543.text(15, weight: .regular))
-                                        .foregroundStyle(PFColor.violet)
-                                }
-                            }
-                            Spacer(minLength: 6)
-                            Text(row.state)
-                                .font(PFPlanFont543.text(16, weight: .semibold))
-                                .foregroundStyle(NoopLook.textPrimary)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(NoopLook.textSecondary)
-                                .accessibilityHidden(true)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(row.sentence)
-                    .accessibilityIdentifier("plan529-report-session-\(row.sessionID ?? row.activityID ?? String(offset))")
-                }
-            }
-            .containerIdentifier("plan529-report-sessions")
-        }
     }
 
     // MARK: Nights

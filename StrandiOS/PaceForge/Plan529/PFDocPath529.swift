@@ -17,6 +17,8 @@ enum PFDocPath529 {
 
     /// "2026-W47"
     static func week(_ isoWeek: String) -> String { "data/plan-week/\(isoWeek).json" }
+    /// A finished recording's report, by the plan item's `report_id` (an activity id, or a ride id "bike:...").
+    static func workoutReport(_ reportId: String) -> String { "data/workout-report/\(reportId).json" }
     /// "2026-11-15"
     static func dailyReport(_ date: String) -> String { "data/reports/daily/\(date).json" }
     /// "2026-10"

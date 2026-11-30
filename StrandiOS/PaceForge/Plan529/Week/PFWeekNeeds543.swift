@@ -1,14 +1,25 @@
 import SwiftUI
 import StrandDesign
 
-// The three things that sit around the week's sessions (build 543, drawings 3.1, 3.9, 3.14): the strip above Monday that says what needs the
-// athlete, the collapsed "Week notes" bar that holds everything that used to sit above Monday, and the one plus button.
+// The three things around the week's sessions: the line above the rows that says what waits (30 Nov drawings) with the Changes screen
+// behind it, the collapsed "Week notes" bar, and the one plus button.
 
-private func pfIsOverlapKept543(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }
+/// What waits in one week. Two sessions on one day are not a warning, so no overlap is listed.
+private func pfWaiting543(_ doc: PFPlanWeekDoc, live: [PFNeedsItem]) -> [PFNeedsEntry543] {
+    PFNeedsStrip543.merged(PFNeedsStrip543.entries(doc), liveQuestionActivityIDs: live.compactMap { $0.activityID })
+        .filter { $0.kind != .overlap }
+}
+
+/// The questions the week lists: a card of only optional boxes stays on the Needs you list, off the week.
+private func pfWeekQuestions543(_ items: [PFNeedsItem]) -> [PFNeedsItem] {
+    items.filter { item in
+        item.kind == .workoutQuestions && !(item.workout?.isShortCard == true && item.workout?.isOptionalOnly == true)
+    }
+}
 
 // MARK: Needs you
 
-/// "2 things need you. Answer the Coach \u{00B7} Review overlaps  Open". Nothing when nothing waits.
+/// "1 change waiting for you", and the same for a workout with a question. Nothing when nothing waits.
 struct PFNeedsStripView543: View {
     let week: String
     let doc: PFPlanWeekDoc
@@ -18,57 +29,47 @@ struct PFNeedsStripView543: View {
     @ObservedObject private var model = PFUnified.model
     @State private var isOpen = false
 
-    private var liveQuestions: [PFNeedsItem] { (model.snapshot?.needsYou ?? []).filter { $0.kind == .workoutQuestions } }
-    private var entries: [PFNeedsEntry543] {
-        PFNeedsStrip543.merged(PFNeedsStrip543.entries(doc, keptOverlap: pfIsOverlapKept543),
-                               liveQuestionActivityIDs: liveQuestions.compactMap { $0.activityID })
+    private var lines: [String] {
+        let entries = pfWaiting543(doc, live: pfWeekQuestions543(model.snapshot?.needsYou ?? []))
+        let changes = (doc.changes ?? []).count
+        let questions = entries.filter { $0.kind == .question }.count
+        var out: [String] = []
+        if changes > 0 { out.append(changes == 1 ? "1 change waiting for you" : "\(changes) changes waiting for you") }
+        if questions > 0 { out.append(questions == 1 ? "1 workout has a question for you" : "\(questions) workouts have questions for you") }
+        if out.isEmpty, !entries.isEmpty { out.append(PFNeedsStrip543.headline(count: entries.count)) }
+        return out
     }
-    /// The rows the sheet lists, nothing more: a larger count from the server never shows (the list is the truth).
-    private var count: Int { entries.count }
 
     var body: some View {
-        if count > 0 {
-            let headline = PFNeedsStrip543.headline(count: count)
-            let actions = PFNeedsStrip543.actionsLine(entries)
+        let lines = lines
+        if !lines.isEmpty {
+            let label = lines.joined(separator: ". ")
             Button { isOpen = true } label: {
-                HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "bell.badge")
-                        .font(PFPlanFont543.text(20, weight: .semibold))
-                        .foregroundStyle(PFWeekColor529.amber)
-                        .accessibilityHidden(true)
+                HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(headline)
-                            .font(PFPlanFont543.text(17, weight: .bold))
-                            .foregroundStyle(NoopLook.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if !actions.isEmpty {
-                            Text(actions)
-                                .font(PFPlanFont543.text(15, weight: .regular))
-                                .foregroundStyle(NoopLook.textSecondary)
+                        ForEach(lines, id: \.self) { line in
+                            Text(line)
+                                .font(PFPlanFont543.text(16, weight: .semibold))
+                                .foregroundStyle(NoopLook.textPrimary)
+                                .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .multilineTextAlignment(.leading)
                     Spacer(minLength: 6)
-                    Text("Open")
-                        .font(PFPlanFont543.text(16, weight: .semibold))
-                        .foregroundStyle(NoopLook.textPrimary)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(NoopLook.textSecondary)
                         .accessibilityHidden(true)
                 }
-                .frame(minHeight: 44)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
-                .overlay(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous)
-                    .stroke(PFWeekColor529.amber.opacity(0.6), lineWidth: 1))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: NoopLook.Metric.rowRadius, style: .continuous).fill(NoopLook.effort.opacity(0.22)))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(headline + (actions.isEmpty ? "" : ". " + actions))
+            .accessibilityLabel(label)
             .accessibilityHint("Opens the list")
             .accessibilityIdentifier("plan529-needs-strip")
             .background { Color.clear.sheet(isPresented: $isOpen) { PFNeedsYouSheet543(week: week, doc: doc, hooks: hooks, decisions: decisions) } }
@@ -76,7 +77,7 @@ struct PFNeedsStripView543: View {
     }
 }
 
-/// The list behind the strip: the Coach's questions one at a time (drawings 3.4 and 3.5), the overlaps (3.12) and the changes waiting.
+/// The Changes screen: one place for what needs an answer, the proposals first, then the questions about finished workouts.
 struct PFNeedsYouSheet543: View {
     let week: String
     let doc: PFPlanWeekDoc
@@ -85,15 +86,10 @@ struct PFNeedsYouSheet543: View {
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var model = PFUnified.model
-    @State private var overlap: PFOverlapTarget543?
 
-    private var liveQuestions: [PFNeedsItem] { (model.snapshot?.needsYou ?? []).filter { $0.kind == .workoutQuestions } }
-    private var entries: [PFNeedsEntry543] {
-        PFNeedsStrip543.merged(PFNeedsStrip543.entries(doc, keptOverlap: pfIsOverlapKept543),
-                               liveQuestionActivityIDs: liveQuestions.compactMap { $0.activityID })
-    }
-    private var overlapEntries: [PFNeedsEntry543] { entries.filter { $0.kind == .overlap } }
-    /// Every question the strip counts that the live flows above do not already answer: the served ones with a workout id too, not only those without.
+    private var liveQuestions: [PFNeedsItem] { pfWeekQuestions543(model.snapshot?.needsYou ?? []) }
+    private var entries: [PFNeedsEntry543] { pfWaiting543(doc, live: liveQuestions) }
+    /// Every question the week counts that the live flows below do not already answer.
     private var linkedQuestions: [PFNeedsEntry543] {
         let live = Set(liveQuestions.compactMap { $0.activityID })
         return entries.filter { $0.kind == .question && !live.contains($0.activityID ?? "") }
@@ -104,10 +100,9 @@ struct PFNeedsYouSheet543: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if hasChanges { PFWeekChanges529(changes: doc.changes ?? [], decided: doc.decided ?? [], decisions: decisions) }
                     ForEach(liveQuestions) { item in PFWorkoutQuestionFlow543(item: item) }
                     ForEach(linkedQuestions) { entry in questionLink(entry) }
-                    ForEach(overlapEntries) { entry in overlapRow(entry) }
-                    if hasChanges { PFWeekChanges529(changes: doc.changes ?? [], decided: doc.decided ?? [], decisions: decisions) }
                     // A change entry is a row of its own only when the changes block above is not drawn (no changes or decisions to show in it).
                     ForEach(entries.filter { $0.kind == .other || ($0.kind == .change && !hasChanges) }) { entry in
                         Text(entry.title)
@@ -127,7 +122,7 @@ struct PFNeedsYouSheet543: View {
                 .padding(.bottom, NoopMetrics.tabBarClearance)
             }
             .lookScreenBackground()
-            .navigationTitle("Needs you")
+            .navigationTitle("Changes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -136,17 +131,8 @@ struct PFNeedsYouSheet543: View {
                         .accessibilityIdentifier("plan529-needs-done")
                 }
             }
-            .background { Color.clear.sheet(item: $overlap) { PFOverlapSheet543(target: $0) } }
         }
         .containerIdentifier("plan529-needs-sheet")
-    }
-
-    private func overlapRow(_ entry: PFNeedsEntry543) -> some View {
-        let found = target(for: entry)
-        return PFPlanButton543(title: found.map { "Overlaps on \(PFFormat.dayTitle($0.day.date ?? "")): \($0.item.title ?? "")" } ?? entry.title,
-                               isDisabled: found == nil, identifier: "plan529-needs-overlap-\(entry.id)") {
-            overlap = found
-        }
     }
 
     private func questionLink(_ entry: PFNeedsEntry543) -> some View {
@@ -166,15 +152,6 @@ struct PFNeedsYouSheet543: View {
         guard let activity = entry.activityID else { return nil }
         for day in doc.days ?? [] {
             for item in day.items ?? [] where item.activityId == activity { return item.sessionId }
-        }
-        return nil
-    }
-
-    private func target(for entry: PFNeedsEntry543) -> PFOverlapTarget543? {
-        for day in doc.days ?? [] {
-            for item in day.items ?? [] where item.overlap != nil && item.sessionId == entry.sessionID && entry.sessionID != nil {
-                return PFOverlapTarget543(week: week, day: day, item: item)
-            }
         }
         return nil
     }

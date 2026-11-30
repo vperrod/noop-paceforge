@@ -1,9 +1,8 @@
 import SwiftUI
 import StrandDesign
 
-// C1, the Calendar chip of the Plan tab: a month grid for every month of the plan (the week index says which), each day drawn as bars
-// (height = minutes, colour = how hard; solid done, outlined planned, dashed optional), the hours at the end of each week row, and the
-// chosen day's items under it with the two buttons that add to the calendar.
+// C1, the Calendar chip of the Plan tab: a month grid for every month of the plan (the week index says which), each day with a dot per
+// session (solid done, outlined planned, dashed optional), and the chosen day's rows under it with the two buttons that add to the calendar.
 
 /// The week documents the grid and the day panel read, by ISO week, loaded as the months are paged.
 @MainActor
@@ -171,10 +170,6 @@ struct PFCalendarContent529: View {
                     .foregroundStyle(NoopLook.textSecondary)
                     .frame(maxWidth: .infinity)
             }
-            Text("hours")
-                .font(PFPlanFont543.text(10, weight: .semibold))
-                .foregroundStyle(NoopLook.textSecondary)
-                .frame(width: 44)
         }
         .accessibilityHidden(true)
     }
@@ -188,42 +183,26 @@ struct PFCalendarContent529: View {
                                   isInMonth: day.prefix(7) == monthStart.prefix(7),
                                   strip: doc?.strip?.first { $0.date == day }) { selected = day }
             }
-            Text(hoursText(doc))
-                .font(PFPlanFont543.text(11))
-                .foregroundStyle(NoopLook.textSecondary)
-                .frame(width: 44, alignment: .trailing)
-                .accessibilityIdentifier("calendar-week-hours-\(days[0])")
         }
-    }
-
-    /// Done for a week that is over, planned for the rest.
-    private func hoursText(_ doc: PFPlanWeekDoc?) -> String {
-        guard let hours = doc?.hours else { return "" }
-        let value = doc?.state == "finished" ? (hours.done ?? hours.planned) : (hours.planned ?? hours.firm)
-        return value.map { PFHours529.text($0) } ?? ""
     }
 
     private var legend: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            LookFlowLayout(spacing: 12, lineSpacing: 2) {
-                ForEach(["solid = done", "outline = planned", "dashed = optional", "height = minutes"], id: \.self) { text in
-                    Text(text)
-                        .font(PFPlanFont543.text(11))
-                        .foregroundStyle(NoopLook.textSecondary)
-                }
-            }
-            LookFlowLayout(spacing: 12, lineSpacing: 2) {
-                ForEach(["easy", "moderate", "hard", "race"], id: \.self) { effort in
-                    HStack(spacing: 4) {
-                        Circle().fill(PFEffort529.color(effort)).frame(width: 7, height: 7)
-                        Text(effort)
-                            .font(PFPlanFont543.text(11))
-                            .foregroundStyle(NoopLook.textSecondary)
-                    }
-                }
-            }
+        HStack(spacing: 12) {
+            legendKey("done", state: "done")
+            legendKey("planned", state: "planned")
+            Spacer(minLength: 0)
         }
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("calendar-legend")
+    }
+
+    private func legendKey(_ text: String, state: String) -> some View {
+        HStack(spacing: 5) {
+            PFCalendarDot529(bar: PFPlanWeekDoc.Bar(state: state))
+            Text(text)
+                .font(PFPlanFont543.text(15))
+                .foregroundStyle(NoopLook.textSecondary)
+        }
     }
 }
 
@@ -237,11 +216,11 @@ struct PFCalendarCell529: View {
     let strip: PFPlanWeekDoc.StripDay?
     let onTap: () -> Void
 
-    private var bars: [PFPlanWeekDoc.Bar] { Array((strip?.bars ?? []).prefix(3)) }
+    private var bars: [PFPlanWeekDoc.Bar] { strip?.bars ?? [] }
 
     private var label: String {
-        let minutes = bars.compactMap { $0.minutes }.reduce(0, +)
-        let what = bars.isEmpty ? "nothing planned" : "\(bars.count) \(bars.count == 1 ? "session" : "sessions"), \(minutes) min"
+        let done = bars.filter { $0.state == "done" }.count
+        let what = bars.isEmpty ? "nothing planned" : "\(bars.count) \(bars.count == 1 ? "session" : "sessions"), \(done) done"
         return "\(PFFormat.dayTitle(day)), \(what)" + (isNow ? ", today" : "")
     }
 
@@ -252,12 +231,12 @@ struct PFCalendarCell529: View {
                     .font(PFPlanFont543.text(11, weight: isNow ? .bold : .medium))
                     .foregroundStyle(isInMonth ? NoopLook.textPrimary : NoopLook.textMuted)
                 Spacer(minLength: 0)
-                HStack(alignment: .bottom, spacing: 2) {
+                HStack(spacing: 3) {
                     ForEach(Array(bars.enumerated()), id: \.offset) { _, bar in
-                        PFCalendarBar529(bar: bar, width: bars.count == 1 ? 14 : 8)
+                        PFCalendarDot529(bar: bar)
                     }
                 }
-                .frame(height: 20, alignment: .bottom)
+                .frame(height: 20)
             }
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity)
@@ -275,29 +254,24 @@ struct PFCalendarCell529: View {
     }
 }
 
-/// One bar: as tall as the session is long, coloured by how hard it is; filled when done, outlined when planned, dashed when optional.
-struct PFCalendarBar529: View {
+/// One session's dot: filled when done, outlined when planned, dashed when optional.
+struct PFCalendarDot529: View {
     let bar: PFPlanWeekDoc.Bar
-    let width: CGFloat
-
-    private var height: CGFloat { min(20, max(4, CGFloat(bar.minutes ?? 0) * 0.2)) }
-    private var color: Color { PFEffort529.color(bar.effort) }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
         Group {
             switch bar.state ?? "planned" {
             case "done":
-                shape.fill(color)
+                Circle().fill(PFWeekColor529.teal)
             case "missed":
-                shape.fill(PFColor.critical.opacity(0.35))
+                Circle().fill(PFColor.critical.opacity(0.35))
             case "optional":
-                shape.strokeBorder(NoopLook.textSecondary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+                Circle().strokeBorder(NoopLook.textSecondary, style: StrokeStyle(lineWidth: 1.5, dash: [2, 1.5]))
             default:
-                shape.strokeBorder(color, lineWidth: 1.5)
+                Circle().strokeBorder(NoopLook.coachBlueLink, lineWidth: 1.5)
             }
         }
-        .frame(width: width, height: height)
+        .frame(width: 7, height: 7)
     }
 }
 
@@ -314,13 +288,13 @@ struct PFCalendarDayPanel529: View {
     let reload: () async -> Void
 
     @State private var results: PFResultsTarget529?
+    @State private var report: PFReportTarget529?
     @State private var addsDayOff = false
-    private let hiding = PFHiding()
 
     private var items: [PFPlanWeekDoc.Item] { doc?.days?.first { $0.date == day }?.items ?? [] }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 4) {
             PFOver529(text: PFFormat.dayTitle(day))
                 .padding(.bottom, 4)
             if items.isEmpty {
@@ -343,8 +317,7 @@ struct PFCalendarDayPanel529: View {
                         .padding(.vertical, 8)
                 }
             }
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                if index > 0 { PFDivider529() }
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 itemRow(item)
             }
             HStack(spacing: 6) {
@@ -359,29 +332,42 @@ struct PFCalendarDayPanel529: View {
         .planCard529()
         .containerIdentifier("calendar-day-panel")
         .pfResultsSheet529($results)
+        .background { Color.clear.sheet(item: $report) { PFReportSheet529(reportId: $0.id, results: $0.results) } }
         .sheet(isPresented: $addsDayOff) { PFDayOffSheet529(day: day, saved: reload) }
     }
 
     @ViewBuilder private func itemRow(_ item: PFPlanWeekDoc.Item) -> some View {
         switch item.kind ?? "session" {
         case "race":
-            Button { pfOpenRace529(item.raceDate ?? day) } label: {
-                PFRow529(dot: PFEffort529.color("race"), title: item.title ?? "Race", sub: hiding.text(raceLine(item)), showsChevron: true)
+            Button {
+                if let reportId = PFPlanRow543.clean(item.reportId) {
+                    report = PFReportTarget529(id: reportId, results: resultsTarget(item, isRace: true))
+                } else {
+                    pfOpenRace529(item.raceDate ?? day)
+                }
+            } label: {
+                PFPlanRowBody529(showsDateColumn: false, title: item.title ?? "Race", line: raceLine(item), isDone: item.result?.time != nil)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("calendar-item-race-\(item.raceDate ?? day)")
         case "rest":
-            PFRow529(title: item.title ?? "Rest", sub: item.why)
+            PFPlanRowBody529(showsDateColumn: false, title: item.title ?? "Rest", opens: false)
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("calendar-item-rest-\(day)")
         default:
+            let opens = item.sessionId != nil || item.activityId != nil || item.reportId != nil
             Button { open(item) } label: {
-                PFRow529(dot: PFEffort529.color(item.effort), title: item.title ?? "Session", sub: hiding.text(sessionLine(item)),
-                         trailing: item.minutes.map { "\($0) min" }, showsChevron: true)
+                PFPlanRowBody529(showsDateColumn: false, title: item.title ?? "Session", line: PFPlanRow543.rowLine(item),
+                                 badges: PFPlanRow543.rowBadges(item), isDone: PFPlanRow543.isDone(item), opens: opens)
             }
             .buttonStyle(.plain)
-            .disabled(item.sessionId == nil && item.activityId == nil)
+            .disabled(!opens)
             .accessibilityIdentifier("calendar-item-\(item.sessionId ?? item.activityId ?? day)")
         }
+    }
+
+    private func resultsTarget(_ item: PFPlanWeekDoc.Item, isRace: Bool = false) -> PFResultsTarget529? {
+        item.activityId.map { PFResultsTarget529(id: $0, title: item.title, date: day, isRace: isRace) }
     }
 
     private func raceLine(_ item: PFPlanWeekDoc.Item) -> String {
@@ -391,17 +377,17 @@ struct PFCalendarDayPanel529: View {
         return item.effortLabel ?? "Race"
     }
 
-    private func sessionLine(_ item: PFPlanWeekDoc.Item) -> String {
-        if let line = item.done?.line, item.status == "done" || item.status == "partial" { return line }
-        return [item.effortLabel, item.pills?.first].compactMap { $0 }.joined(separator: " \u{00B7} ")
-    }
-
-    /// A done session opens the results sheet; one still to do opens the session sheet of its week.
+    /// A finished session with a report opens its screen; one without opens the results sheet. One still to do opens its screen. A ride
+    /// without a session opens its report.
     private func open(_ item: PFPlanWeekDoc.Item) {
-        if item.status == "done" || item.status == "partial", let id = item.activityId {
-            results = PFResultsTarget529(id: id, title: item.title, date: day)
-        } else if let id = item.sessionId, let week = week?.week {
+        let isDone = item.status == "done" || item.status == "partial"
+        let reportId = PFPlanRow543.clean(item.reportId)
+        if let id = item.sessionId, let week = week?.week, !isDone || reportId != nil || item.activityId == nil {
             PFPlan529Router.shared.sheet = .session(week: week, id: id)
+        } else if let reportId {
+            report = PFReportTarget529(id: reportId, results: resultsTarget(item))
+        } else {
+            results = resultsTarget(item)
         }
     }
 }
