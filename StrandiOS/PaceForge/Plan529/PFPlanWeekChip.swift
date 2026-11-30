@@ -62,14 +62,20 @@ struct PFPlanWeekChip: View {
                                                   canGoForward: position.map { $0 < all.count - 1 } ?? false,
                                                   goBack: { move(all, position, by: -1) },
                                                   goForward: { move(all, position, by: 1) }),
-                          goToWeek: { target in
-                              selected = target
-                              // The next week is shorter than the report it was opened from: without this the old scroll position shows nothing.
-                              router.topRequests += 1
-                          })
+                          goToWeek: { target in openFromBelow(target) })
                 .id(current)
         } else {
             PFWeekState529(kind: .empty, message: "No week of your plan is on this phone yet.")
+        }
+    }
+
+    /// Another week asked for from far down a report. The page scrolls to its top first, while the report is still there to scroll: the
+    /// week that replaces it is shorter, and swapped in at the old position the lazy column draws nothing.
+    private func openFromBelow(_ target: String) {
+        router.topRequests += 1
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            selected = target
         }
     }
 

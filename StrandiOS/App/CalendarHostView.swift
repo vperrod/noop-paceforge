@@ -40,9 +40,9 @@ struct CalendarHostView: View {
     @AppStorage(CalendarChip.storageKey) private var chipRaw = CalendarChip.week.rawValue
     @ObservedObject private var router = PFPlan529Router.shared
 
-    private var chip: CalendarChip { CalendarChip(stored: chipRaw) ?? .week }
+    @Environment(\.scrollToTopSignal) private var tabTopSignal
 
-    private static let topID = "calendar-top"
+    private var chip: CalendarChip { CalendarChip(stored: chipRaw) ?? .week }
 
     private var selection: Binding<CalendarChip> {
         Binding(
@@ -63,9 +63,9 @@ struct CalendarHostView: View {
             if chip == .week { await PFWeekPlanStore.shared.refresh() }
         }, lazy: true, topBackground: liquidScaffoldSky()) {
             CalendarColumn(selection: selection)
-                .id(Self.topID)
         }
-        .environment(\.scaffoldScrollRequest, ScaffoldScrollRequest(id: Self.topID, serial: router.topRequests))
+        // The tab's own scroll-to-top signal, raised also when the Plan asks for its top (`PFPlan529Router.topRequests`).
+        .environment(\.scrollToTopSignal, tabTopSignal + router.topRequests)
         // A deep link (PFDeepLink529) asks for a chip; `initial` covers the tab being built only after the request.
         .onChange(of: router.chipRequest, initial: true) { _, request in
             guard let request else { return }

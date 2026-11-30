@@ -175,6 +175,8 @@ final class Plan529WeekUITests: XCTestCase {
         look.tap()
         XCTAssertTrue(app.element("plan529-week-notes").waitForExistence(timeout: 20), "Open the plan should open next week.")
         XCTAssertEqual(app.element("plan529-week-label").label, "Week 47 \u{00B7} 16\u{2013}22 Nov")
+        XCTAssertTrue(app.element("plan529-week-label").isHittable, "The next week should open at its top, on screen.")
+        attach(app, "R1 next week opened from the report")
     }
 
     func testReportLinksToTheWeeklyReadingScreen() throws {
