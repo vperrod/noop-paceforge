@@ -255,6 +255,63 @@ final class PFPlanScreens543Tests: XCTestCase {
         XCTAssertEqual(PFNeedsStrip543.merged(fromDoc, liveQuestionActivityIDs: []).map { $0.id }, ["q", "c"])
     }
 
+    // MARK: Week notes
+
+    func testTheProgressLineCountsEverySessionAndTheCoachs() throws {
+        XCTAssertEqual(PFWeekNotes543.progressLine(try doc(weekOfFive)), "2 of 4 done \u{00B7} coach sessions 2 of 3")
+    }
+
+    func testAWeekWithoutSessionsHasNoProgressLine() throws {
+        XCTAssertNil(PFWeekNotes543.progressLine(try doc(#"{"days": [{"date": "2030-03-11", "items": [{"kind": "rest"}]}]}"#)))
+    }
+
+    func testHoursAreWrittenInHoursAndMinutes() {
+        XCTAssertEqual(PFWeekNotes543.hoursText(5.5), "5 h 30")
+    }
+
+    func testWholeHoursHaveNoMinutes() {
+        XCTAssertEqual(PFWeekNotes543.hoursText(2), "2 h")
+    }
+
+    func testUnderAnHourIsInMinutes() {
+        XCTAssertEqual(PFWeekNotes543.hoursText(0.75), "45 min")
+    }
+
+    func testEstimatedHoursSayTheCoachGaveNoDurations() {
+        XCTAssertEqual(PFWeekNotes543.hoursLine(PFPlanWeekDoc.NotesHours(plannedH: 5.5, estimated: true), fallback: nil),
+                       "Estimated, your coach gave no durations")
+    }
+
+    func testPlannedHoursAreSaidAsPlanned() {
+        XCTAssertEqual(PFWeekNotes543.hoursLine(PFPlanWeekDoc.NotesHours(plannedH: 5.5, estimated: false), fallback: nil), "Planned 5 h 30")
+    }
+
+    func testNoChangesSaysNone() {
+        XCTAssertEqual(PFWeekNotes543.changesLine(count: nil), "None")
+    }
+
+    func testChangesWaitingAreCounted() {
+        XCTAssertEqual(PFWeekNotes543.changesLine(count: 2), "2 waiting for you")
+    }
+
+    func testNothingDeletedSaysSo() {
+        XCTAssertEqual(PFWeekNotes543.deletedLine(count: 0), "Nothing in the last 30 days")
+    }
+
+    func testTheRhythmFallsBackToTheSundaySchedule() {
+        XCTAssertEqual(PFWeekNotes543.rhythmLine(nil), PFWeekNotes543.rhythmDefault)
+    }
+
+    func testTheServersRhythmWins() throws {
+        XCTAssertEqual(PFWeekNotes543.rhythmLine(try doc(planWithNewFields).notes), "Sunday at seven")
+    }
+
+    func testTheCoachWeekLineSaysWhenItWasReadAndHowMany() throws {
+        let read = try XCTUnwrap(ISO8601DateFormatter().date(from: "2030-03-11T08:00:00+00:00"))
+        let week = PFPlanWeekDoc.CoachWeek(lastSync: "2030-03-11T08:00:00+00:00", count: 6, error: nil)
+        XCTAssertEqual(PFWeekNotes543.coachWeekLine(week, now: read.addingTimeInterval(3 * 3600)), "Read from TrueCoach 3 h ago \u{00B7} 6 sessions")
+    }
+
     func testTheCoachWeekLineGivesTheReasonWhenTheReadFailed() {
         let week = PFPlanWeekDoc.CoachWeek(lastSync: nil, count: nil, error: "Login expired")
         XCTAssertEqual(PFWeekNotes543.coachWeekLine(week), "Could not read your coach's week: Login expired")
