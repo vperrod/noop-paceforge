@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import WhoopProtocol
 import WhoopStore
@@ -128,6 +129,10 @@ final class Backfiller {
     /// last GOOD ack); a fresh session (`begin`) clears it. Twin of the Android guard. Exposed read-only so
     /// the client can surface a "history isn't persisting" signal in the debug export (#57).
     private(set) var persistStalled = false
+    /// True once this session met a CRC32-failed frame it had not seen in an earlier delivery. As with
+    /// `persistStalled`, no later END may be acked this session (the ack would trim past the held chunk).
+    /// Kept separate because nothing is wrong with the store. `begin` clears it.
+    private(set) var damagedHold = false
     private(set) var sessionMotionRows = 0
     /// #727: skin-temp samples banked this session. WHOOP 4.0 carries skin temp (and the raw SpO2 channel)
     /// ONLY in its full DSP sleep records; a strap banking HR/RR-only records reports 0 here even on a
@@ -323,6 +328,7 @@ final class Backfiller {
         self.continuedAfterRows = continuedAfterRows
         isBackfilling = true
         persistStalled = false   // #57: fresh session starts un-stalled
+        damagedHold = false
         chunk.removeAll(keepingCapacity: true)
         chunkOpen = true
         sessionRowsPersisted = 0
@@ -362,7 +368,9 @@ final class Backfiller {
         switch classifyHistoricalMeta(parseFrame(frame, family: family)) {
         case .start:
             isBackfilling = true
-            chunk.removeAll(keepingCapacity: true)
+            // A damaged frame stays: it may be the END of the section before this START, and the next ack
+            // would trim past that section.
+            chunk.removeAll { !Backfiller.failsPayloadCRC($0, family: family) }
             chunkOpen = true
         case .end(let unix, let trim):
             await finishChunk(unix: unix, trim: trim, endFrame: frame)
@@ -387,6 +395,67 @@ final class Backfiller {
         let start = family == .whoop5 ? 21 : 17
         guard frame.count >= start + 8 else { return nil }
         return Array(frame[start..<(start + 8)])
+    }
+
+    /// True when the frame's payload CRC32 was computed and disagreed.
+    nonisolated static func failsPayloadCRC(_ frame: [UInt8], family: DeviceFamily) -> Bool {
+        verifyFrame(frame, family: family).crc32OK == false
+    }
+
+    /// Packet types the strap also sends outside history (command replies and live streams).
+    nonisolated static let nonHistoryPacketTypes: Set<UInt8> = [35, 36, 37, 38, 40, 43, 51, 52, 53, 54, 55]
+
+    /// True for a damaged frame that the history type filter (`BLEManager.isOffloadFrame`) misses because
+    /// its type byte is what got damaged. A frame that still reads as a live or reply type only counts when
+    /// its CRC32 verifies with the history type (47) put back, so ordinary damage on the live flood, which
+    /// is never re-sent, holds nothing.
+    nonisolated static func isDamagedStrayHistoryFrame(_ frame: [UInt8], family: DeviceFamily) -> Bool {
+        let typeIndex = family == .whoop5 ? 8 : 4
+        guard frame.count > typeIndex, failsPayloadCRC(frame, family: family) else { return false }
+        guard nonHistoryPacketTypes.contains(frame[typeIndex]) else { return true }
+        var restored = frame
+        restored[typeIndex] = 47
+        return verifyFrame(restored, family: family).crc32OK == true
+    }
+
+    /// The `cursors` row that remembers one damaged frame across sessions and app restarts. It hashes the
+    /// inner record and its CRC32 trailer; the envelope ahead of them is transport framing. A history
+    /// record (type 47) carries no per-transmission field: its sequence slot is the layout version. In
+    /// metadata, event and console frames that slot is a running frame counter, so it is left out, and so
+    /// is the trailer, which covers it.
+    nonisolated static func damagedFrameKey(_ frame: [UInt8], family: DeviceFamily, deviceId: String) -> String {
+        var stable = Array(frame.dropFirst(family == .whoop5 ? 8 : 4))
+        if let type = stable.first, [48, 49, 50, 56].contains(type) {
+            stable = [type] + stable.dropFirst(2).dropLast(4)
+        }
+        let digest = SHA256.hash(data: stable).map { String(format: "%02x", $0) }.joined()
+        return "damaged:\(deviceId):\(family.rawValue):\(digest)"
+    }
+
+    /// Shown while a sync holds its acknowledgement over damaged data.
+    nonisolated static let damagedHoldBanner =
+        "Part of the strap's history arrived damaged, so NOOP did not confirm it to the strap. The next sync asks for it again."
+
+    /// Remember this chunk's damaged frames and hold the ack if any of them is new. Called only after the
+    /// rows and the archive copy are durable, so a remembered frame always has its archived copy. No retry
+    /// count and no time limit: a frame that arrives again with the same damaged content is damaged on the
+    /// strap itself and stops holding.
+    private func holdForNewDamage(_ frames: [[UInt8]], trim: UInt32) async {
+        var unseen = 0
+        for frame in frames {
+            let key = Backfiller.damagedFrameKey(frame, family: family, deviceId: deviceId)
+            if ((try? await store.cursor(key)) ?? nil) != nil { continue }
+            unseen += 1
+            do { try await store.setCursor(key, 1) } catch {
+                log?("Backfill: could not remember a damaged frame (trim=\(trim)): \(error)")
+            }
+        }
+        if unseen > 0 {
+            damagedHold = true
+            log?("Backfill: \(unseen) frame(s) failed CRC32 (trim=\(trim)), holding ack so the strap re-sends. The same damaged content in a later sync is accepted.")
+        } else if !damagedHold, !persistStalled {
+            log?("Backfill: \(frames.count) damaged frame(s) identical to an earlier delivery (trim=\(trim)), so the damage is on the strap. Archived copy kept, acknowledging.")
+        }
     }
 
     /// Pure per-chunk persistence tally (#150). `rows` = biometric rows actually inserted (HR, R-R, SpO2,
@@ -579,6 +648,8 @@ final class Backfiller {
         let parsed: [ParsedFrame]
         let decoded: Streams
         let rejected: [[UInt8]]
+        /// Every frame of the chunk whose payload CRC32 failed, whatever its type byte reads as.
+        let damaged: [[UInt8]]
     }
 
     private func finishChunk(unix: UInt32, trim: UInt32, endFrame: [UInt8]) async {
@@ -629,7 +700,8 @@ final class Backfiller {
                 let parsed = frames.map { parseFrame($0, family: fam) }
                 let decoded = extractFn(parsed, dev, wall, fam, oldest, newest)
                 let rejected = rejectedHistoricalRecords(frames, family: fam)
-                return DecodedChunk(parsed: parsed, decoded: decoded, rejected: rejected)
+                let damaged = frames.filter { Backfiller.failsPayloadCRC($0, family: fam) }
+                return DecodedChunk(parsed: parsed, decoded: decoded, rejected: rejected, damaged: damaged)
             }.value
             let parsed = d.parsed
             // #1008: per-chunk clock basis + R-R packing. The session summary logs only the FIRST chunk's
@@ -796,9 +868,9 @@ final class Backfiller {
             }
             // Diagnostic (#77): the AGGREGATE silent-loss case — frames arrived but produced no rows at
             // all (CRC fail / unmapped layout / out-of-range timestamp), so this chunk persists nothing
-            // yet still acks below and the strap trims past it. The per-version log above only catches
-            // unmapped layouts; this catches CRC drops too. Observability only — behaviour unchanged
-            // (not acking would wedge the offload on a re-send loop). Surfaces in the user's strap log.
+            // yet still acks below and the strap trims past it (a new CRC failure holds the ack first, see
+            // `holdForNewDamage`). The per-version log above only catches unmapped layouts; this catches
+            // CRC drops too. Surfaces in the user's strap log.
             // Classify FIRST: separate genuinely-undecodable SENSOR records from the strap's own
             // type-50 console/diagnostic frames, which decode to 0 rows by design and are NOT a loss
             // (the "rejected frames" red herring users kept reporting — #77/#120). Drives both the
@@ -809,7 +881,7 @@ final class Backfiller {
             onChunk?(!decoded.isEmpty, decoded.isEmpty && rejected.isEmpty)
             // A chunk that produced no rows AND held no genuine rejects was pure console output — say
             // so calmly so it doesn't read as data loss (the "rejected frames" red herring, #77/#120).
-            if decoded.isEmpty && rejected.isEmpty {
+            if decoded.isEmpty && rejected.isEmpty && d.damaged.isEmpty {
                 log?("Backfill: \(frames.count) frame(s) this chunk carried no sensor records (strap console/diagnostic output) — normal, nothing to persist (trim=\(trim)).")
             }
             // Log + hex-sample the GENUINE rejects whenever there are any — INCLUDING a partially-decoded
@@ -896,8 +968,10 @@ final class Backfiller {
             // copy of an unmapped firmware's records. A genuine archive write FAILURE aborts the
             // chunk (no setCursor, no ack) so the strap re-sends it next session — no data loss
             // either way. (A full archive is reported as success by the sink; we still ack.)
-            if !rejected.isEmpty, let rejectedSink {
-                guard rejectedSink(rejected, trim, family) else {
+            // Damaged frames that are not type-47 records are archived with them.
+            let toArchive = rejected + d.damaged.filter { !rejected.contains($0) }
+            if !toArchive.isEmpty, let rejectedSink {
+                guard rejectedSink(toArchive, trim, family) else {
                     log?("Backfill: rejected-frame archive failed (trim=\(trim)) — holding ack so the strap re-sends.")
                     persistStalled = true   // #57
                     return
@@ -925,6 +999,8 @@ final class Backfiller {
                     return
                 }
             }
+
+            if !d.damaged.isEmpty { await holdForNewDamage(d.damaged, trim: trim) }
         }
 
         // #150 / #783 / #1: trim=0xFFFFFFFF is the strap's "no valid flash cursor" sentinel. Its MEANING
@@ -953,6 +1029,11 @@ final class Backfiller {
         // past the last GOOD ack. Twin of the Android guard.
         if persistStalled {
             log?("Backfill: persist stalled earlier this session — NOT acking trim=\(trim) so the strap can't trim past un-stored history. Reconnect once the store is healthy (#57).")
+            return
+        }
+
+        if damagedHold {
+            log?("Backfill: NOT acking trim=\(trim), damaged data in this sync is waiting to be re-sent.")
             return
         }
 

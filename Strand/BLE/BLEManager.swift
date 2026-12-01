@@ -3008,6 +3008,10 @@ public final class BLEManager: NSObject, ObservableObject {
                                                                   bankedThisOffload: bankedThisOffload)
             }
         }
+        // A held ack is not a clean sync, however the session ended.
+        if reason == "HISTORY_COMPLETE" || reason == "timeout", backfiller?.damagedHold == true {
+            state.lastSyncError = Backfiller.damagedHoldBanner
+        }
         // Idle-complete: the strap handed over chunks or rows and then went quiet. A WHOOP 4.0 routinely ends a
         // full, successful sync this way instead of on HISTORY_COMPLETE (#1466), so without a stamp here
         // `lastSyncedAt` stayed nil and every app activation re-armed another sync.
@@ -7596,7 +7600,8 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
             router.noteReassemblerDrops(reassembler.belowMinimumLengthDrops)
             router.noteReassemblerHeaderDrops(reassembler.headerChecksumDrops)
             for frame in completedFrames {
-                if backfilling, BLEManager.isOffloadFrame(frame, family: .whoop4) {
+                if backfilling, BLEManager.isOffloadFrame(frame, family: .whoop4)
+                    || Backfiller.isDamagedStrayHistoryFrame(frame, family: .whoop4) {
                     // Historical replay is bulk sync traffic, not live UI traffic. Feed it only to
                     // the Backfiller; parsing every record through FrameRouter updates SwiftUI for
                     // no user-visible benefit and can make the app feel hung during long offloads.
@@ -7725,7 +7730,8 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
                 router.noteReassemblerDrops(reassembler.belowMinimumLengthDrops)
                 router.noteReassemblerHeaderDrops(reassembler.headerChecksumDrops)
                 for frame in completedFrames {
-                    let isOffload = backfilling && BLEManager.isOffloadFrame(frame, family: .whoop5)
+                    let isOffload = backfilling && (BLEManager.isOffloadFrame(frame, family: .whoop5)
+                        || Backfiller.isDamagedStrayHistoryFrame(frame, family: .whoop5))
                     noteWhoop5R22Telemetry(frame, duringOffload: isOffload)   // #174 deep-data telemetry
                     // Durable EVENT-frame log for deep-data research (#103) — BEFORE the offload
                     // branch, so it sees both live events and their history replays (either path
