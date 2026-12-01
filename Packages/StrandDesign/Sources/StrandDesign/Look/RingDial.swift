@@ -56,24 +56,31 @@ public struct RingDial: View {
         self.filled = filled
     }
 
-    /// Filled mode trades the thin reference stroke for one a third of the diameter, the "filled colour wedge"
-    /// look from the WHOOP reference screenshot.
-    private static let filledStrokeRatio: CGFloat = 0.32
+    /// Filled mode trades the thin reference stroke for one just under a fifth of the diameter, the "filled
+    /// colour wedge" look from the WHOOP reference screenshot. Any bigger and the centre text (`centerPadding`
+    /// below) has no room left to fit a 2-3 digit value (G3 2026-12-01 round 1: 0.32 truncated to "...%").
+    private static let filledStrokeRatio: CGFloat = 0.18
     private var stroke: CGFloat { diameter * (filled ? Self.filledStrokeRatio : style.strokeRatio) }
     /// Centre-line inset: the ring sits 4/46 (compact) of the radius inside the box, as in the reference.
     private var inset: CGFloat { diameter * 0.0435 }
-    private var radius: CGFloat { diameter / 2 - inset }
+    /// The inset the ring is actually DRAWN at. Unfilled, the stroke is thin enough that centring it on
+    /// `inset` keeps it inside the frame, as the reference does. Filled mode's stroke is wide enough that
+    /// centring it there pushes its outer edge past the frame (G3 2026-12-01 round 2: the ring spilled onto
+    /// the headline and header on the score-detail pages) — the circle is inset by an extra `stroke / 2` so
+    /// the OUTER edge, not the centreline, sits at the frame's `inset` margin.
+    private var ringInset: CGFloat { filled ? inset + stroke / 2 : inset }
+    private var radius: CGFloat { diameter / 2 - ringInset }
     private var clamped: Double { min(max(fraction, 0), 1) }
 
     public var body: some View {
         ZStack {
             Circle()
-                .inset(by: inset)
+                .inset(by: ringInset)
                 .stroke(filled ? NoopLook.filledRingTrack : NoopLook.track, lineWidth: stroke)
             targetArc
             if clamped > 0 {
                 Circle()
-                    .inset(by: inset)
+                    .inset(by: ringInset)
                     .trim(from: 0, to: CGFloat(clamped))
                     .stroke(color, style: StrokeStyle(lineWidth: stroke, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
@@ -89,7 +96,7 @@ public struct RingDial: View {
     @ViewBuilder private var targetArc: some View {
         if let target {
             Circle()
-                .inset(by: inset)
+                .inset(by: ringInset)
                 .trim(from: CGFloat(target.start), to: CGFloat(target.end))
                 .stroke(Color(hex: "#5A6067"), style: StrokeStyle(lineWidth: stroke, lineCap: .butt))
                 .rotationEffect(.degrees(-90))
@@ -115,12 +122,12 @@ public struct RingDial: View {
 
     private var numberSize: CGFloat { diameter * style.numberRatio }
 
-    /// Horizontal room either side of the centre text. Unfilled: padded by the (thin) stroke width, as
-    /// before. Filled mode's stroke is ~a third of the diameter, so padding by the stroke itself left the
-    /// centre only about a third of the ring's width — room for "9%" but not "45" or "11.4" (G3 2026-12-01:
-    /// rendered as "...%"). Padded by the ring's INNER HOLE instead (`inset + stroke / 2`, the stroke's own
-    /// inner edge), which is what the text actually has to fit inside.
-    private var centerPadding: CGFloat { filled ? inset + stroke / 2 : stroke + 2 }
+    /// Horizontal room either side of the centre text, padded to the ring's actual inner hole so the text
+    /// fits inside it rather than under it. Unfilled: padded by the (thin) stroke width, as before. Filled
+    /// mode's hole inner edge sits at `ringInset + stroke` from the frame edge — `ringInset` (the drawn
+    /// circle's own inset) plus the full stroke width across to its inner face — which collapses to
+    /// `inset + stroke` since `ringInset` already carries the extra `stroke / 2`.
+    private var centerPadding: CGFloat { filled ? inset + stroke : stroke + 2 }
 
     private var center: some View {
         VStack(spacing: 0) {
