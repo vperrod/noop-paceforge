@@ -113,12 +113,14 @@ final class TodayCards530UITests: XCTestCase {
 
     // MARK: Order
 
-    /// The rings, the My Day graph, the call and the overview card come in that order, and the Health tile is the last block of Today. Each id is noted where the scroll first meets it (the step, then the height on screen); an element met in a later step lies
-    /// lower on the page. (The Stress tile gives way to the Stress Monitor chart when PaceForge is set up, so the Health tile stands for the tiles.)
-    func testTheRingsTheDayGraphTheCallAndTheTilesComeBeforeTheNewCardsInTheScrollOrder() throws {
+    /// Build 554: WHOOP's Home puts its written card directly under the dials, ahead of the day graph and the call, so the
+    /// overview card moved there too; the Health tile is still the last block of Today. Each id is noted where the scroll
+    /// first meets it (the step, then the height on screen); an element met in a later step lies lower on the page. (The
+    /// Stress tile gives way to the Stress Monitor chart when PaceForge is set up, so the Health tile stands for the tiles.)
+    func testTheRingsAndTheOverviewCardComeBeforeTheDayGraphTheCallAndTheTilesInTheScrollOrder() throws {
         let app = try launch(extra: ["-PaceForgeMorning"])
         waitForToday(app)
-        let ids = ["today-six-rings", "today-daygraph", "pf-today-card-the-call", "today-overview-morning", "look-health-tile"]
+        let ids = ["today-six-rings", "today-overview-morning", "today-daygraph", "pf-today-card-the-call", "look-health-tile"]
         var first: [String: (step: Int, y: CGFloat)] = [:]
         func note(_ step: Int) {
             for id in ids where first[id] == nil {
@@ -137,8 +139,8 @@ final class TodayCards530UITests: XCTestCase {
             return x.step < y.step || (x.step == y.step && x.y < y.y)
         }
         XCTAssertTrue(isBefore("today-six-rings", "today-overview-morning"), "The rings should come before the overview card.")
-        XCTAssertTrue(isBefore("today-daygraph", "today-overview-morning"), "The My Day graph should come before the overview card.")
-        XCTAssertTrue(isBefore("pf-today-card-the-call", "today-overview-morning"), "The call should come before the overview card.")
+        XCTAssertTrue(isBefore("today-overview-morning", "today-daygraph"), "The overview card should come before the My Day graph.")
+        XCTAssertTrue(isBefore("today-overview-morning", "pf-today-card-the-call"), "The overview card should come before the call.")
         XCTAssertTrue(isBefore("today-overview-morning", "look-health-tile"), "The Health tile should come after the overview card, at the bottom.")
     }
 }
