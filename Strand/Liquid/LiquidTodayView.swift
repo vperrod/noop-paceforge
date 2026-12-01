@@ -1154,13 +1154,24 @@ struct LiquidTodayView: View {
         return String(Safe.int(value))
     }
 
-    /// Top bar: profile, the ‹ TODAY › day pill, then every control on one line, matching WHOOP's single top row
-    /// (the streak chip, battery / sync, alerts, customize, quick add and share no longer stack onto a second
-    /// line). One fixed shape, not `ViewThatFits`: a shape that flips while the sync capsule animates destroys
-    /// and rebuilds the battery button and makes the Today ScrollView measure its whole content again, in a loop
-    /// (CI simulator profile, 52 s main-thread stall during a simulated sync).
+    /// Top bar: profile, the ‹ TODAY › day pill, the strap battery / sync control and the customise button, with the
+    /// streak chip on its own line under them. At 402 pt the pill, battery and customise button already leave no
+    /// room for the chip beside them (tried for WHOOP's single row: on the iPhone 17 Pro simulator the trailing
+    /// customize/add/share controls ran off the live edge), so the chip still takes the second line instead of the
+    /// bar choosing between two shapes with `ViewThatFits`: that choice flipped while the sync capsule animated, and
+    /// every flip destroyed and rebuilt the battery button and made the Today ScrollView measure its whole content
+    /// again, in a loop (CI simulator profile, 52 s main-thread stall during a simulated sync). One fixed shape
+    /// keeps the header's identity and size stable.
     private var lookTopBar: some View {
-        lookTopBarRow
+        VStack(alignment: .leading, spacing: 10) {
+            lookTopBarRow
+            HStack(spacing: 6) {
+                if phase4Store.streakChip != nil { PFStreakChipView() }
+                Spacer(minLength: 0)
+                LiquidAddButton()
+                LiquidShareButton(makeCard: dayShareCard)
+            }
+        }
     }
 
     /// The Day card for the day on screen. A Charge carried from an earlier night is not this day's, so it stays off.
@@ -1205,7 +1216,6 @@ struct LiquidTodayView: View {
             Spacer(minLength: 0)
             lookDayPill
             Spacer(minLength: 0)
-            if phase4Store.streakChip != nil { PFStreakChipView() }
             LiquidBatteryButton()
             LiquidAlertsBellButton()
             Button { customizationDestination = .today } label: {
@@ -1217,8 +1227,6 @@ struct LiquidTodayView: View {
             .nativeLiquidGlassHeaderButton()
             .accessibilityLabel("Customize Today")
             .accessibilityIdentifier("today-customize")
-            LiquidAddButton()
-            LiquidShareButton(makeCard: dayShareCard)
         }
     }
 
