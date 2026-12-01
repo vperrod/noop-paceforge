@@ -530,7 +530,7 @@ struct TrendsView: View {
                     Text(verbatim: "\(year) in review")
                         .font(LookFont.text(15.5, weight: .semibold))
                         .foregroundStyle(NoopLook.textPrimary)
-                    Text(verbatim: "Scored days, green and red days, each month")
+                    Text(verbatim: "Green and red days, month by month")
                         .font(LookFont.text(12.5, weight: .medium))
                         .foregroundStyle(NoopLook.textTertiary)
                 }

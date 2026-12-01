@@ -112,7 +112,11 @@ final class ScreensAEUITests: XCTestCase {
 
     private func leavePlanner(_ app: XCUIApplication) {
         goBack(app)
-        app.openTab("Today")
+        // Today may be scrolled down, so its rings are not on screen to wait for.
+        let today = app.shellTab("Today")
+        XCTAssertTrue(today.waitForExistence(timeout: 20))
+        today.tap()
+        Thread.sleep(forTimeInterval: 1.5)
     }
 
     // MARK: A, B and C

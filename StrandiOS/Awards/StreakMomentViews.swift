@@ -205,7 +205,7 @@ struct StreakWhatCountsSheet: View {
                 Spacer(minLength: 0)
             }
             if let rule = streak.rule, rule != streak.label {
-                line("The line: \(hiding.text(rule))", color: NoopLook.textPrimary)
+                line("Rule: \(hiding.text(rule))", color: NoopLook.textPrimary)
             }
             line(StreakRules.counting(unit: streak.unit), color: NoopLook.textSecondary)
             if let inProgress = StreakRules.inProgress(id: streak.id) {

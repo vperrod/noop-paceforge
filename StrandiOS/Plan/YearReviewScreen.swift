@@ -72,7 +72,7 @@ struct YearReviewScreen: View {
     @ViewBuilder private func content(_ review: YearReview) -> some View {
         summaryCard(review)
         greenRedCard(review)
-        PFRuleLabel("AVERAGE CHARGE BY MONTH")
+        PFRuleLabel("BY MONTH")
             .padding(.top, 8)
         monthsCard(review)
         Text("Green is a Charge of 67 or higher, red is 33 or lower. A day with no score ends a green run. A month with fewer than \(YearReview.thinMonthDays) scored days shows as thin data, with no average.")

@@ -153,6 +153,7 @@ final class WeeklyPlanModel: ObservableObject {
         // UI tests: `-WeeklyPlanReset` starts with no plan, no ended line and the planner's default goal.
         if CommandLine.arguments.contains("-WeeklyPlanReset") {
             WeeklyGoalStore.save(nil)
+            UserDefaults.standard.removeObject(forKey: WeeklyGoalStore.endedKey)
             UserDefaults.standard.removeObject(forKey: SleepPlannerStore.presetKey)
         }
         #endif

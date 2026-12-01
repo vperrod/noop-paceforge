@@ -158,9 +158,9 @@ struct WeeklyGoalTile: View {
     private static let plotHeight: CGFloat = 64
     private static let columnSpacing: CGFloat = 10
 
-    /// Nights and days are out of the seven in a week; minutes are out of the largest week or the target.
+    /// Each tile has its own axis: the largest week or the target, and never under four so a single day does not fill the bar.
     private var scale: Double {
-        goal.unit == "min" ? Double(max(goal.points.compactMap(\.value).max() ?? 0, goal.target, 1)) : 7
+        Double(max(goal.points.compactMap(\.value).max() ?? 0, goal.target, goal.unit == "min" ? 1 : 4))
     }
 
     var body: some View {
