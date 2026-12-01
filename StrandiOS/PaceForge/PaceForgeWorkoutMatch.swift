@@ -180,10 +180,6 @@ struct PFWorkoutExecutionCard: View {
                 .foregroundStyle(NoopLook.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("workout-detail-execution-reason")
-        } else {
-            // TEMP diagnostic (removed before this lands): surfaces why nothing rendered.
-            Text("DEBUG id=\(matchedID ?? "nil") hasSnapshot=\(model.snapshot != nil) exec=\(execution == nil ? "nil" : "nonnil-unavailable")")
-                .accessibilityIdentifier("workout-detail-execution-debug")
         }
     }
 }

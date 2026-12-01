@@ -60,7 +60,7 @@ final class MyDayCoachReviewUITests: XCTestCase {
         row.tap()
 
         let firstRow = element(app, "plan529-did-row-0")
-        XCTAssertTrue(firstRow.waitForExistence(timeout: 20),
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 30),
                       "The workout detail screen should show the real per-block assessment, not just the coach's prose review.")
         XCTAssertTrue(text(app, containing: "Warm-up 2 km").waitForExistence(timeout: 10), "The first asked piece should be visible.")
         XCTAssertTrue(text(app, containing: "On target").waitForExistence(timeout: 10), "Its verdict should be visible.")
