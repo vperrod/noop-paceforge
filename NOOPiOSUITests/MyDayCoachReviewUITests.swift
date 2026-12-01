@@ -97,8 +97,11 @@ final class MyDayCoachReviewUITests: XCTestCase {
         XCTAssertTrue(row.exists && row.isHittable, "The run should be listed on My Day.")
         row.tap()
 
-        let executionCard = element(app, "workout-detail-execution")
-        XCTAssertTrue(executionCard.waitForExistence(timeout: 30), "The workout detail screen should carry the execution card at all.")
+        // Anchor on the coach-review card, not the execution card's own container: an empty-blocks answer correctly draws
+        // nothing (SwiftUI's EmptyView carries no accessibility node at all), so "workout-detail-execution" may never appear --
+        // that would be the terminal state working as intended, not a reason to fail this test.
+        XCTAssertTrue(element(app, "workout-coach-review").waitForExistence(timeout: 20),
+                      "The workout opened from My Day should carry the coach review.")
         let loading = text(app, containing: "Loading the assessment")
         XCTAssertTrue(waitForAbsence(loading, timeout: 20),
                       "An empty-blocks answer is a real answer; the card must stop saying \"Loading the assessment.\" once the fetch has returned.")
