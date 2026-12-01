@@ -516,6 +516,39 @@ struct TrendsView: View {
             .map { String(localized: "Average") + " " + $0 }
     }
 
+    /// The way into the current year's review, under the year calendar.
+    private var yearReviewRow: some View {
+        let year = String(Repository.localDayKey(Date()).prefix(4))
+        return NavigationLink(value: TabRoute.yearReview) {
+            HStack(spacing: 12) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(StrandPalette.accent)
+                    .frame(width: 30)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: "\(year) in review")
+                        .font(LookFont.text(15.5, weight: .semibold))
+                        .foregroundStyle(NoopLook.textPrimary)
+                    Text(verbatim: "Green and red days, month by month")
+                        .font(LookFont.text(12.5, weight: .medium))
+                        .foregroundStyle(NoopLook.textTertiary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(NoopLook.textTertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LiquidPressStyle())
+        .accessibilityIdentifier("trends-year-review")
+    }
+
     /// The week card, then the closed sections: Week in review, Charge (range switch, chart and year calendar), HRV, resting heart
     /// rate, Effort, Training load and Export.
     @ViewBuilder
@@ -537,6 +570,7 @@ struct TrendsView: View {
                 heroRecovery(recovery: metrics.recovery)
                 MemoizedByKey(key: historyKey) { yearStrip }
                     .equatable()
+                yearReviewRow
             }
         }
         PFDisclosure(title: "Heart rate variability", intro: averageIntro(metrics.hrv, unit: "ms"), startsOpen: false, nested: false,

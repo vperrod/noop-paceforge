@@ -16,6 +16,8 @@ struct SleepPlannerView: View {
 
     @State private var data: SleepPlannerData?
     @State private var preset = SleepPlannerStore.preset
+    /// The weekly plan's sleep goal, read each time the planner comes on screen.
+    @State private var planGoal = SleepPlannerStore.planGoal
     @State private var followsPlan = SleepPlannerStore.useForReminder
     @State private var userWake = SleepPlannerStore.wakeMinutes
     #if os(iOS)
@@ -61,7 +63,14 @@ struct SleepPlannerView: View {
             }
         }
         .accessibilityIdentifier("sleep-planner")
+        .onAppear { startOnPlanGoal() }
         .task(id: loadKey) { await reload() }
+    }
+
+    private func startOnPlanGoal() {
+        planGoal = SleepPlannerStore.planGoal
+        SleepPlannerStore.applyPlanGoal()
+        preset = SleepPlannerStore.preset
     }
 
     private func reload() async {
@@ -108,7 +117,26 @@ struct SleepPlannerView: View {
         .navigationTitle("Sleep planner")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("sleep-planner")
+        .onAppear { startOnPlanGoal() }
         .task(id: loadKey) { await reload() }
+    }
+
+    private var lookPlanNote: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "target")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(StrandPalette.accent)
+                .accessibilityHidden(true)
+            Text("Set by your weekly plan")
+                .font(LookFont.text(13.5, weight: .semibold))
+                .foregroundStyle(NoopLook.textPrimary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("sleep-planner-plan-note")
     }
 
     private func lookContent(_ data: SleepPlannerData) -> some View {
@@ -146,6 +174,7 @@ struct SleepPlannerView: View {
                 HStack(spacing: 8) {
                     ForEach(SleepPlanner.Preset.allCases, id: \.self) { p in lookPresetButton(p, data) }
                 }
+                if planGoal == preset { lookPlanNote }
             }
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {

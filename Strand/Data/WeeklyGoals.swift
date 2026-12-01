@@ -148,20 +148,77 @@ enum WeeklyGoalPreset: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+/// A target made from one journal question: do it on at least `days` days of the week, or avoid it (at most `days`).
+struct WeeklyGoalHabit: Codable, Hashable, Identifiable {
+    enum Mode: String, Codable, CaseIterable { case doIt, avoid }
+
+    /// The journal's own key: the question exactly as the journal stores it.
+    var question: String
+    /// The short name on screen ("Screen in bed").
+    var name: String
+    var mode: Mode
+    var days: Int
+
+    var id: String { "habit-" + JournalCatalogStore.norm(question) }
+
+    static func range(_ mode: Mode) -> ClosedRange<Int> { mode == .avoid ? 0...7 : 1...7 }
+
+    static func clamped(_ days: Int, _ mode: Mode) -> Int { min(max(days, range(mode).lowerBound), range(mode).upperBound) }
+
+    /// "Avoid: screen in bed", "Do: read before bed".
+    var title: String { "\(mode == .avoid ? "Avoid" : "Do"): \(Self.lowercasedStart(name))" }
+
+    /// The short name: the journal document's own label, else the name the person gave the question, else the question
+    /// without "Did you" and the question mark.
+    static func name(question: String, label: String?, rename: String?) -> String {
+        for text in [label, rename] {
+            if let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { return text }
+        }
+        var text = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.lowercased().hasPrefix("did you ") { text = String(text.dropFirst("did you ".count)) }
+        if text.hasSuffix("?") { text = String(text.dropLast()) }
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    /// "Screen in bed" gives "screen in bed"; a word in capitals ("HRV") is left alone.
+    static func lowercasedStart(_ text: String) -> String {
+        if let second = text.dropFirst().first, second.isUppercase { return text }
+        return text.prefix(1).lowercased() + text.dropFirst()
+    }
+}
+
 struct WeeklyGoalPlan: Codable, Equatable {
     var preset: WeeklyGoalPreset
     var targets: [WeeklyGoalTarget]
+    /// Journal habits. Optional so a plan saved by an earlier build still loads.
+    var habits: [WeeklyGoalHabit]? = nil
+    /// The sleep goal the person picked for this plan (`SleepPlanner.Preset`'s raw value); nil is not set.
+    var sleepGoal: String? = nil
+
+    /// The most targets a custom plan holds; a habit counts as one.
+    static let maxCustomTargets = 3
+    static let minCustomTargets = 2
+
+    var habitList: [WeeklyGoalHabit] { habits ?? [] }
 
     static func preset(_ preset: WeeklyGoalPreset) -> WeeklyGoalPlan {
         WeeklyGoalPlan(preset: preset, targets: preset.targets)
     }
 
-    /// A custom plan from the person's picks: at most three targets, each clamped to its range, one per metric.
-    static func custom(_ picks: [WeeklyGoalTarget]) -> WeeklyGoalPlan {
+    /// A custom plan from the person's picks: at most three targets (habits included), each clamped to its range, one per
+    /// metric and one per journal question.
+    static func custom(_ picks: [WeeklyGoalTarget], habits: [WeeklyGoalHabit] = []) -> WeeklyGoalPlan {
         var seen = Set<WeeklyGoalMetric>()
-        let kept = picks.filter { seen.insert($0.metric).inserted }.prefix(3)
+        let kept = picks.filter { seen.insert($0.metric).inserted }.prefix(maxCustomTargets)
             .map { WeeklyGoalTarget(metric: $0.metric, target: $0.metric.clamped($0.target)) }
-        return WeeklyGoalPlan(preset: .custom, targets: Array(kept))
+        var questions = Set<String>()
+        let keptHabits = habits.filter { questions.insert($0.id).inserted }.prefix(maxCustomTargets - kept.count)
+            .map { habit -> WeeklyGoalHabit in
+                var out = habit
+                out.days = WeeklyGoalHabit.clamped(habit.days, habit.mode)
+                return out
+            }
+        return WeeklyGoalPlan(preset: .custom, targets: Array(kept), habits: keptHabits.isEmpty ? nil : Array(keptHabits))
     }
 
     var needsWindDown: Bool { targets.contains { $0.metric == .windDown } }
@@ -179,16 +236,100 @@ struct WeeklyGoalDay: Equatable {
     /// The longest workout of the day, in minutes (0 when there was none).
     var activeMinutes: Double?
     var zone45Minutes: Double?
+    /// The day's journal answers (normalised question to yes or no). A question not answered has no entry.
+    var journal: [String: Bool]
 
     init(day: String, sleepMinutes: Double? = nil, bedtimeMinute: Int? = nil, plannedBedtimeMinute: Int? = nil,
-         activeMinutes: Double? = nil, zone45Minutes: Double? = nil) {
+         activeMinutes: Double? = nil, zone45Minutes: Double? = nil, journal: [String: Bool] = [:]) {
         self.day = day
         self.sleepMinutes = sleepMinutes
         self.bedtimeMinute = bedtimeMinute
         self.plannedBedtimeMinute = plannedBedtimeMinute
         self.activeMinutes = activeMinutes
         self.zone45Minutes = zone45Minutes
+        self.journal = journal
     }
+}
+
+/// One Monday-to-Sunday week as gathered: its seven days and the usual bedtime regularity is measured against.
+struct WeeklyGoalWeek: Equatable {
+    var start: String
+    var days: [WeeklyGoalDay]
+    var usualBedtime: Int?
+}
+
+/// One goal of the plan over the last weeks, oldest first; the last point is this week. What the plan page, the habit
+/// rings and the end-of-plan summary all read, so they cannot disagree.
+struct WeeklyGoalTrend: Equatable, Identifiable {
+    struct Point: Equatable, Identifiable {
+        var start: String
+        /// nil when nothing was recorded that week (for a habit: the question was not answered on any day).
+        var value: Int?
+        var id: String { start }
+    }
+
+    var id: String
+    var title: String
+    /// The name in the one-line summary of an ended plan.
+    var shortName: String
+    var source: String
+    var target: Int
+    var unit: String
+    /// True for "avoid": the target is the most days allowed.
+    var isLimit: Bool
+    var isHabit: Bool
+    /// A wind-down goal while the reminder is off counts nothing.
+    var needsReminder = false
+    var points: [Point]
+    /// For a habit, today's answer.
+    var todayAnswer: Bool? = nil
+
+    var current: Int? { points.last?.value }
+
+    var isMet: Bool { !isLimit && !needsReminder && target > 0 && (current ?? 0) >= target }
+    var isOverLimit: Bool { isLimit && (current ?? 0) > target }
+
+    /// The ring's share: towards the target, or how much of the allowed days are used up.
+    var fraction: Double {
+        guard let current else { return 0 }
+        guard target > 0 else { return current > 0 ? 1 : 0 }
+        return min(max(Double(current) / Double(target), 0), 1)
+    }
+
+    /// The words after this week's number: "of 5 nights", "of max 2".
+    var targetText: String { isLimit ? "of max \(target)" : "of \(target) \(unit)" }
+
+    /// "1 of 5 nights", "2 of max 2", "Not answered".
+    var valueText: String {
+        if needsReminder { return "Reminder is off" }
+        guard let current else { return isHabit ? "Not answered" : "No data" }
+        return "\(current) \(targetText)"
+    }
+
+    /// Where this week stands, for the goals whose number alone does not say it.
+    var statusText: String? {
+        if needsReminder { return "The wind-down reminder is off" }
+        guard let current else { return isHabit ? "Not answered this week" : nil }
+        if isLimit {
+            if current > target { return "Over your limit this week" }
+            return current == target ? "At your limit this week" : "Under your limit this week"
+        }
+        return isMet ? "Target reached this week" : nil
+    }
+
+    /// "sleep 1 of 5", "screen in bed 2 of max 2".
+    var summaryText: String {
+        if needsReminder { return "\(shortName) reminder off" }
+        guard let current else { return "\(shortName) \(isHabit ? "not answered" : "no data")" }
+        let of = isLimit ? "of max \(target)" : "of \(target)" + (unit == "min" ? " min" : "")
+        return "\(shortName) \(current) \(of)"
+    }
+}
+
+/// A plan that was ended: the day and its one-line week summary, shown until a new plan is picked.
+struct WeeklyGoalEnded: Codable, Equatable {
+    var day: String
+    var line: String
 }
 
 struct WeeklyGoalProgress: Equatable, Identifiable {
@@ -286,6 +427,92 @@ enum WeeklyGoalEngine {
         return Int((angle / (2 * Double.pi) * 1_440).rounded()) % 1_440
     }
 
+    // MARK: Weeks
+
+    /// The Mondays of the last `count` weeks ending with the week that holds `today`, oldest first.
+    static func weekStarts(count: Int, endingWith today: String) -> [String] {
+        guard let thisWeek = date(weekStart(containing: today)) else { return [today] }
+        return (0..<max(count, 1)).reversed().compactMap { calendar.date(byAdding: .day, value: -7 * $0, to: thisWeek).map(key) }
+    }
+
+    /// "2 Nov".
+    static func shortDate(_ day: String) -> String {
+        guard let date = date(day) else { return day }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.dateFormat = "d MMM"
+        return formatter.string(from: date)
+    }
+
+    /// How many days of the week have begun, 1...7.
+    static func daysIn(weekStarting start: String, today: String) -> Int {
+        max(1, min(7, weekDays(startingAt: start).filter { $0 <= today }.count))
+    }
+
+    /// How many days of the week the question was answered yes, and how many it was answered at all.
+    static func habitCount(_ habit: WeeklyGoalHabit, days: [WeeklyGoalDay]) -> (yes: Int, answered: Int) {
+        let question = JournalCatalogStore.norm(habit.question)
+        let answers = days.compactMap { $0.journal[question] }
+        return (answers.filter { $0 }.count, answers.count)
+    }
+
+    /// Whether a past week holds anything a metric can be counted from. A week with nothing is not a week at zero.
+    private static func hasReading(_ metric: WeeklyGoalMetric, week: WeeklyGoalWeek) -> Bool {
+        switch metric {
+        case .sleepHours: return week.days.contains { $0.sleepMinutes != nil }
+        case .sleepConsistency: return week.usualBedtime != nil && week.days.contains { $0.bedtimeMinute != nil }
+        case .windDown: return week.days.contains { $0.bedtimeMinute != nil && $0.plannedBedtimeMinute != nil }
+        case .zone45Minutes, .steps:
+            return week.days.contains { $0.sleepMinutes != nil || ($0.activeMinutes ?? 0) > 0 }
+        }
+    }
+
+    private static func shortName(_ metric: WeeklyGoalMetric) -> String {
+        switch metric {
+        case .sleepHours: return "sleep"
+        case .sleepConsistency: return "regular bedtime"
+        case .zone45Minutes: return "hard effort"
+        case .steps: return "active days"
+        case .windDown: return "wind down"
+        }
+    }
+
+    /// Every goal of the plan over `weeks` (oldest first, the last being this week). This week always reads the same figure
+    /// as the Today rings; an earlier week with nothing recorded has no value.
+    static func trends(plan: WeeklyGoalPlan, weeks: [WeeklyGoalWeek], today: String, isWindDownOn: Bool = true) -> [WeeklyGoalTrend] {
+        let lastStart = weeks.last?.start
+        let metrics = plan.targets.map { target -> WeeklyGoalTrend in
+            let metric = target.metric
+            let points = weeks.map { week -> WeeklyGoalTrend.Point in
+                let isCurrent = week.start == lastStart
+                let counted = isCurrent || hasReading(metric, week: week)
+                    ? Int(value(for: metric, days: week.days, usualBedtime: week.usualBedtime).rounded()) : nil
+                return WeeklyGoalTrend.Point(start: week.start, value: counted)
+            }
+            return WeeklyGoalTrend(id: metric.rawValue, title: metric.title, shortName: shortName(metric), source: metric.sourceLabel,
+                                   target: target.target, unit: metric.unit, isLimit: false, isHabit: false,
+                                   needsReminder: metric == .windDown && !isWindDownOn, points: points)
+        }
+        let habits = plan.habitList.map { habit -> WeeklyGoalTrend in
+            let points = weeks.map { week -> WeeklyGoalTrend.Point in
+                let count = habitCount(habit, days: week.days)
+                return WeeklyGoalTrend.Point(start: week.start, value: count.answered == 0 ? nil : count.yes)
+            }
+            let todayAnswer = weeks.last?.days.first { $0.day == today }?.journal[JournalCatalogStore.norm(habit.question)]
+            return WeeklyGoalTrend(id: habit.id, title: habit.title, shortName: WeeklyGoalHabit.lowercasedStart(habit.name),
+                                   source: "Journal", target: habit.days, unit: "days", isLimit: habit.mode == .avoid, isHabit: true,
+                                   points: points, todayAnswer: todayAnswer)
+        }
+        return metrics + habits
+    }
+
+    /// "Plan ended 25 Nov: sleep 1 of 5, active days 3 of 5."
+    static func endedLine(day: String, trends: [WeeklyGoalTrend]) -> String {
+        "Plan ended \(shortDate(day)): \(trends.map(\.summaryText).joined(separator: ", "))."
+    }
+
     // MARK: Counting
 
     /// The week's value for one metric. `usualBedtime` is what regularity is measured against.
@@ -358,6 +585,7 @@ enum WeeklyGoalEngine {
 
 enum WeeklyGoalStore {
     static let key = "noop.weeklyGoals.plan"
+    static let endedKey = "noop.weeklyGoals.ended"
 
     static func load(_ defaults: UserDefaults = .standard) -> WeeklyGoalPlan? {
         guard let data = defaults.data(forKey: key) else { return nil }
@@ -370,5 +598,18 @@ enum WeeklyGoalStore {
             return
         }
         defaults.set(data, forKey: key)
+        // A new plan replaces the line about the one that ended.
+        defaults.removeObject(forKey: endedKey)
+    }
+
+    static func loadEnded(_ defaults: UserDefaults = .standard) -> WeeklyGoalEnded? {
+        guard let data = defaults.data(forKey: endedKey) else { return nil }
+        return try? JSONDecoder().decode(WeeklyGoalEnded.self, from: data)
+    }
+
+    /// Ends the plan: it is removed and its summary is kept until a new plan is saved.
+    static func end(_ ended: WeeklyGoalEnded, in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key)
+        if let data = try? JSONEncoder().encode(ended) { defaults.set(data, forKey: endedKey) }
     }
 }

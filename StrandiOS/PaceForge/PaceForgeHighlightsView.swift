@@ -69,6 +69,7 @@ struct PFHighlightsBody: View {
 
     @State private var period = PFHighlightPeriod.allTime
     @State private var chosenStreak: String?
+    @State private var showsWhatCounts = false
     @AppStorage(UnitPrefs.effortScaleKey) private var effortScaleRaw = EffortScale.hundred.rawValue
     private let hiding = PFHiding()
 
@@ -89,6 +90,7 @@ struct PFHighlightsBody: View {
                 PFRuleLabel("STREAKS")
                 streakGrid
                 streakInsight
+                whatCountsRow
             }
             if !highlights.notable.isEmpty {
                 PFRuleLabel("NOTABLE STATS")
@@ -191,22 +193,31 @@ struct PFHighlightsBody: View {
 
     // MARK: Streaks
 
-    private func streakColor(_ streak: PFStreak) -> Color {
-        switch streak.id {
-        case "rest_70": return NoopLook.rest
-        case "charge_green": return NoopLook.chargeHigh
-        case "effort_10": return NoopLook.effort
-        default: return Color(hex: "#9B7BFF")
+    /// How each streak is counted, in its own sheet.
+    private var whatCountsRow: some View {
+        Button { showsWhatCounts = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(StrandPalette.accent)
+                    .accessibilityHidden(true)
+                Text("What counts?")
+                    .font(LookFont.text(15, weight: .semibold))
+                    .foregroundStyle(NoopLook.textPrimary)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(NoopLook.textTertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+            .contentShape(Rectangle())
         }
-    }
-
-    private func streakSymbol(_ streak: PFStreak) -> String {
-        switch streak.id {
-        case "rest_70": return "moon.fill"
-        case "charge_green": return "bolt.heart.fill"
-        case "effort_10": return "flame.fill"
-        default: return "calendar"
-        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("pf-streaks-what-counts")
+        .sheet(isPresented: $showsWhatCounts) { StreakWhatCountsSheet(streaks: highlights.streaks) }
     }
 
     private var streakGrid: some View {
@@ -214,7 +225,7 @@ struct PFHighlightsBody: View {
             ForEach(highlights.streaks) { streak in
                 Button { chosenStreak = streak.id } label: {
                     VStack(spacing: 4) {
-                        PFBadgeIcon(symbol: streakSymbol(streak), color: streakColor(streak), isDimmed: !streak.alive)
+                        PFBadgeIcon(symbol: PFStreakStyle.symbol(streak.id), color: PFStreakStyle.color(streak.id), isDimmed: !streak.alive)
                             .padding(.bottom, 6)
                         Text(streak.alive ? streak.countText : streak.bestText)
                             .font(LookFont.text(16, weight: .semibold))
@@ -323,6 +334,27 @@ struct PFHighlightsBody: View {
             PFIntelFootnote(item: item)
         }
         .containerIdentifier("pf-highlights-footnote")
+    }
+}
+
+/// A streak's badge, the same on Highlights, the milestone card and "What counts?".
+enum PFStreakStyle {
+    static func color(_ id: String) -> Color {
+        switch id {
+        case "rest_70": return NoopLook.rest
+        case "charge_green": return NoopLook.chargeHigh
+        case "effort_10": return NoopLook.effort
+        default: return Color(hex: "#9B7BFF")
+        }
+    }
+
+    static func symbol(_ id: String) -> String {
+        switch id {
+        case "rest_70": return "moon.fill"
+        case "charge_green": return "bolt.heart.fill"
+        case "effort_10": return "flame.fill"
+        default: return "calendar"
+        }
     }
 }
 

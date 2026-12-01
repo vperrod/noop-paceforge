@@ -222,6 +222,7 @@ struct RootTabView: View {
         }
         .tint(StrandPalette.accent)
         .modifier(AwardCelebrationModifier())
+        .modifier(StreakMomentPresenter())
         .toolbar(lookTabBar ? .hidden : .automatic, for: .tabBar)
         .overlay(alignment: .bottom) {
             if lookTabBar {

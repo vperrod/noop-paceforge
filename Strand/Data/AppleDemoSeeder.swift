@@ -57,6 +57,37 @@ enum AppleDemoSeeder {
     static var garminVitalsRequested: Bool { CommandLine.arguments.contains("--demo-garmin-vitals") }
     static let garminVitalsDays = 30
 
+    /// UI-test fixture for the weekly plan and the year in review (with `--demo-seed`): five weeks of made-up answers to one
+    /// habit question (one week unanswered, one over two days), and a March with five scored days and an April with none.
+    static var screensSampleRequested: Bool { CommandLine.arguments.contains("--demo-screens-sample") }
+    static let sampleHabitQuestion = "Did you view a screen in bed?"
+    /// Days answered yes in each of the last five weeks, oldest first; nil is a week with no answer.
+    private static let sampleHabitWeeks: [Int?] = [nil, 3, 1, 2, 1]
+
+    private static func isSampleGapDay(_ day: String) -> Bool {
+        let year = Calendar.current.component(.year, from: Date())
+        if day.hasPrefix("\(year)-04-") { return true }
+        return day.hasPrefix("\(year)-03-") && (Int(day.suffix(2)) ?? 0) > 5
+    }
+
+    private static func sampleHabitAnswers(_ format: DateFormatter) -> [JournalEntry] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let sinceMonday = (cal.component(.weekday, from: today) + 5) % 7
+        var out: [JournalEntry] = []
+        for (index, yesDays) in sampleHabitWeeks.enumerated() {
+            guard let yesDays else { continue }
+            let weeksBack = sampleHabitWeeks.count - 1 - index
+            for weekday in 0..<7 {
+                let back = sinceMonday - weekday + weeksBack * 7
+                guard back >= 0, let date = cal.date(byAdding: .day, value: -back, to: today) else { continue }
+                out.append(JournalEntry(day: format.string(from: date), question: sampleHabitQuestion,
+                                        answeredYes: weekday < yesDays, notes: nil))
+            }
+        }
+        return out
+    }
+
     /// Seed only if requested AND the store is empty. Safe to call on every launch.
     static func seedIfRequested(into store: WhoopStore) async {
         guard requested else { return }
@@ -64,7 +95,7 @@ enum AppleDemoSeeder {
         let existing = (try? await store.dailyMetrics(deviceId: whoop, from: "0000-00-00", to: "9999-99-99")) ?? []
         // The steps fixture reseeds over a store another test already seeded: the upserts are idempotent and the seed deterministic, so
         // Apple Health's steps for the last days are overwritten with nothing and the Garmin rows take over.
-        guard existing.isEmpty || garminStepsRequested || garminVitalsRequested else { return }
+        guard existing.isEmpty || garminStepsRequested || garminVitalsRequested || screensSampleRequested else { return }
         do { try await seed(into: store) }
         catch { NSLog("AppleDemoSeeder: seed failed — \(error)") }
     }
@@ -153,7 +184,8 @@ enum AppleDemoSeeder {
                 day: day, totalSleepMin: round1(totalSleep), efficiency: round1(efficiency),
                 deepMin: round1(deep), remMin: round1(rem), lightMin: round1(light),
                 disturbances: disturbances, restingHr: rhr, avgHrv: round1(hrv),
-                recovery: round1(recovery), strain: round1(strain), exerciseCount: nWorkouts,
+                recovery: screensSampleRequested && isSampleGapDay(day) ? nil : round1(recovery),
+                strain: round1(strain), exerciseCount: nWorkouts,
                 spo2Pct: round1(spo2), skinTempDevC: round2(skinTempDev), respRateBpm: round1(resp)))
 
             // --- sleep session: previous night ~23:10 → wake, with a REAL stage timeline so the
@@ -274,6 +306,9 @@ enum AppleDemoSeeder {
         if !garminRows.isEmpty { _ = try await store.upsertDailyMetrics(garminRows, deviceId: garminDeviceId) }
         if !workouts.isEmpty { _ = try await store.upsertWorkouts(workouts, deviceId: whoop) }
         if !journal.isEmpty { _ = try await store.upsertJournal(journal, deviceId: whoop) }
+        if screensSampleRequested {
+            _ = try await store.upsertJournal(sampleHabitAnswers(isoFmt), deviceId: Repository.journalDeviceId)
+        }
         if rawHRDays > 0 { try await seedRawHeartRate(into: store, days: rawHRDays) }
         NSLog("AppleDemoSeeder: seeded \(daily.count) days, \(workouts.count) workouts, \(rawHRDays) days of 1 Hz HR.")
     }

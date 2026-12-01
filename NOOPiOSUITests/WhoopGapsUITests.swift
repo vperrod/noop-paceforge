@@ -48,8 +48,16 @@ final class WhoopGapsUITests: XCTestCase {
 
     // MARK: Weekly goals
 
+    /// With a plan, the card opens the plan page; the picker is behind its Change button.
+    private func openPickerOfThePlan(_ app: XCUIApplication) {
+        element(app, "weekly-goals-open").tap()
+        let change = element(app, "weekly-plan-change")
+        XCTAssertTrue(change.waitForExistence(timeout: 15), "A card with a plan should open the plan page.")
+        change.tap()
+    }
+
     func testWeeklyGoalsPresetShowsItsRings() {
-        let app = launch()
+        let app = launch(extraArguments: ["-WeeklyPlanReset"])
         let open = element(app, "weekly-goals-open")
         XCTAssertTrue(open.waitForExistence(timeout: 30), "Today should show the Weekly goals card.")
         XCTAssertTrue(reveal(open, in: app))
@@ -67,14 +75,14 @@ final class WhoopGapsUITests: XCTestCase {
         XCTAssertTrue(element(app, "weekly-goal-ring-sleepHours").exists)
         attach(app, "70 Weekly goals Boost fitness")
         // Leave no plan behind for the other tests.
-        element(app, "weekly-goals-open").tap()
+        openPickerOfThePlan(app)
         let clear = element(app, "weekly-goals-clear")
         XCTAssertTrue(clear.waitForExistence(timeout: 10))
         clear.tap()
     }
 
     func testCustomWeeklyPlanNeedsTwoTargets() {
-        let app = launch()
+        let app = launch(extraArguments: ["-WeeklyPlanReset"])
         let open = element(app, "weekly-goals-open")
         XCTAssertTrue(open.waitForExistence(timeout: 30))
         XCTAssertTrue(reveal(open, in: app))
@@ -91,7 +99,7 @@ final class WhoopGapsUITests: XCTestCase {
         save.tap()
         XCTAssertTrue(element(app, "weekly-goal-ring-steps").waitForExistence(timeout: 15))
         attach(app, "71 Weekly goals custom plan")
-        element(app, "weekly-goals-open").tap()
+        openPickerOfThePlan(app)
         let clear = element(app, "weekly-goals-clear")
         XCTAssertTrue(clear.waitForExistence(timeout: 10))
         clear.tap()
