@@ -997,8 +997,15 @@ struct LiquidTodayView: View {
         // The proposals row opens Plan > Week, on the week the changes are about, with the changes at the top.
         let readWhy = { PFProposalWeek529.openWeekWithChanges() }
         if hasHero { heroCard }
-        // The day graph directly under the dials and their caption lines (source labels, the Effort target line), above the call. It
-        // mounts at stage 1, so the first frame is still the dials and the call.
+        // WHOOP's Home puts a written card and the Health/Stress monitor tiles directly under the dials; the day graph and the
+        // call sit below them, not between the dials and the tiles. The Health monitor tile is the last block of Today (see
+        // `body`), so only the Stress tile can sit here.
+        if mountStage >= 1 && hasHero {
+            lookMonitorRow(includesHealth: false)
+            PFTodayOverviewCard530()
+        }
+        // The day graph, under the dials' caption lines (source labels, the Effort target line) and the tiles above, still
+        // above the call. It mounts at stage 1, so the first frame is still the dials and the call.
         if hasHero && mountStage >= 1 && shows(.dayGraph) { MyDayTodayCard(day: selectedLogicalDay) }
         if shows(.call) {
             PFTodayCards(cards: [.theCall, .needsYou], showsHiddenRow: false, onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
@@ -1006,13 +1013,9 @@ struct LiquidTodayView: View {
         if shows(.coachNoticed) { PFProactiveTodayCard() }
         if mountStage >= 1 {
             if hasHero {
-                // The Health monitor tile is the last block of Today (see `body`), so only the Stress tile can sit here.
-                lookMonitorRow(includesHealth: false)
                 if chargeLegacyRRGap { ChargeLegacyRRGapNote() }
-                // Build 530: below the rings, the My Day graph, the call and the Stress tile, none of which move: the Sunday
-                // review row (Sunday evening, Monday morning), the overview card (morning or evening). My Journal is on Health > Day.
+                // Build 530: the Sunday review row (Sunday evening, Monday morning). My Journal is on Health > Day.
                 PFTodayReviewRow530()
-                PFTodayOverviewCard530()
             }
         }
         // My Day: its heading and the bookend row (the day graph itself is under the dials).
@@ -1151,22 +1154,13 @@ struct LiquidTodayView: View {
         return String(Safe.int(value))
     }
 
-    /// Top bar: profile, the ‹ TODAY › day pill, the strap battery / sync control and the customise button, with the
-    /// streak chip on its own line under them. At 402 pt the pill, battery and customise button leave no room for the
-    /// chip beside them, so the chip always takes the second line instead of the bar choosing between two shapes with
-    /// `ViewThatFits`: that choice flipped while the sync capsule animated, and every flip destroyed and rebuilt the
-    /// battery button and made the Today ScrollView measure its whole content again, in a loop (CI simulator profile,
-    /// 52 s main-thread stall during a simulated sync). One fixed shape keeps the header's identity and size stable.
+    /// Top bar: profile, the ‹ TODAY › day pill, then every control on one line, matching WHOOP's single top row
+    /// (the streak chip, battery / sync, alerts, customize, quick add and share no longer stack onto a second
+    /// line). One fixed shape, not `ViewThatFits`: a shape that flips while the sync capsule animates destroys
+    /// and rebuilds the battery button and makes the Today ScrollView measure its whole content again, in a loop
+    /// (CI simulator profile, 52 s main-thread stall during a simulated sync).
     private var lookTopBar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            lookTopBarRow
-            HStack(spacing: 6) {
-                if phase4Store.streakChip != nil { PFStreakChipView() }
-                Spacer(minLength: 0)
-                LiquidAddButton()
-                LiquidShareButton(makeCard: dayShareCard)
-            }
-        }
+        lookTopBarRow
     }
 
     /// The Day card for the day on screen. A Charge carried from an earlier night is not this day's, so it stays off.
@@ -1211,6 +1205,7 @@ struct LiquidTodayView: View {
             Spacer(minLength: 0)
             lookDayPill
             Spacer(minLength: 0)
+            if phase4Store.streakChip != nil { PFStreakChipView() }
             LiquidBatteryButton()
             LiquidAlertsBellButton()
             Button { customizationDestination = .today } label: {
@@ -1222,6 +1217,8 @@ struct LiquidTodayView: View {
             .nativeLiquidGlassHeaderButton()
             .accessibilityLabel("Customize Today")
             .accessibilityIdentifier("today-customize")
+            LiquidAddButton()
+            LiquidShareButton(makeCard: dayShareCard)
         }
     }
 
