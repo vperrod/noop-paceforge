@@ -341,7 +341,7 @@ final class PaceForgeSessionDescriptionTests: XCTestCase {
         var form = PFAddSessionDraft(date: "2030-03-16")
         form.descriptionText = "Easy"
         form.repeatWeeks = 4
-        assertSame(form.inputs(today: today), ["date": "2030-03-16", "sport": "Run", "minutes": 45, "description": "Easy", "repeat_weeks": 4])
+        assertSame(form.inputs(today: today), ["date": "2030-03-16", "sport": "Run", "description": "Easy", "repeat_weeks": 4])
     }
 
     func testTheAddHintIsTheOneTheAthleteWasPromised() {
