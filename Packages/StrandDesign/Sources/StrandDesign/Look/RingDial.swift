@@ -96,17 +96,31 @@ public struct RingDial: View {
         }
     }
 
+    /// The reference ratio (1.6×) deliberately overshoots the thin stroke so the tick reads against the
+    /// track either side of it. Filled mode's stroke is already most of the ring's radial band, so that
+    /// same overshoot runs past the ring's inner/outer edge and into the label sitting just below it
+    /// (G3 2026-12-01: "EFFORT" rendered as "EF|ORT"). Clamped to the stroke width there, so the tick
+    /// stays fully inside the ring band.
+    private var tickHeight: CGFloat { filled ? stroke : stroke * 1.6 }
+
     @ViewBuilder private var targetTick: some View {
         if let target {
             Capsule()
                 .fill(Color.white)
-                .frame(width: max(stroke * 0.4, 2), height: stroke * 1.6)
+                .frame(width: max(stroke * 0.4, 2), height: tickHeight)
                 .offset(y: -radius)
                 .rotationEffect(.degrees(LookDial.degrees(forFraction: target.start)))
         }
     }
 
     private var numberSize: CGFloat { diameter * style.numberRatio }
+
+    /// Horizontal room either side of the centre text. Unfilled: padded by the (thin) stroke width, as
+    /// before. Filled mode's stroke is ~a third of the diameter, so padding by the stroke itself left the
+    /// centre only about a third of the ring's width — room for "9%" but not "45" or "11.4" (G3 2026-12-01:
+    /// rendered as "...%"). Padded by the ring's INNER HOLE instead (`inset + stroke / 2`, the stroke's own
+    /// inner edge), which is what the text actually has to fit inside.
+    private var centerPadding: CGFloat { filled ? inset + stroke / 2 : stroke + 2 }
 
     private var center: some View {
         VStack(spacing: 0) {
@@ -135,7 +149,7 @@ public struct RingDial: View {
                     .foregroundStyle(NoopLook.textPrimary)
             }
         }
-        .padding(.horizontal, stroke + 2)
+        .padding(.horizontal, centerPadding)
         .offset(y: style == .hero ? -diameter * 0.02 : 0)
     }
 }
