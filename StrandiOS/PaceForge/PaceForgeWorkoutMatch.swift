@@ -178,6 +178,9 @@ struct PFWorkoutExecutionCard: View {
                     return
                 }
                 let fetched = await PFAPI.fetchDoc("api/session-execution?activity_id=\(id)")
+                // A cancelled fetch (this id is already stale, a newer one is running) must never overwrite state meant for
+                // whichever id is current now.
+                guard !Task.isCancelled else { return }
                 execution = PFSessionExecution543.parse(fetched.data)
                 fetchFailed = fetched.failed
                 fetchFinished = true
@@ -203,6 +206,11 @@ struct PFWorkoutExecutionCard: View {
             } else if fetchFailed {
                 line("No assessment: PaceForge could not be reached.")
             }
+        } else if model.snapshot != nil, matchedID == nil {
+            // The snapshot has loaded and this workout genuinely has no PaceForge recording: nothing to show. Checked
+            // independently of `fetchFinished` because matchedID can stay nil (unchanged) across the snapshot arriving, which
+            // never re-runs a `.task(id: matchedID)` keyed on it — without this, that case would stay on "Loading" forever.
+            EmptyView()
         } else if case .failed = model.phase {
             line("No assessment: PaceForge could not be reached.")
         } else {

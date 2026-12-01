@@ -107,4 +107,34 @@ final class MyDayCoachReviewUITests: XCTestCase {
                       "An empty-blocks answer is a real answer; the card must stop saying \"Loading the assessment.\" once the fetch has returned.")
         XCTAssertFalse(element(app, "plan529-did-row-0").exists, "There are no blocks, so no row should be fabricated.")
     }
+
+    /// A workout with no PaceForge recording at all -- the fixture omits `-PaceForgeMyDayRun`, so PaceForge's own activity list
+    /// has nothing near this row's start time. `matchedID` resolves nil both before AND after the snapshot loads, the same
+    /// value both times, so a `.task(id: matchedID)` keyed on it alone never reruns once the snapshot arrives; the card must
+    /// still leave "Loading the assessment." once the snapshot has settled, not get stuck on it forever.
+    func testAWorkoutWithNoPaceForgeRecordingShowsNoAssessmentNotLoading() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["--demo-seed", "-MyDayFixture", "full", "-PaceForgeFixture"]
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "PaceForgeFixture", withExtension: "json"),
+                                "The synthetic PaceForge fixture should be bundled with the UI tests.")
+        app.launchEnvironment["PF_FIXTURE_JSON"] = try Fixtures529.merged(Data(contentsOf: url))
+        app.launch()
+        dumpHierarchyOnFailure(app)
+
+        app.openChip("Health", "day")
+        XCTAssertTrue(element(app, "myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
+        let row = element(app, "myday-row-workout-garmin")
+        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+        XCTAssertTrue(row.exists && row.isHittable, "The run should be listed on My Day.")
+        row.tap()
+
+        // Anchor on the coach card's own terminal "no recording" line (always real content once the snapshot has loaded) to
+        // know the snapshot has settled, rather than the execution card's own container (which correctly draws nothing here).
+        XCTAssertTrue(text(app, containing: "PaceForge has no recording of this workout").waitForExistence(timeout: 20),
+                      "The coach card should say there is no matching recording once the snapshot has loaded.")
+        let loading = text(app, containing: "Loading the assessment")
+        XCTAssertTrue(waitForAbsence(loading, timeout: 20),
+                      "A workout with no PaceForge recording at all is a real answer; the card must stop saying \"Loading the assessment.\" once the snapshot has loaded.")
+        XCTAssertFalse(element(app, "plan529-did-row-0").exists, "There is no recording, so no row should be fabricated.")
+    }
 }
