@@ -1,5 +1,5 @@
 {
-  "api/session-execution?activity_id=9000000001": {
+  "api/session-execution?activity_id=9000000009": {
     "available": true,
     "what_happened": "Synthetic session execution summary for the UI test.",
     "limits": ["Synthetic limit: strength sets are not judged."],
