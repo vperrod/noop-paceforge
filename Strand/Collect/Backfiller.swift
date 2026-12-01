@@ -15,6 +15,12 @@ protocol BackfillStoreWriting: AnyObject {
     func enqueueRawBatch(_ meta: RawBatchMeta, frames: [[UInt8]]) async throws
     func setCursor(_ name: String, _ value: Int) async throws
     func cursor(_ name: String) async throws -> Int?
+    func deleteCursor(_ name: String) async throws
+}
+
+extension BackfillStoreWriting {
+    /// Stores that cannot delete a cursor mark it 0 instead, which no reader treats as a remembered section.
+    func deleteCursor(_ name: String) async throws { try await setCursor(name, 0) }
 }
 
 extension WhoopStore: BackfillStoreWriting {}
@@ -371,9 +377,9 @@ final class Backfiller {
         switch classifyHistoricalMeta(parseFrame(frame, family: family)) {
         case .start:
             isBackfilling = true
-            // A damaged frame stays: it may be the END of the section before this START, and the next ack
-            // would trim past that section.
-            chunk.removeAll { !Backfiller.isDamagedHistoryContent($0, family: family) }
+            // The buffer stays. Frames still in it belong to a section whose END never came (lost, damaged,
+            // or dropped by the reassembler for a bad header); the next END acks past that section, so they
+            // must be persisted with it.
             chunkOpen = true
         case .end(let unix, let trim):
             await finishChunk(unix: unix, trim: trim, endFrame: frame)
@@ -449,7 +455,7 @@ final class Backfiller {
     private func judgeDamagedSection(trim: UInt32) async -> Bool? {
         let key = Backfiller.damagedSectionKey(deviceId: deviceId, trim: trim)
         do {
-            if try await store.cursor(key) != nil { return true }
+            if try await store.cursor(key) == 1 { return true }
         } catch {
             log?("Backfill: could not read whether the section at trim=\(trim) arrived damaged before: \(error). Not holding, so an unreadable memory cannot stall the sync.")
             return false
@@ -1067,6 +1073,11 @@ final class Backfiller {
 
         ackTrim(trim, endData)
         if let accepted = acceptedDamage {
+            // The section is settled. Forget it, so the same trim value turning up in an unrelated section
+            // later (0xFFFFFFFF, a flash wrap, a strap reset) starts fresh.
+            do { try await store.deleteCursor(Backfiller.damagedSectionKey(deviceId: deviceId, trim: trim)) } catch {
+                log?("Backfill: could not clear the damaged-section memory (trim=\(trim)): \(error)")
+            }
             confirmedDamage = (accepted.isRepeat && (confirmedDamage?.isRepeat ?? true),
                                accepted.hasCopy && (confirmedDamage?.hasCopy ?? true))
             log?("Backfill: \(Backfiller.confirmedDamageBanner(isRepeat: accepted.isRepeat, hasCopy: accepted.hasCopy)) (trim=\(trim))")

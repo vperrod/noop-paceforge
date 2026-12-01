@@ -12,6 +12,8 @@ final class BackfillerDamagedRecordTests: XCTestCase {
         var acked: [UInt32] = []
         var archived: [[UInt8]] = []
         var archiveResult = RawHistoryArchive.Result.written(count: 1)
+        /// Gravity rows handed to the store, so a record that reached it can be counted.
+        var rowsOffered = 0
     }
 
     /// A real store whose damaged-section memory can be made unreadable or unwritable.
@@ -20,14 +22,17 @@ final class BackfillerDamagedRecordTests: XCTestCase {
         let base: WhoopStore
         let failsReads: Bool
         let failsWrites: Bool
-        init(_ base: WhoopStore, failsReads: Bool, failsWrites: Bool) {
+        let spy: Spy
+        init(_ base: WhoopStore, spy: Spy, failsReads: Bool, failsWrites: Bool) {
             self.base = base
+            self.spy = spy
             self.failsReads = failsReads
             self.failsWrites = failsWrites
         }
         func insert(_ streams: Streams, deviceId: String) async throws
             -> (hr: Int, rr: Int, events: Int, battery: Int, spo2: Int, skinTemp: Int, resp: Int, gravity: Int) {
-            try await base.insert(streams, deviceId: deviceId)
+            spy.rowsOffered += streams.gravity.count
+            return try await base.insert(streams, deviceId: deviceId)
         }
         func enqueueRawBatch(_ meta: RawBatchMeta, frames: [[UInt8]]) async throws {
             try await base.enqueueRawBatch(meta, frames: frames)
@@ -35,6 +40,9 @@ final class BackfillerDamagedRecordTests: XCTestCase {
         func setCursor(_ name: String, _ value: Int) async throws {
             if failsWrites, name.hasPrefix("damaged:") { throw Failure() }
             try await base.setCursor(name, value)
+        }
+        func deleteCursor(_ name: String) async throws {
+            try await base.deleteCursor(name)
         }
         func cursor(_ name: String) async throws -> Int? {
             if failsReads { throw Failure() }
@@ -56,7 +64,7 @@ final class BackfillerDamagedRecordTests: XCTestCase {
     /// A Backfiller over the store at `path`, as a freshly launched app would build it.
     private func launch(failsReads: Bool = false, failsWrites: Bool = false) async throws -> Backfiller {
         let spy = self.spy
-        let store = FlakyStore(try await WhoopStore(path: path), failsReads: failsReads, failsWrites: failsWrites)
+        let store = FlakyStore(try await WhoopStore(path: path), spy: spy, failsReads: failsReads, failsWrites: failsWrites)
         return Backfiller(store: store, deviceId: "test",
                           ackTrim: { trim, _ in spy.acked.append(trim) },
                           rejectedSink: { frames, _, _ in
@@ -70,6 +78,17 @@ final class BackfillerDamagedRecordTests: XCTestCase {
         backfiller.begin(family: .whoop4)
         for frame in frames { await backfiller.ingest(frame) }
         await backfiller.ingest(end(trim: trim))
+    }
+
+    private let start = frameFromPayload([], type: 49, seq: 0, cmd: 1)
+
+    /// An intact WHOOP 4.0 version-25 record (invented values: the stated second, gravity of exactly 1 g) that
+    /// decodes to one gravity row.
+    private func v25Record(unix: UInt32) -> [UInt8] {
+        var data = [UInt8](repeating: 0, count: 76)
+        for i in 0..<4 { data[4 + i] = UInt8((unix >> (8 * UInt32(i))) & 0xFF) }
+        data[70] = 0x00; data[71] = 0x40   // gravity z = 16384 / 16384 g
+        return frameFromPayload(data, type: 47, seq: 25, cmd: 0)
     }
 
     private func live(type: UInt8) -> [UInt8] {
@@ -127,6 +146,50 @@ final class BackfillerDamagedRecordTests: XCTestCase {
         XCTAssertEqual(spy.acked, [500])
         await sync(backfiller, [damaged(record)], trim: 501)
         XCTAssertEqual(spy.acked, [500, 501])
+    }
+
+    // MARK: nothing ahead of a lost END is lost
+
+    func testAnIntactV25RecordReachesTheStore() async throws {
+        let backfiller = try await launch()
+        await sync(backfiller, [v25Record(unix: 1_700_000_100)])
+        XCTAssertEqual(spy.rowsOffered, 1)
+    }
+
+    func testRecordsAheadOfADamagedEndAreStoredWithTheNextSection() async throws {
+        let backfiller = try await launch()
+        await sync(backfiller, [start, v25Record(unix: 1_700_000_100), damaged(end(trim: 499)),
+                                start, v25Record(unix: 1_700_000_101)])
+        XCTAssertEqual(spy.rowsOffered, 2)
+    }
+
+    func testRecordsAheadOfAnEndDamagedDifferentlyTheSecondTimeAreStoredBeforeTheAck() async throws {
+        let backfiller = try await launch()
+        let first = [start, v25Record(unix: 1_700_000_100), damaged(end(trim: 499)),
+                     start, v25Record(unix: 1_700_000_101)]
+        let second = [start, v25Record(unix: 1_700_000_100), damaged(end(trim: 499), at: 13, mask: 0x02),
+                      start, v25Record(unix: 1_700_000_101)]
+        await sync(backfiller, first)
+        await sync(backfiller, second)
+        XCTAssertEqual(spy.acked, [500])
+        XCTAssertEqual(spy.rowsOffered, 4)
+    }
+
+    func testRecordsAheadOfAStartWithoutAnEndAreStoredWithTheNextSection() async throws {
+        // The END is gone, as when the reassembler drops it for a bad header.
+        let backfiller = try await launch()
+        await sync(backfiller, [start, v25Record(unix: 1_700_000_100), start, v25Record(unix: 1_700_000_101)])
+        XCTAssertEqual(spy.rowsOffered, 2)
+    }
+
+    // MARK: a trim value that comes round again starts fresh
+
+    func testASettledSectionIsForgottenSoTheSameTrimLaterHoldsAgain() async throws {
+        let backfiller = try await launch()
+        await sync(backfiller, [damaged(record)])
+        await sync(backfiller, [damaged(record)])
+        await sync(backfiller, [damaged(record)])
+        XCTAssertEqual(spy.acked, [500])
     }
 
     // MARK: damaged live frames hold nothing
@@ -237,7 +300,6 @@ final class BackfillerDamagedRecordTests: XCTestCase {
     }
 
     func testADamagedEndAheadOfAStartStillHolds() async throws {
-        let start = frameFromPayload([], type: 49, seq: 0, cmd: 1)
         let backfiller = try await launch()
         await sync(backfiller, [damaged(end(trim: 499)), start])
         XCTAssertEqual(spy.acked, [])

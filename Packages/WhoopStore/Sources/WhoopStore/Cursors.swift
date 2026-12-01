@@ -10,6 +10,11 @@ extension WhoopStore {
                 """, arguments: [name, value])
         }
     }
+    public func deleteCursor(_ name: String) async throws {
+        try syncWrite { db in
+            try db.execute(sql: "DELETE FROM cursors WHERE name = ?", arguments: [name])
+        }
+    }
     public func cursor(_ name: String) async throws -> Int? {
         try syncRead { db in
             try Int.fetchOne(db, sql: "SELECT value FROM cursors WHERE name = ?", arguments: [name])
