@@ -997,8 +997,15 @@ struct LiquidTodayView: View {
         // The proposals row opens Plan > Week, on the week the changes are about, with the changes at the top.
         let readWhy = { PFProposalWeek529.openWeekWithChanges() }
         if hasHero { heroCard }
-        // The day graph directly under the dials and their caption lines (source labels, the Effort target line), above the call. It
-        // mounts at stage 1, so the first frame is still the dials and the call.
+        // WHOOP's Home puts a written card and the Health/Stress monitor tiles directly under the dials; the day graph and the
+        // call sit below them, not between the dials and the tiles. The Health monitor tile is the last block of Today (see
+        // `body`), so only the Stress tile can sit here.
+        if mountStage >= 1 && hasHero {
+            lookMonitorRow(includesHealth: false)
+            PFTodayOverviewCard530()
+        }
+        // The day graph, under the dials' caption lines (source labels, the Effort target line) and the tiles above, still
+        // above the call. It mounts at stage 1, so the first frame is still the dials and the call.
         if hasHero && mountStage >= 1 && shows(.dayGraph) { MyDayTodayCard(day: selectedLogicalDay) }
         if shows(.call) {
             PFTodayCards(cards: [.theCall, .needsYou], showsHiddenRow: false, onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
@@ -1006,13 +1013,9 @@ struct LiquidTodayView: View {
         if shows(.coachNoticed) { PFProactiveTodayCard() }
         if mountStage >= 1 {
             if hasHero {
-                // The Health monitor tile is the last block of Today (see `body`), so only the Stress tile can sit here.
-                lookMonitorRow(includesHealth: false)
                 if chargeLegacyRRGap { ChargeLegacyRRGapNote() }
-                // Build 530: below the rings, the My Day graph, the call and the Stress tile, none of which move: the Sunday
-                // review row (Sunday evening, Monday morning), the overview card (morning or evening). My Journal is on Health > Day.
+                // Build 530: the Sunday review row (Sunday evening, Monday morning). My Journal is on Health > Day.
                 PFTodayReviewRow530()
-                PFTodayOverviewCard530()
             }
         }
         // My Day: its heading and the bookend row (the day graph itself is under the dials).
@@ -1152,11 +1155,13 @@ struct LiquidTodayView: View {
     }
 
     /// Top bar: profile, the ‹ TODAY › day pill, the strap battery / sync control and the customise button, with the
-    /// streak chip on its own line under them. At 402 pt the pill, battery and customise button leave no room for the
-    /// chip beside them, so the chip always takes the second line instead of the bar choosing between two shapes with
-    /// `ViewThatFits`: that choice flipped while the sync capsule animated, and every flip destroyed and rebuilt the
-    /// battery button and made the Today ScrollView measure its whole content again, in a loop (CI simulator profile,
-    /// 52 s main-thread stall during a simulated sync). One fixed shape keeps the header's identity and size stable.
+    /// streak chip on its own line under them. At 402 pt the pill, battery and customise button already leave no
+    /// room for the chip beside them (tried for WHOOP's single row: on the iPhone 17 Pro simulator the trailing
+    /// customize/add/share controls ran off the live edge), so the chip still takes the second line instead of the
+    /// bar choosing between two shapes with `ViewThatFits`: that choice flipped while the sync capsule animated, and
+    /// every flip destroyed and rebuilt the battery button and made the Today ScrollView measure its whole content
+    /// again, in a loop (CI simulator profile, 52 s main-thread stall during a simulated sync). One fixed shape
+    /// keeps the header's identity and size stable.
     private var lookTopBar: some View {
         VStack(alignment: .leading, spacing: 10) {
             lookTopBarRow

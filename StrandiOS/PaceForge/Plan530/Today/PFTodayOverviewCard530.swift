@@ -1,7 +1,8 @@
 import SwiftUI
 import StrandDesign
 
-/// The overview card on Today, morning or evening (screens 3a and 5d top). Mounted below the rings, metric cards and My Day graph.
+/// The overview card on Today, morning or evening (screens 3a and 5d top). Mounted right under the rings and the monitor
+/// tiles, WHOOP's position for its written card, above the My Day graph.
 /// The phone chooses the card (`PFTodayCards530.choice`): the evening card from the document's `evening_from`, or while the morning card
 /// does not exist yet; otherwise the morning card. It re-reads the clock every minute. With nothing to show it draws nothing; while
 /// loading and when the document cannot be fetched it says so on a slim card.
