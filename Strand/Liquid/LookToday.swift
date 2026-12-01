@@ -63,15 +63,18 @@ struct LookStressTile: View {
         if let value = score {
             let level = LookStressLevel.forScore(value)
             let color = NoopLook.color(for: level)
+            // WHOOP-matched card (2026-12-01 Home re-skin): this tile is Home-only, so the dark-card opt-in
+            // applies here without touching the Health tile above or any other MonitorTile caller.
             MonitorTile(title: String(localized: "Stress monitor"),
                         badge: .text(String(format: "%.1f", locale: AppLanguage.activeLocale, value)),
                         badgeForeground: color, badgeBackground: color.opacity(0.2),
-                        status: level.label, statusColor: color, detail: String(localized: "Scale 0 to 3 · daily, from HRV and resting HR"))
+                        status: level.label, statusColor: color, detail: String(localized: "Scale 0 to 3 · daily, from HRV and resting HR"),
+                        cardStyle: .lookMatched)
         } else {
             MonitorTile(title: String(localized: "Stress monitor"), badge: .symbol("hourglass"),
                         badgeForeground: NoopLook.textTertiary, badgeBackground: NoopLook.track,
                         status: String(localized: "CALIBRATING"), statusColor: NoopLook.textTertiary,
-                        detail: String(localized: "Needs more worn nights"))
+                        detail: String(localized: "Needs more worn nights"), cardStyle: .lookMatched)
         }
     }
 }

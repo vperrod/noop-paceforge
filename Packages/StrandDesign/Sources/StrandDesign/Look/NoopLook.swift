@@ -58,6 +58,9 @@ public enum NoopLook {
 
     /// Monitor tile / small card on the gradient.
     public static let tile = Color(light: "#FFFFFF", dark: "#313438")
+    /// Opt-in WHOOP-matched dark card (2026-12-01 Home/score-detail re-skin): the WHOOP reference's own card
+    /// fill, darker than `tile`. Light mode keeps the same white as `tile` — this look is dark-only by design.
+    public static let lookMatchedTile = Color(light: "#FFFFFF", dark: "#1B2023")
     /// A row sitting on a tile or card (activity row, button).
     public static let row = Color(light: "#EEF1F5", dark: "#3A3F45")
     /// The card behind the "today vs. last 30 days" rows and the sleep detail.
@@ -68,6 +71,9 @@ public enum NoopLook {
     public static let cardDeep = Color(light: "#E4E8EE", dark: "#14181B")
     /// Empty part of a ring, track and bar.
     public static let track = Color(light: "#DDE2E8", dark: "#373C40")
+    /// Empty part of a filled-wedge ring (2026-12-01 WHOOP-matched re-skin, opt-in): near-black, matching
+    /// the WHOOP reference's own ring track. Dark-only by design — see `lookMatchedTile` below.
+    public static let filledRingTrack = Color(light: "#DDE2E8", dark: "#242A2C")
     public static let divider = Color(light: "#D8DEE5", dark: "#3A3F45")
     /// The thin daily line on a trend chart (dim blue-grey so the monthly averages stand out).
     public static let trendLine = Color(light: "#8FA3B5", dark: "#3D5468")
@@ -170,6 +176,8 @@ public enum NoopLook {
     public enum Metric {
         public static let screenInset: CGFloat = 16
         public static let tileRadius: CGFloat = 12
+        /// Opt-in WHOOP-matched card corner radius (2026-12-01 re-skin), between the reference's 18-20pt cards.
+        public static let lookMatchedCardRadius: CGFloat = 20
         public static let rowRadius: CGFloat = 10
         public static let insightRadius: CGFloat = 14
         public static let dialStroke: CGFloat = 5.5 / 92      // share of the dial diameter

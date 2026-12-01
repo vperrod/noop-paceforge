@@ -35,10 +35,14 @@ public struct RingDial: View {
     public var titleLines: [String]
     /// Spoken name, e.g. "Charge".
     public var accessibilityName: String
+    /// Opt-in WHOOP-matched look (2026-12-01 Home/score-detail re-skin): a thick filled wedge on a near-black
+    /// track instead of the thin arc-on-grey-track. Off by default so every other RingDial caller (PaceForge
+    /// coach/highlights, the year review, share cards, the sticky mini dials) is unchanged.
+    public var filled: Bool
 
     public init(fraction: Double, color: Color, valueText: String, unitText: String? = nil,
                 target: (start: Double, end: Double)? = nil, diameter: CGFloat, style: Style = .compact,
-                wordmark: String? = nil, titleLines: [String] = [], accessibilityName: String) {
+                wordmark: String? = nil, titleLines: [String] = [], accessibilityName: String, filled: Bool = false) {
         self.fraction = fraction
         self.color = color
         self.valueText = valueText
@@ -49,9 +53,13 @@ public struct RingDial: View {
         self.wordmark = wordmark
         self.titleLines = titleLines
         self.accessibilityName = accessibilityName
+        self.filled = filled
     }
 
-    private var stroke: CGFloat { diameter * style.strokeRatio }
+    /// Filled mode trades the thin reference stroke for one a third of the diameter, the "filled colour wedge"
+    /// look from the WHOOP reference screenshot.
+    private static let filledStrokeRatio: CGFloat = 0.32
+    private var stroke: CGFloat { diameter * (filled ? Self.filledStrokeRatio : style.strokeRatio) }
     /// Centre-line inset: the ring sits 4/46 (compact) of the radius inside the box, as in the reference.
     private var inset: CGFloat { diameter * 0.0435 }
     private var radius: CGFloat { diameter / 2 - inset }
@@ -61,7 +69,7 @@ public struct RingDial: View {
         ZStack {
             Circle()
                 .inset(by: inset)
-                .stroke(NoopLook.track, lineWidth: stroke)
+                .stroke(filled ? NoopLook.filledRingTrack : NoopLook.track, lineWidth: stroke)
             targetArc
             if clamped > 0 {
                 Circle()

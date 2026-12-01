@@ -177,9 +177,11 @@ struct LookScoreDetailView: View {
             color = NoopLook.rest
             target = nil
         }
+        // WHOOP-matched filled ring (2026-12-01 re-skin): shared by all three score-detail pages (Charge/Effort/Rest)
+        // that render through this one view, so the change applies to each automatically.
         return RingDial(fraction: fraction, color: color, valueText: valueText, unitText: unit, target: target,
                         diameter: 272, style: .hero, wordmark: "NOOP", titleLines: [kind.title.uppercased()],
-                        accessibilityName: kind.title)
+                        accessibilityName: kind.title, filled: true)
             .frame(maxWidth: .infinity)
             .padding(.top, 6)
             .accessibilityIdentifier("look-score-ring")

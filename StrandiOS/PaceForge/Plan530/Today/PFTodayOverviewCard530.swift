@@ -1,6 +1,19 @@
 import SwiftUI
 import StrandDesign
 
+/// WHOOP-matched card chrome (2026-12-01 Home re-skin), scoped to this file: this overview card is Home-only
+/// (its one caller is `LiquidTodayView`), so cloning `.planCard529()` with the dark-card tokens here re-skins
+/// it without touching the widely-shared `.planCard529()` modifier (22 other PaceForge cards use the original).
+private extension View {
+    func lookMatchedOverviewCard529(padding: CGFloat = 14) -> some View {
+        self
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: NoopLook.Metric.lookMatchedCardRadius, style: .continuous)
+                .fill(NoopLook.lookMatchedTile))
+    }
+}
+
 /// The overview card on Today, morning or evening (screens 3a and 5d top). Mounted right under the rings and the monitor
 /// tiles, WHOOP's position for its written card, above the My Day graph.
 /// The phone chooses the card (`PFTodayCards530.choice`): the evening card from the document's `evening_from`, or while the morning card
@@ -36,7 +49,7 @@ struct PFTodayOverviewCard530: View {
                     .font(PFPlanFont543.text(13.5))
                     .foregroundStyle(NoopLook.textSecondary)
             }
-            .planCard529()
+            .lookMatchedOverviewCard529()
             .containerIdentifier("today-overview-loading")
         case .failed:
             PFDocPlaceholder529(kind: .failed, failedText: "Today's overview could not be loaded, and no saved copy is on this phone.",
@@ -137,7 +150,7 @@ struct PFTodayOverviewCard530: View {
             }
             if store.isStale { PFStaleNote529() }
         }
-        .planCard529()
+        .lookMatchedOverviewCard529()
         .containerIdentifier("today-overview-morning")
     }
 
@@ -288,7 +301,7 @@ struct PFTodayEveningCard530: View {
             line("Tonight", card.tonight, id: "tonight")
             if isStale { PFStaleNote529() }
         }
-        .planCard529()
+        .lookMatchedOverviewCard529()
         // The link is laid over the card instead of wrapping it, so each line stays its own accessibility element.
         .overlay {
             NavigationLink(value: TabRoute.plan529(.journalEvening)) { Color.clear }
