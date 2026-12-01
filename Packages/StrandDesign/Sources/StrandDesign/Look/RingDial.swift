@@ -70,7 +70,14 @@ public struct RingDial: View {
     /// the OUTER edge, not the centreline, sits at the frame's `inset` margin.
     private var ringInset: CGFloat { filled ? inset + stroke / 2 : inset }
     private var radius: CGFloat { diameter / 2 - ringInset }
+    /// The ring's actual inner hole radius (`radius - stroke / 2`): the farthest the stroke itself reaches
+    /// inward. The centre content has to fit inside this circle, not just inside the `diameter` frame.
+    private var innerHoleRadius: CGFloat { radius - stroke / 2 }
     private var clamped: Double { min(max(fraction, 0), 1) }
+
+    /// Only `.hero` ever carries a wordmark + title line (Home's compact rings pass neither), so the
+    /// vertical squeeze below only has to apply to that combination.
+    private var isFilledHero: Bool { filled && style == .hero }
 
     public var body: some View {
         ZStack {
@@ -120,7 +127,23 @@ public struct RingDial: View {
         }
     }
 
-    private var numberSize: CGFloat { diameter * style.numberRatio }
+    // MARK: Filled-hero centre stack sizing (G3 2026-12-01 round 3)
+    //
+    // `centerPadding` only ever constrained the stack SIDEWAYS. The filled hero ring's hole is a circle
+    // (innerHoleRadius ≈0.276d — at diameter 272, ≈75.2pt), and the reference wordmark+gap+number+title
+    // stack (≈152pt tall at its own reference sizes) is taller than that circle allows ANYWHERE near its
+    // true width, so "NOOP" at the top of the stack ran onto the ring itself. Capped to the square
+    // inscribed in the hole (side = innerHoleRadius * sqrt(2) ≈106.4pt at 272pt), with the number — the
+    // one element that already had a scale-factor escape hatch — doing most of the shrinking, not the
+    // wordmark/title disappearing. Hand-checked at diameter 272 (hero is never used at any other size):
+    //   innerHoleRadius ≈75.2, inscribed square side ≈106.4, budget at a 15% margin ≈90.4
+    //   wordmark 10pt (line ≈13) + gap 4pt + number 50pt (line ≈57.5) + title 11pt (line ≈14.3) ≈88.8 ≤ 90.4
+    // (line heights estimated at 1.3× the proportional wordmark/title fonts, 1.15× the tighter numeral
+    // face — both rounded up from typical values, so the real margin is at least as large as shown).
+    private var wordmarkSize: CGFloat { isFilledHero ? diameter * 10 / 272 : diameter * 20 / 272 }
+    private var wordmarkBottomPadding: CGFloat { isFilledHero ? diameter * 4 / 272 : diameter * 22 / 272 }
+    private var titleLineSize: CGFloat { isFilledHero ? diameter * 11 / 272 : diameter * 14 / 272 }
+    private var numberSize: CGFloat { isFilledHero ? diameter * 50 / 272 : diameter * style.numberRatio }
 
     /// Horizontal room either side of the centre text, padded to the ring's actual inner hole so the text
     /// fits inside it rather than under it. Unfilled: padded by the (thin) stroke width, as before. Filled
@@ -133,10 +156,10 @@ public struct RingDial: View {
         VStack(spacing: 0) {
             if style == .hero, let wordmark {
                 Text(wordmark)
-                    .font(LookFont.text(diameter * 20 / 272, weight: .light))
+                    .font(LookFont.text(wordmarkSize, weight: .light))
                     .tracking(diameter * 1.5 / 272 * 2)
                     .foregroundStyle(NoopLook.textPrimary.opacity(0.9))
-                    .padding(.bottom, diameter * 22 / 272)
+                    .padding(.bottom, wordmarkBottomPadding)
             }
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(valueText)
@@ -152,7 +175,7 @@ public struct RingDial: View {
             .minimumScaleFactor(0.5)
             ForEach(Array(titleLines.enumerated()), id: \.offset) { _, line in
                 Text(line)
-                    .lookCaps(diameter * 14 / 272)
+                    .lookCaps(titleLineSize)
                     .foregroundStyle(NoopLook.textPrimary)
             }
         }
