@@ -3,15 +3,43 @@ import XCTest
 import WhoopProtocol
 import WhoopStore
 
-/// A history frame whose payload CRC32 fails holds the acknowledgement, so the strap keeps its copy and sends
-/// it again. The same damaged content in a later session is damaged on the strap, and is acknowledged. Every
-/// frame here is built from made-up bytes, over a real on-disk store.
+/// A history section holding a frame whose payload CRC32 fails is not acknowledged the first time, so the strap
+/// keeps its copy and sends it again. The next time the same section (same trim cursor) arrives damaged, it is
+/// acknowledged. Every frame here is built from made-up bytes, over a real on-disk store.
 @MainActor
 final class BackfillerDamagedRecordTests: XCTestCase {
     private final class Spy {
         var acked: [UInt32] = []
         var archived: [[UInt8]] = []
-        var archiveSucceeds = true
+        var archiveResult = RawHistoryArchive.Result.written(count: 1)
+    }
+
+    /// A real store whose damaged-section memory can be made unreadable or unwritable.
+    private final class FlakyStore: BackfillStoreWriting {
+        struct Failure: Error {}
+        let base: WhoopStore
+        let failsReads: Bool
+        let failsWrites: Bool
+        init(_ base: WhoopStore, failsReads: Bool, failsWrites: Bool) {
+            self.base = base
+            self.failsReads = failsReads
+            self.failsWrites = failsWrites
+        }
+        func insert(_ streams: Streams, deviceId: String) async throws
+            -> (hr: Int, rr: Int, events: Int, battery: Int, spo2: Int, skinTemp: Int, resp: Int, gravity: Int) {
+            try await base.insert(streams, deviceId: deviceId)
+        }
+        func enqueueRawBatch(_ meta: RawBatchMeta, frames: [[UInt8]]) async throws {
+            try await base.enqueueRawBatch(meta, frames: frames)
+        }
+        func setCursor(_ name: String, _ value: Int) async throws {
+            if failsWrites, name.hasPrefix("damaged:") { throw Failure() }
+            try await base.setCursor(name, value)
+        }
+        func cursor(_ name: String) async throws -> Int? {
+            if failsReads { throw Failure() }
+            return try await base.cursor(name)
+        }
     }
 
     private let spy = Spy()
@@ -26,13 +54,14 @@ final class BackfillerDamagedRecordTests: XCTestCase {
     }
 
     /// A Backfiller over the store at `path`, as a freshly launched app would build it.
-    private func launch() async throws -> Backfiller {
+    private func launch(failsReads: Bool = false, failsWrites: Bool = false) async throws -> Backfiller {
         let spy = self.spy
-        return Backfiller(store: try await WhoopStore(path: path), deviceId: "test",
+        let store = FlakyStore(try await WhoopStore(path: path), failsReads: failsReads, failsWrites: failsWrites)
+        return Backfiller(store: store, deviceId: "test",
                           ackTrim: { trim, _ in spy.acked.append(trim) },
                           rejectedSink: { frames, _, _ in
-                              if spy.archiveSucceeds { spy.archived += frames }
-                              return spy.archiveSucceeds
+                              if case .written = spy.archiveResult { spy.archived += frames }
+                              return spy.archiveResult
                           })
     }
 
@@ -41,6 +70,10 @@ final class BackfillerDamagedRecordTests: XCTestCase {
         backfiller.begin(family: .whoop4)
         for frame in frames { await backfiller.ingest(frame) }
         await backfiller.ingest(end(trim: trim))
+    }
+
+    private func live(type: UInt8) -> [UInt8] {
+        frameFromPayload([UInt8](1...20), type: type, seq: 3, cmd: 0)
     }
 
     private func end(trim: UInt32) -> [UInt8] {
@@ -60,7 +93,7 @@ final class BackfillerDamagedRecordTests: XCTestCase {
 
     // MARK: the acknowledgement
 
-    func testANewDamagedRecordHoldsTheAck() async throws {
+    func testANewDamagedSectionHoldsTheAck() async throws {
         let backfiller = try await launch()
         await sync(backfiller, [damaged(record)])
         XCTAssertEqual(spy.acked, [])
@@ -79,25 +112,83 @@ final class BackfillerDamagedRecordTests: XCTestCase {
         XCTAssertEqual(spy.acked, [500])
     }
 
-    func testADifferentDamageHoldsAgain() async throws {
+    func testDifferentDamageOnTheSecondDeliveryOfTheSameSectionIsAcknowledged() async throws {
         let backfiller = try await launch()
         await sync(backfiller, [damaged(record)])
-        await sync(backfiller, [damaged(record, at: 13)])
-        XCTAssertEqual(spy.acked, [])
-    }
-
-    func testADifferentDamageToTheSameByteHoldsAgain() async throws {
-        let backfiller = try await launch()
-        await sync(backfiller, [damaged(record)])
-        await sync(backfiller, [damaged(record, mask: 0x02)])
-        XCTAssertEqual(spy.acked, [])
-    }
-
-    func testAPermanentDamageSeenBesideAPassingOneDoesNotHoldOnceItArrivesAlone() async throws {
-        let backfiller = try await launch()
-        await sync(backfiller, [damaged(record), damaged(record, at: 13)])
-        await sync(backfiller, [damaged(record), record])
+        await sync(backfiller, [damaged(record, at: 13, mask: 0x02)])
         XCTAssertEqual(spy.acked, [500])
+    }
+
+    func testADifferentDamagedSectionHoldsOnce() async throws {
+        let backfiller = try await launch()
+        await sync(backfiller, [damaged(record)])
+        await sync(backfiller, [damaged(record)])
+        await sync(backfiller, [damaged(record)], trim: 501)
+        XCTAssertEqual(spy.acked, [500])
+        await sync(backfiller, [damaged(record)], trim: 501)
+        XCTAssertEqual(spy.acked, [500, 501])
+    }
+
+    // MARK: damaged live frames hold nothing
+
+    func testADamagedRealtimeFrameDoesNotHold() async throws {
+        let backfiller = try await launch()
+        await sync(backfiller, [damaged(live(type: 43))])
+        XCTAssertEqual(spy.acked, [500])
+    }
+
+    func testADamagedEventFrameDoesNotHold() async throws {
+        let backfiller = try await launch()
+        await sync(backfiller, [damaged(live(type: 48))])
+        XCTAssertEqual(spy.acked, [500])
+    }
+
+    func testADamagedConsoleFrameDoesNotHold() async throws {
+        let backfiller = try await launch()
+        await sync(backfiller, [damaged(live(type: 50))])
+        XCTAssertEqual(spy.acked, [500])
+        XCTAssertNil(backfiller.damagedSyncBanner)
+    }
+
+    // MARK: the message
+
+    func testAHeldSyncShowsTheHoldMessage() async throws {
+        let backfiller = try await launch()
+        await sync(backfiller, [damaged(record)])
+        XCTAssertEqual(backfiller.damagedSyncBanner, Backfiller.damagedHoldBanner)
+    }
+
+    func testAConfirmedSectionSaysItArrivedTwiceAndTheCopyWasKept() async throws {
+        let backfiller = try await launch()
+        await sync(backfiller, [damaged(record)])
+        await sync(backfiller, [damaged(record)])
+        XCTAssertEqual(backfiller.damagedSyncBanner,
+                       "Part of the strap's history arrived damaged twice, so NOOP confirmed it to the strap. The damaged copy was kept.")
+    }
+
+    func testAConfirmedSectionWithAFullArchiveClaimsNoCopy() async throws {
+        let backfiller = try await launch()
+        spy.archiveResult = .capReached(count: 1)
+        await sync(backfiller, [damaged(record)])
+        await sync(backfiller, [damaged(record)])
+        XCTAssertEqual(backfiller.damagedSyncBanner,
+                       "Part of the strap's history arrived damaged twice, so NOOP confirmed it to the strap. The archive is full, so no copy was kept.")
+    }
+
+    // MARK: a memory that fails
+
+    func testAnUnreadableMemoryAcknowledgesInsteadOfStalling() async throws {
+        let backfiller = try await launch(failsReads: true)
+        await sync(backfiller, [damaged(record)])
+        XCTAssertEqual(spy.acked, [500])
+        XCTAssertEqual(backfiller.damagedSyncBanner, Backfiller.confirmedDamageBanner(isRepeat: false, hasCopy: true))
+    }
+
+    func testAnUnwritableMemoryHoldsAsAStoreFailure() async throws {
+        let backfiller = try await launch(failsWrites: true)
+        await sync(backfiller, [damaged(record)])
+        XCTAssertEqual(spy.acked, [])
+        XCTAssertTrue(backfiller.persistStalled)
     }
 
     func testAnUnmappedLayoutThatPassesCRCIsArchivedAndAcknowledged() async throws {
@@ -107,7 +198,7 @@ final class BackfillerDamagedRecordTests: XCTestCase {
         XCTAssertEqual(spy.archived, [record])
     }
 
-    func testTheMemoryOfADamagedRecordSurvivesAnAppRestart() async throws {
+    func testTheMemoryOfADamagedSectionSurvivesAnAppRestart() async throws {
         await sync(try await launch(), [damaged(record)])
         await sync(try await launch(), [damaged(record)])
         XCTAssertEqual(spy.acked, [500])
@@ -130,9 +221,9 @@ final class BackfillerDamagedRecordTests: XCTestCase {
 
     func testAFailedArchiveRemembersNothing() async throws {
         let backfiller = try await launch()
-        spy.archiveSucceeds = false
+        spy.archiveResult = .failed
         await sync(backfiller, [damaged(record)])
-        spy.archiveSucceeds = true
+        spy.archiveResult = .written(count: 1)
         await sync(backfiller, [damaged(record)])
         XCTAssertEqual(spy.acked, [])
     }
@@ -145,56 +236,45 @@ final class BackfillerDamagedRecordTests: XCTestCase {
         XCTAssertEqual(spy.archived, [frame])
     }
 
-    func testADamagedFrameAheadOfAStartStillHolds() async throws {
+    func testADamagedEndAheadOfAStartStillHolds() async throws {
         let start = frameFromPayload([], type: 49, seq: 0, cmd: 1)
         let backfiller = try await launch()
-        await sync(backfiller, [damaged(record), start])
+        await sync(backfiller, [damaged(end(trim: 499)), start])
         XCTAssertEqual(spy.acked, [])
     }
 
-    // MARK: which stray frames reach the offload
+    // MARK: what counts as damaged history
 
-    func testARecordWhoseDamagedTypeReadsAsALiveTypeIsRouted() {
+    private func isHistory(_ frame: [UInt8]) -> Bool {
+        Backfiller.isDamagedHistoryContent(frame, family: .whoop4)
+    }
+
+    func testARecordWhoseDamagedTypeReadsAsARealtimeTypeCounts() {
         // 47 with one bit cleared reads as 43, the live raw stream.
-        XCTAssertTrue(Backfiller.isDamagedStrayHistoryFrame(damaged(record, at: 4, mask: 0x04), family: .whoop4))
+        XCTAssertTrue(isHistory(damaged(record, at: 4, mask: 0x04)))
     }
 
-    func testARecordWhoseDamagedTypeReadsAsNoKnownTypeIsRouted() {
-        XCTAssertTrue(Backfiller.isDamagedStrayHistoryFrame(damaged(record, at: 4, mask: 0x80), family: .whoop4))
+    func testARecordWhoseDamagedTypeReadsAsAnEventCounts() {
+        // 47 ^ 0x1F reads as 48.
+        XCTAssertTrue(isHistory(damaged(record, at: 4, mask: 0x1F)))
     }
 
-    func testADamagedLiveFrameIsNotRouted() {
-        let live = frameFromPayload([UInt8](1...20), type: 40, seq: 3, cmd: 0)
-        XCTAssertFalse(Backfiller.isDamagedStrayHistoryFrame(damaged(live), family: .whoop4))
+    func testDamagedSyncMetadataCounts() {
+        XCTAssertTrue(isHistory(damaged(end(trim: 500))))
     }
 
-    func testAnIntactFrameIsNotRouted() {
-        let live = frameFromPayload([UInt8](1...20), type: 43, seq: 3, cmd: 0)
-        XCTAssertFalse(Backfiller.isDamagedStrayHistoryFrame(live, family: .whoop4))
+    func testADamagedRealtimeFrameDoesNotCount() {
+        XCTAssertFalse(isHistory(damaged(live(type: 40))))
     }
 
-    // MARK: identity of a damaged frame
-
-    private func key(_ frame: [UInt8], _ family: DeviceFamily = .whoop4) -> String {
-        Backfiller.damagedFrameKey(frame, family: family, deviceId: "test")
+    func testAnIntactRecordDoesNotCount() {
+        XCTAssertFalse(isHistory(record))
     }
 
-    func testTheLayoutVersionIsPartOfARecordsIdentity() {
-        XCTAssertNotEqual(key(record), key(frameFromPayload([UInt8](1...40), type: 47, seq: 98, cmd: 0)))
-    }
-
-    func testTheFrameCounterIsNotPartOfAnEventFramesIdentity() {
-        XCTAssertEqual(key(frameFromPayload([1, 2, 3, 4], type: 48, seq: 7, cmd: 1)),
-                       key(frameFromPayload([1, 2, 3, 4], type: 48, seq: 8, cmd: 1)))
-    }
-
-    func testTheEnvelopeHeaderIsNotPartOfAWhoop5RecordsIdentity() {
-        let first = puffinCommandFrame(cmd: 0, seq: 99, payload: [1, 2, 3, 4, 5], type: 47, header: [0x00, 0x01])
-        let second = puffinCommandFrame(cmd: 0, seq: 99, payload: [1, 2, 3, 4, 5], type: 47, header: [0x01, 0x00])
-        XCTAssertEqual(key(first, .whoop5), key(second, .whoop5))
-    }
+    // MARK: the memory is per strap and section
 
     func testEachStrapHasItsOwnMemory() {
-        XCTAssertNotEqual(key(record), Backfiller.damagedFrameKey(record, family: .whoop4, deviceId: "other"))
+        XCTAssertNotEqual(Backfiller.damagedSectionKey(deviceId: "test", trim: 500),
+                          Backfiller.damagedSectionKey(deviceId: "other", trim: 500))
     }
 }
