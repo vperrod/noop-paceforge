@@ -111,9 +111,25 @@ final class PaceForgeManualPlanTests: XCTestCase {
 
     // MARK: add-session
 
-    func testAddingASessionSendsTheDaySportAndMinutes() {
+    func testAddingASessionWithBlankMinutesSendsNoMinutes() {
         assertSame(PFAddSessionDraft(date: "2030-03-16").inputs(today: today),
-                   ["date": "2030-03-16", "sport": "Run", "minutes": 45])
+                   ["date": "2030-03-16", "sport": "Run"])
+    }
+
+    func testAddingASessionSendsTheMinutesTyped() {
+        var draft = PFAddSessionDraft(date: "2030-03-16")
+        draft.minutesText = "50"
+        XCTAssertEqual(draft.inputs(today: today)?["minutes"] as? Int, 50)
+    }
+
+    func testAddingASessionWithMinutesThatAreNotANumberIsRefused() {
+        var draft = PFAddSessionDraft(date: "2030-03-16")
+        draft.minutesText = "abc"
+        XCTAssertEqual(draft.problem(today: today), "Minutes must be a whole number from 5 to 480.")
+    }
+
+    func testTheAddFormStartsWithBlankMinutes() {
+        XCTAssertEqual(PFAddSessionDraft(date: "2030-03-16").minutesText, "")
     }
 
     func testAddingASessionSendsItsNameWhenGiven() {

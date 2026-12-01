@@ -164,7 +164,7 @@ struct PFSessionEditSheet529: View {
 
 // MARK: Add a planned session
 
-/// Books one session on the plan (`add-session`): the day, the sport, the minutes, an optional name and, optionally, every week for a while.
+/// Books one session on the plan (`add-session`): the day, the sport, optional minutes, an optional name and, optionally, every week for a while.
 struct PFAddSessionSheet529: View {
     let onSaved: () -> Void
 
@@ -188,8 +188,8 @@ struct PFAddSessionSheet529: View {
                     .accessibilityIdentifier("plan529-add-date")
             }
             PFOwnField529("Sport") { PFSportField529(sport: $draft.sport, idPrefix: "plan529-add") }
-            PFOwnField529("Minutes (5 to 480)") {
-                TextField("Minutes", text: $draft.minutesText)
+            PFOwnField529("Minutes (optional, 5 to 480)") {
+                TextField("from the text", text: $draft.minutesText)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.numberPad)
                     .accessibilityIdentifier("plan529-add-minutes")

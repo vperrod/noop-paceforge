@@ -1523,7 +1523,8 @@ public final class BLEManager: NSObject, ObservableObject {
                                 enableRawCapture: enableRawCapture,
                                 log: { [weak self] s in self?.log(s) },
                                 rejectedSink: { [weak self] frames, trim, family in
-                                    self?.archiveRejectedFrames(frames, trim: trim, family: family) ?? true
+                                    self?.archiveRejectedFrames(frames, trim: trim, family: family)
+                                        ?? .capReached(count: frames.count)
                                 },
                                 onChunk: { [weak self] decoded, console in
                                     if decoded { self?.state.decodedChunksThisSession += 1 }
@@ -3008,6 +3009,10 @@ public final class BLEManager: NSObject, ObservableObject {
                                                                   bankedThisOffload: bankedThisOffload)
             }
         }
+        // Damaged history has its own message, held or confirmed, however the session ended.
+        if reason == "HISTORY_COMPLETE" || reason == "timeout", let banner = backfiller?.damagedSyncBanner {
+            state.lastSyncError = banner
+        }
         // Idle-complete: the strap handed over chunks or rows and then went quiet. A WHOOP 4.0 routinely ends a
         // full, successful sync this way instead of on HISTORY_COMPLETE (#1466), so without a stamp here
         // `lastSyncedAt` stayed nil and every app activation re-armed another sync.
@@ -3249,25 +3254,24 @@ public final class BLEManager: NSObject, ObservableObject {
     /// Durably archive undecodable record frames (append-only JSONL, fsynced) BEFORE the Backfiller
     /// acks the trim — the user's only remaining copy of an unmapped firmware's records once the
     /// strap frees them, and the corpus a later layout mapping re-ingests. Updates the session
-    /// counters that drive the honest sync status. Returns false ONLY on a genuine write failure,
+    /// counters that drive the honest sync status. `.failed` means a genuine write failure only,
     /// which makes the Backfiller hold the cursor/ack so the strap re-sends the chunk (no data loss
     /// either way). Frames carry sensor payloads, not identifiers — no serials/MACs are archived.
-    private func archiveRejectedFrames(_ frames: [[UInt8]], trim: UInt32, family: DeviceFamily) -> Bool {
-        switch rejectedHistoryArchive.archive(frames, trim: trim, family: family) {
+    private func archiveRejectedFrames(_ frames: [[UInt8]], trim: UInt32, family: DeviceFamily) -> RawHistoryArchive.Result {
+        let result = rejectedHistoryArchive.archive(frames, trim: trim, family: family)
+        switch result {
         case .written(let count):
             state.rejectedFramesThisSession += count
-            return true
         case .capReached(let count):
             // Cap reached: succeed WITHOUT writing (wedging the offload over a full archive would be
             // worse; ample sample bytes exist by now), counted separately so the sync status never
             // claims "saved" for bytes that were not.
             state.rejectedFramesUnarchived += count
-            log("Backfill: rejected-frame archive is FULL — \(count) frame(s) NOT preserved (acking anyway so the offload can finish)")
-            return true
+            log("Backfill: rejected-frame archive is FULL — \(count) frame(s) NOT preserved (a full archive does not hold the ack by itself)")
         case .failed:
             log("Backfill: rejected-frame archive FAILED — holding ack so the strap re-sends")
-            return false
         }
+        return result
     }
 
     /// After an offload, judge liveness: stuck = strap reports records newer than our frontier AND our
@@ -7596,7 +7600,8 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
             router.noteReassemblerDrops(reassembler.belowMinimumLengthDrops)
             router.noteReassemblerHeaderDrops(reassembler.headerChecksumDrops)
             for frame in completedFrames {
-                if backfilling, BLEManager.isOffloadFrame(frame, family: .whoop4) {
+                if backfilling, BLEManager.isOffloadFrame(frame, family: .whoop4)
+                    || Backfiller.isDamagedHistoryContent(frame, family: .whoop4) {
                     // Historical replay is bulk sync traffic, not live UI traffic. Feed it only to
                     // the Backfiller; parsing every record through FrameRouter updates SwiftUI for
                     // no user-visible benefit and can make the app feel hung during long offloads.
@@ -7725,7 +7730,8 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
                 router.noteReassemblerDrops(reassembler.belowMinimumLengthDrops)
                 router.noteReassemblerHeaderDrops(reassembler.headerChecksumDrops)
                 for frame in completedFrames {
-                    let isOffload = backfilling && BLEManager.isOffloadFrame(frame, family: .whoop5)
+                    let isOffload = backfilling && (BLEManager.isOffloadFrame(frame, family: .whoop5)
+                        || Backfiller.isDamagedHistoryContent(frame, family: .whoop5))
                     noteWhoop5R22Telemetry(frame, duringOffload: isOffload)   // #174 deep-data telemetry
                     // Durable EVENT-frame log for deep-data research (#103) — BEFORE the offload
                     // branch, so it sees both live events and their history replays (either path

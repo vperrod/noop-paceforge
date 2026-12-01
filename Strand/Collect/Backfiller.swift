@@ -15,6 +15,12 @@ protocol BackfillStoreWriting: AnyObject {
     func enqueueRawBatch(_ meta: RawBatchMeta, frames: [[UInt8]]) async throws
     func setCursor(_ name: String, _ value: Int) async throws
     func cursor(_ name: String) async throws -> Int?
+    func deleteCursor(_ name: String) async throws
+}
+
+extension BackfillStoreWriting {
+    /// Stores that cannot delete a cursor mark it 0 instead, which no reader treats as a remembered section.
+    func deleteCursor(_ name: String) async throws { try await setCursor(name, 0) }
 }
 
 extension WhoopStore: BackfillStoreWriting {}
@@ -128,6 +134,13 @@ final class Backfiller {
     /// last GOOD ack); a fresh session (`begin`) clears it. Twin of the Android guard. Exposed read-only so
     /// the client can surface a "history isn't persisting" signal in the debug export (#57).
     private(set) var persistStalled = false
+    /// True once this session met a section arriving damaged for the first time. As with `persistStalled`,
+    /// no later END may be acked this session (the ack would trim past the held section). Kept separate
+    /// because nothing is wrong with the store. `begin` clears it.
+    private(set) var damagedHold = false
+    /// Set once this session acked a damaged section. `isRepeat` is false when the memory could not be read,
+    /// `hasCopy` is false when the archive kept nothing; either stays false if any section lacked it.
+    private(set) var confirmedDamage: (isRepeat: Bool, hasCopy: Bool)?
     private(set) var sessionMotionRows = 0
     /// #727: skin-temp samples banked this session. WHOOP 4.0 carries skin temp (and the raw SpO2 channel)
     /// ONLY in its full DSP sleep records; a strap banking HR/RR-only records reports 0 here even on a
@@ -250,11 +263,11 @@ final class Backfiller {
     /// both platforms examine the same frames and dump the same records. Twin of Android `spo2Examined`.
     private var spo2Examined = 0
 
-    /// Durably archives undecodable record frames BEFORE the trim ack (#77 / #91). Returns true once
-    /// the bytes are safe (written OR cap-reached — either way the chunk may be acked) and false on a
-    /// genuine write failure, in which case `finishChunk` holds the cursor/ack so the strap re-sends.
+    /// Durably archives undecodable record frames BEFORE the trim ack (#77 / #91). `.written` and
+    /// `.capReached` (nothing stored) both let the chunk be acked; `.failed` is a genuine write failure,
+    /// in which case `finishChunk` holds the cursor/ack so the strap re-sends.
     /// nil in non-production inits (tests/preview) → archiving is skipped and acks proceed as before.
-    private let rejectedSink: ((_ frames: [[UInt8]], _ trim: UInt32, _ family: DeviceFamily) -> Bool)?
+    private let rejectedSink: ((_ frames: [[UInt8]], _ trim: UInt32, _ family: DeviceFamily) -> RawHistoryArchive.Result)?
     /// Per-chunk outcome hook (#77 family): (didDecodeSensorRows, wasConsoleOnly). Lets BLEManager
     /// tally a session so a COMPLETED-but-empty offload (all console, no sensor records) can tell the
     /// user their strap isn't banking, without false-positiving a normal caught-up sync.
@@ -281,7 +294,7 @@ final class Backfiller {
                                                 gravity: Int)) -> Void = { _ in },
          enableRawCapture: Bool = false,
          log: ((String) -> Void)? = nil,
-         rejectedSink: ((_ frames: [[UInt8]], _ trim: UInt32, _ family: DeviceFamily) -> Bool)? = nil,
+         rejectedSink: ((_ frames: [[UInt8]], _ trim: UInt32, _ family: DeviceFamily) -> RawHistoryArchive.Result)? = nil,
          onChunk: ((_ decoded: Bool, _ console: Bool) -> Void)? = nil,
          connectionActive: @escaping () -> Bool = { false },
          connectionLog: ((String) -> Void)? = nil,
@@ -323,6 +336,8 @@ final class Backfiller {
         self.continuedAfterRows = continuedAfterRows
         isBackfilling = true
         persistStalled = false   // #57: fresh session starts un-stalled
+        damagedHold = false
+        confirmedDamage = nil
         chunk.removeAll(keepingCapacity: true)
         chunkOpen = true
         sessionRowsPersisted = 0
@@ -362,7 +377,9 @@ final class Backfiller {
         switch classifyHistoricalMeta(parseFrame(frame, family: family)) {
         case .start:
             isBackfilling = true
-            chunk.removeAll(keepingCapacity: true)
+            // The buffer stays. Frames still in it belong to a section whose END never came (lost, damaged,
+            // or dropped by the reassembler for a bad header); the next END acks past that section, so they
+            // must be persisted with it.
             chunkOpen = true
         case .end(let unix, let trim):
             await finishChunk(unix: unix, trim: trim, endFrame: frame)
@@ -387,6 +404,71 @@ final class Backfiller {
         let start = family == .whoop5 ? 21 : 17
         guard frame.count >= start + 8 else { return nil }
         return Array(frame[start..<(start + 8)])
+    }
+
+    /// True when the frame's payload CRC32 was computed and disagreed.
+    nonisolated static func failsPayloadCRC(_ frame: [UInt8], family: DeviceFamily) -> Bool {
+        verifyFrame(frame, family: family).crc32OK == false
+    }
+
+    /// True for CRC32-failed history-sync content: a record (47) or sync metadata (49, 56), including a record
+    /// whose type byte is what got damaged, told apart by its CRC32 verifying with 47 put back. Every other
+    /// damaged frame (live data, events, console output) is never re-sent and holds nothing.
+    nonisolated static func isDamagedHistoryContent(_ frame: [UInt8], family: DeviceFamily) -> Bool {
+        let typeIndex = family == .whoop5 ? 8 : 4
+        guard frame.count > typeIndex, failsPayloadCRC(frame, family: family) else { return false }
+        if [47, 49, 56].contains(frame[typeIndex]) { return true }
+        var restored = frame
+        restored[typeIndex] = 47
+        return verifyFrame(restored, family: family).crc32OK == true
+    }
+
+    /// The `cursors` row that remembers, across sessions and app restarts, that a section arrived damaged.
+    /// A section is named by its END's trim cursor, whatever bytes were damaged.
+    nonisolated static func damagedSectionKey(deviceId: String, trim: UInt32) -> String {
+        "damaged:\(deviceId):\(trim)"
+    }
+
+    /// Shown while a sync holds its acknowledgement over damaged data.
+    nonisolated static let damagedHoldBanner =
+        "Part of the strap's history arrived damaged, so NOOP did not confirm it to the strap. The next sync asks for it again."
+
+    /// Shown once a damaged section has been confirmed to the strap.
+    nonisolated static func confirmedDamageBanner(isRepeat: Bool, hasCopy: Bool) -> String {
+        let what = isRepeat
+            ? "Part of the strap's history arrived damaged twice, so NOOP confirmed it to the strap."
+            : "Part of the strap's history arrived damaged. NOOP could not check whether this had happened before, so it confirmed it to the strap."
+        return what + (hasCopy ? " The damaged copy was kept." : " The archive is full, so no copy was kept.")
+    }
+
+    /// The damaged-data message for this session, nil when it met none.
+    var damagedSyncBanner: String? {
+        if damagedHold { return Backfiller.damagedHoldBanner }
+        return confirmedDamage.map { Backfiller.confirmedDamageBanner(isRepeat: $0.isRepeat, hasCopy: $0.hasCopy) }
+    }
+
+    /// Judge a section that arrived damaged. The first time, remember it and hold the ack (nil). After that it
+    /// may be acked, whatever its bytes are now: true. A memory that cannot be READ returns false and may be
+    /// acked too, so it can never stall the sync. A memory that cannot be written is a store failure and
+    /// stalls like every other failed write (#57). No other count and no time limit. Called only after the
+    /// rows and the archive step succeeded.
+    private func judgeDamagedSection(trim: UInt32) async -> Bool? {
+        let key = Backfiller.damagedSectionKey(deviceId: deviceId, trim: trim)
+        do {
+            if try await store.cursor(key) == 1 { return true }
+        } catch {
+            log?("Backfill: could not read whether the section at trim=\(trim) arrived damaged before: \(error). Not holding, so an unreadable memory cannot stall the sync.")
+            return false
+        }
+        do {
+            try await store.setCursor(key, 1)
+            damagedHold = true
+            log?("Backfill: section at trim=\(trim) arrived damaged, holding ack so the strap re-sends. It is accepted the next time it arrives.")
+        } catch {
+            log?("Backfill: could not remember the damaged section (trim=\(trim)): \(error), holding ack so the strap re-sends this chunk.")
+            persistStalled = true
+        }
+        return nil
     }
 
     /// Pure per-chunk persistence tally (#150). `rows` = biometric rows actually inserted (HR, R-R, SpO2,
@@ -579,6 +661,8 @@ final class Backfiller {
         let parsed: [ParsedFrame]
         let decoded: Streams
         let rejected: [[UInt8]]
+        /// The chunk's CRC32-failed history-sync frames (`isDamagedHistoryContent`).
+        let damaged: [[UInt8]]
     }
 
     private func finishChunk(unix: UInt32, trim: UInt32, endFrame: [UInt8]) async {
@@ -600,6 +684,8 @@ final class Backfiller {
 
         let frames = chunk
         chunk.removeAll(keepingCapacity: true)   // next records accumulate into the next chunk
+        // Filled when this END closes a damaged section that may be acked.
+        var acceptedDamage: (isRepeat: Bool, hasCopy: Bool)?
 
         if !frames.isEmpty {
             // type-47 HISTORICAL_DATA carries its OWN real-unix timestamp — extractHistoricalStreams
@@ -629,7 +715,8 @@ final class Backfiller {
                 let parsed = frames.map { parseFrame($0, family: fam) }
                 let decoded = extractFn(parsed, dev, wall, fam, oldest, newest)
                 let rejected = rejectedHistoricalRecords(frames, family: fam)
-                return DecodedChunk(parsed: parsed, decoded: decoded, rejected: rejected)
+                let damaged = frames.filter { Backfiller.isDamagedHistoryContent($0, family: fam) }
+                return DecodedChunk(parsed: parsed, decoded: decoded, rejected: rejected, damaged: damaged)
             }.value
             let parsed = d.parsed
             // #1008: per-chunk clock basis + R-R packing. The session summary logs only the FIRST chunk's
@@ -796,9 +883,9 @@ final class Backfiller {
             }
             // Diagnostic (#77): the AGGREGATE silent-loss case — frames arrived but produced no rows at
             // all (CRC fail / unmapped layout / out-of-range timestamp), so this chunk persists nothing
-            // yet still acks below and the strap trims past it. The per-version log above only catches
-            // unmapped layouts; this catches CRC drops too. Observability only — behaviour unchanged
-            // (not acking would wedge the offload on a re-send loop). Surfaces in the user's strap log.
+            // yet still acks below and the strap trims past it (damaged history holds the ack once first, see
+            // `judgeDamagedSection`). The per-version log above only catches unmapped layouts; this catches
+            // CRC drops too. Surfaces in the user's strap log.
             // Classify FIRST: separate genuinely-undecodable SENSOR records from the strap's own
             // type-50 console/diagnostic frames, which decode to 0 rows by design and are NOT a loss
             // (the "rejected frames" red herring users kept reporting — #77/#120). Drives both the
@@ -809,7 +896,7 @@ final class Backfiller {
             onChunk?(!decoded.isEmpty, decoded.isEmpty && rejected.isEmpty)
             // A chunk that produced no rows AND held no genuine rejects was pure console output — say
             // so calmly so it doesn't read as data loss (the "rejected frames" red herring, #77/#120).
-            if decoded.isEmpty && rejected.isEmpty {
+            if decoded.isEmpty && rejected.isEmpty && d.damaged.isEmpty {
                 log?("Backfill: \(frames.count) frame(s) this chunk carried no sensor records (strap console/diagnostic output) — normal, nothing to persist (trim=\(trim)).")
             }
             // Log + hex-sample the GENUINE rejects whenever there are any — INCLUDING a partially-decoded
@@ -896,8 +983,16 @@ final class Backfiller {
             // copy of an unmapped firmware's records. A genuine archive write FAILURE aborts the
             // chunk (no setCursor, no ack) so the strap re-sends it next session — no data loss
             // either way. (A full archive is reported as success by the sink; we still ack.)
-            if !rejected.isEmpty, let rejectedSink {
-                guard rejectedSink(rejected, trim, family) else {
+            // Damaged frames that are not type-47 records are archived with them.
+            let toArchive = rejected + d.damaged.filter { !rejected.contains($0) }
+            var hasArchiveCopy = false
+            if !toArchive.isEmpty, let rejectedSink {
+                switch rejectedSink(toArchive, trim, family) {
+                case .written:
+                    hasArchiveCopy = true
+                case .capReached:
+                    break
+                case .failed:
                     log?("Backfill: rejected-frame archive failed (trim=\(trim)) — holding ack so the strap re-sends.")
                     persistStalled = true   // #57
                     return
@@ -924,6 +1019,10 @@ final class Backfiller {
                     persistStalled = true   // #57
                     return
                 }
+            }
+
+            if !d.damaged.isEmpty, let isRepeat = await judgeDamagedSection(trim: trim) {
+                acceptedDamage = (isRepeat, hasArchiveCopy)
             }
         }
 
@@ -956,6 +1055,11 @@ final class Backfiller {
             return
         }
 
+        if damagedHold {
+            log?("Backfill: NOT acking trim=\(trim), damaged data in this sync is waiting to be re-sent.")
+            return
+        }
+
         do { try await store.setCursor("strap_trim", Int(trim)) } catch {
             // Diag (#601): decoded (and raw, if on) are durable but the strap_trim cursor write failed. We
             // return WITHOUT acking — acking now would let the strap trim past records the cursor hasn't
@@ -968,6 +1072,16 @@ final class Backfiller {
         }
 
         ackTrim(trim, endData)
+        if let accepted = acceptedDamage {
+            // The section is settled. Forget it, so the same trim value turning up in an unrelated section
+            // later (0xFFFFFFFF, a flash wrap, a strap reset) starts fresh.
+            do { try await store.deleteCursor(Backfiller.damagedSectionKey(deviceId: deviceId, trim: trim)) } catch {
+                log?("Backfill: could not clear the damaged-section memory (trim=\(trim)): \(error)")
+            }
+            confirmedDamage = (accepted.isRepeat && (confirmedDamage?.isRepeat ?? true),
+                               accepted.hasCopy && (confirmedDamage?.hasCopy ?? true))
+            log?("Backfill: \(Backfiller.confirmedDamageBanner(isRepeat: accepted.isRepeat, hasCopy: accepted.hasCopy)) (trim=\(trim))")
+        }
         lastAckedTrim = trim   // #364: record the advanced cursor for the auto-continue spin-detector
     }
 

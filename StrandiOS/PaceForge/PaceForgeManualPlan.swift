@@ -144,7 +144,8 @@ struct PFSessionEditDraft: Equatable {
 struct PFAddSessionDraft: Equatable {
     var date: String
     var sport = "Run"
-    var minutesText = "45"
+    /// Blank sends no length: the server works it out from the timed lines of the description.
+    var minutesText = ""
     var name = ""
     /// What the workout is, in the athlete's words (`description`, optional, up to 4000 characters, line breaks kept).
     var descriptionText = ""
@@ -163,7 +164,9 @@ struct PFAddSessionDraft: Equatable {
         if !PFJobInputs.isDay(date) { return "Pick a day." }
         if abs(PFManualPlan.daysBetween(today, date)) > PFManualPlan.maxDaysAway { return "That day is more than 400 days away." }
         if sportName.isEmpty { return "Say what sport it is." }
-        if !(minutes.map { (5...480).contains($0) } ?? false) { return "Minutes must be a whole number from 5 to 480." }
+        if !minutesText.trimmingCharacters(in: .whitespaces).isEmpty, !(minutes.map { (5...480).contains($0) } ?? false) {
+            return "Minutes must be a whole number from 5 to 480."
+        }
         if name.trimmingCharacters(in: .whitespacesAndNewlines).count > Self.maxNameLength { return "The name is too long (120 characters at most)." }
         if !Self.repeatRange.contains(repeatWeeks) { return "Repeat for 1 to 52 weeks." }
         if PFSessionDescription.length(PFSessionDescription.normalized(descriptionText)) > PFSessionDescription.maxLength {
@@ -172,10 +175,11 @@ struct PFAddSessionDraft: Equatable {
         return nil
     }
 
-    /// The `add-session` inputs. `repeat_weeks` goes only when it is more than once, `description` only when something is written.
+    /// The `add-session` inputs. `minutes` goes only when typed, `repeat_weeks` only when it is more than once, `description` only when something is written.
     func inputs(today: String) -> [String: Any]? {
-        guard problem(today: today) == nil, let minutes else { return nil }
-        var inputs: [String: Any] = ["date": date, "sport": sportName, "minutes": minutes]
+        guard problem(today: today) == nil else { return nil }
+        var inputs: [String: Any] = ["date": date, "sport": sportName]
+        if let minutes { inputs["minutes"] = minutes }
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !title.isEmpty { inputs["name"] = title }
         let written = PFSessionDescription.normalized(descriptionText)
