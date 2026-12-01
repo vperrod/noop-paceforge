@@ -88,6 +88,9 @@ enum PFAPI {
         ("-PaceForgeNeedsYou", "data/needs-you.json", "data/needs-you.active.json"),
         // No today-call.json at all: the Today cards fall back to the snapshot's own data.
         ("-PaceForgeTodayCallMissing", "data/today-call.json", "data/today-call.missing.json"),
+        // A session-execution document that answers (available: true) with nothing to judge: a real, common shape, not an error
+        // or "no match" — the workout detail's execution card must show nothing, never stay stuck on "Loading the assessment.".
+        ("-PaceForgeExecutionEmpty", "api/session-execution?activity_id=9000000009", "api/session-execution?activity_id=9000000009.empty"),
     ]
     #endif
 

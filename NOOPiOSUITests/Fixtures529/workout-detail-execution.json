@@ -16,10 +16,14 @@
         "index": 1,
         "text": "Main set 4 km",
         "expected": {"pace": {"band": [330, 360]}},
-        "actual": {"avg_pace_sec_per_km": 364},
+        "actual": {"avg_pace_s_per_km": 364},
         "verdict": "over",
         "why": "Synthetic: pace slower than planned."
       }
     ]
+  },
+  "api/session-execution?activity_id=9000000009.empty": {
+    "available": true,
+    "blocks": []
   }
 }

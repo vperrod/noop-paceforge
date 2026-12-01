@@ -154,9 +154,12 @@ struct PFWorkoutExecutionCard: View {
     let startTs: Int
     @ObservedObject private var model = PFUnified.model
     @State private var execution: PFSessionExecution543?
-    /// True once a match was looked for (the snapshot is loaded) and there is none, so the "nothing" case below is a real answer
-    /// rather than the snapshot simply not being ready yet.
-    @State private var resolvedNoMatch = false
+    /// Whether the direct `/session-execution` fetch itself could not be reached at all (as opposed to answering with a document
+    /// that simply has nothing to show, which is not a failure).
+    @State private var fetchFailed = false
+    /// True once an attempt for the current `matchedID` has returned — fetched and parsed, or found there is no id to fetch for —
+    /// so "nothing to show" can be told apart from "still loading". Reset to false whenever `matchedID` changes.
+    @State private var fetchFinished = false
 
     var body: some View {
         content
@@ -165,14 +168,19 @@ struct PFWorkoutExecutionCard: View {
                 if model.snapshot == nil { await model.refreshIfStale() }
             }
             .task(id: matchedID) {
+                fetchFinished = false
                 guard let id = matchedID else {
                     execution = nil
-                    resolvedNoMatch = model.snapshot != nil
+                    fetchFailed = false
+                    // Only a real answer once the snapshot has loaded enough to say there is no match; otherwise this id is nil
+                    // only because the snapshot itself has not arrived yet, which is still "loading".
+                    fetchFinished = model.snapshot != nil
                     return
                 }
-                resolvedNoMatch = false
                 let fetched = await PFAPI.fetchDoc("api/session-execution?activity_id=\(id)")
                 execution = PFSessionExecution543.parse(fetched.data)
+                fetchFailed = fetched.failed
+                fetchFinished = true
             }
     }
 
@@ -180,22 +188,32 @@ struct PFWorkoutExecutionCard: View {
         model.snapshot.flatMap { PFWorkoutMatch.activity(startTs: startTs, in: $0) }?.id
     }
 
+    /// Mirrors `PFWorkoutCoachCard`'s own `content`: not configured, and an unreachable snapshot (`model.phase == .failed`), are
+    /// terminal states too — neither should ever leave this stuck on "Loading the assessment.".
     @ViewBuilder private var content: some View {
-        if let execution, execution.isAvailable {
+        if !PFAPI.isConfigured {
+            line("No assessment: PaceForge is not set up on this phone.")
+        } else if let execution, execution.isAvailable {
             PFSessionExecutionCard543(execution: execution)
-        } else if let reason = PFPlanRow543.clean(execution?.reason) {
-            Text(reason)
-                .font(PFPlanFont543.text(15, weight: .regular))
-                .foregroundStyle(NoopLook.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("workout-detail-execution-reason")
-        } else if !resolvedNoMatch {
-            // Still resolving (the snapshot or the fetch): say so, the same way PFWorkoutCoachCard always shows something while it
-            // loads, rather than drawing nothing until the terminal state is known.
-            Text("Loading the assessment.")
-                .font(PFPlanFont543.text(15, weight: .regular))
-                .foregroundStyle(NoopLook.textSecondary)
-                .accessibilityIdentifier("workout-detail-execution-loading")
+        } else if fetchFinished {
+            // A real answer: the server's own reason, an honest unreachable note, or nothing at all for a 404 / an
+            // available-but-no-blocks document — never a fabricated reason.
+            if let reason = PFPlanRow543.clean(execution?.reason) {
+                line(reason)
+            } else if fetchFailed {
+                line("No assessment: PaceForge could not be reached.")
+            }
+        } else if case .failed = model.phase {
+            line("No assessment: PaceForge could not be reached.")
+        } else {
+            line("Loading the assessment.")
         }
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text)
+            .font(PFPlanFont543.text(15, weight: .regular))
+            .foregroundStyle(NoopLook.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

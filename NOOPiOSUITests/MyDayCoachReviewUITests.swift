@@ -13,6 +13,12 @@ final class MyDayCoachReviewUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", fragment)).firstMatch
     }
 
+    private func waitForAbsence(_ element: XCUIElement, timeout: TimeInterval = 15) -> Bool {
+        let predicate = NSPredicate(format: "exists == false")
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
     func testAWorkoutOpenedFromMyDayShowsTheCoachReview() throws {
         let app = XCUIApplication()
         app.launchArguments += ["--demo-seed", "-MyDayFixture", "full", "-PaceForgeFixture", "-PaceForgeMyDayRun"]
@@ -70,5 +76,32 @@ final class MyDayCoachReviewUITests: XCTestCase {
         screenshot.name = "61 My Day workout per-block assessment"
         screenshot.lifetime = .keepAlways
         add(screenshot)
+    }
+
+    /// The server can answer `available: true` with no blocks at all -- a described session with nothing left to judge, a real
+    /// and common shape, not a "no match" or an error (`-PaceForgeExecutionEmpty` swaps in that document). The card must show
+    /// nothing, and must not stay stuck on "Loading the assessment." once that answer has arrived.
+    func testAWorkoutWithNoBlocksToJudgeShowsNoAssessmentNotLoading() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["--demo-seed", "-MyDayFixture", "full", "-PaceForgeFixture", "-PaceForgeMyDayRun", "-PaceForgeExecutionEmpty"]
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "PaceForgeFixture", withExtension: "json"),
+                                "The synthetic PaceForge fixture should be bundled with the UI tests.")
+        app.launchEnvironment["PF_FIXTURE_JSON"] = try Fixtures529.merged(Data(contentsOf: url))
+        app.launch()
+        dumpHierarchyOnFailure(app)
+
+        app.openChip("Health", "day")
+        XCTAssertTrue(element(app, "myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
+        let row = element(app, "myday-row-workout-garmin")
+        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+        XCTAssertTrue(row.exists && row.isHittable, "The run should be listed on My Day.")
+        row.tap()
+
+        let executionCard = element(app, "workout-detail-execution")
+        XCTAssertTrue(executionCard.waitForExistence(timeout: 20), "The workout detail screen should carry the execution card at all.")
+        let loading = text(app, containing: "Loading the assessment")
+        XCTAssertTrue(waitForAbsence(loading, timeout: 20),
+                      "An empty-blocks answer is a real answer; the card must stop saying \"Loading the assessment.\" once the fetch has returned.")
+        XCTAssertFalse(element(app, "plan529-did-row-0").exists, "There are no blocks, so no row should be fabricated.")
     }
 }
