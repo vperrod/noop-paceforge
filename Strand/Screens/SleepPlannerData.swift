@@ -33,6 +33,16 @@ enum SleepPlannerStore {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: presetKey) }
     }
 
+    /// The sleep goal the weekly plan asks for, or nil when there is no plan or none is set.
+    static var planGoal: SleepPlanner.Preset? {
+        WeeklyGoalStore.load()?.sleepGoal.flatMap(SleepPlanner.Preset.init(rawValue:))
+    }
+
+    /// The planner starts on the plan's goal: it becomes the stored goal, which every screen with a bedtime reads.
+    static func applyPlanGoal() {
+        if let planGoal { preset = planGoal }
+    }
+
     /// Whether the wind-down reminder counts back from the planned bedtime. Default off.
     static var useForReminder: Bool {
         get { UserDefaults.standard.bool(forKey: useForReminderKey) }

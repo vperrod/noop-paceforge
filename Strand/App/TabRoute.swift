@@ -58,6 +58,10 @@ enum TabRoute: Hashable {
     case planDay(String)
     /// A destination of the Plan section (build 529): a session, a change, a race, a report, the settings or the inbox. iPhone only; elsewhere Workouts.
     case plan529(Plan529Route)
+    /// The weekly plan page (every goal over five weeks), from the Weekly goals card. iPhone only; the Mac card opens the picker instead.
+    case weeklyPlan
+    /// The current calendar year in review, from Trends. iPhone only; elsewhere Insights.
+    case yearReview
 }
 
 /// The Plan section's destinations. They ride `TabRoute.plan529` as pushes and `PFPlan529Router` as sheets; `PFPlan529Destination` draws each.
@@ -168,6 +172,18 @@ extension View {
                         PFReportsScreen(kind: PFReportKind(rawValue: kind) ?? .daily)
                     }
                 }
+                #else
+                InsightsView()
+                #endif
+            case .weeklyPlan:
+                #if os(iOS)
+                WeeklyPlanScreen()
+                #else
+                InsightsView()
+                #endif
+            case .yearReview:
+                #if os(iOS)
+                YearReviewScreen()
                 #else
                 InsightsView()
                 #endif
