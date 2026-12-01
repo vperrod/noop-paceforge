@@ -40,4 +40,33 @@ final class MyDayCoachReviewUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
     }
+
+    /// The real per-block assessment (asked vs did, with verdicts) was previously only reachable from the Plan session sheet; this
+    /// checks it now also shows on the same workout opened from My Day, reusing the `workout-detail-execution` fixture document.
+    func testAWorkoutOpenedFromMyDayShowsThePerBlockAssessment() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["--demo-seed", "-MyDayFixture", "full", "-PaceForgeFixture", "-PaceForgeMyDayRun"]
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "PaceForgeFixture", withExtension: "json"),
+                                "The synthetic PaceForge fixture should be bundled with the UI tests.")
+        app.launchEnvironment["PF_FIXTURE_JSON"] = try Fixtures529.merged(Data(contentsOf: url))
+        app.launch()
+        dumpHierarchyOnFailure(app)
+
+        app.openChip("Health", "day")
+        XCTAssertTrue(element(app, "myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
+        let row = element(app, "myday-row-workout-garmin")
+        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+        XCTAssertTrue(row.exists && row.isHittable, "The run should be listed on My Day.")
+        row.tap()
+
+        let firstRow = element(app, "plan529-did-row-0")
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 20),
+                      "The workout detail screen should show the real per-block assessment, not just the coach's prose review.")
+        XCTAssertTrue(text(app, containing: "Warm-up 2 km").waitForExistence(timeout: 10), "The first asked piece should be visible.")
+        XCTAssertTrue(text(app, containing: "On target").waitForExistence(timeout: 10), "Its verdict should be visible.")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "61 My Day workout per-block assessment"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
 }

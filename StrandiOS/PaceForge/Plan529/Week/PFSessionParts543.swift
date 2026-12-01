@@ -101,22 +101,11 @@ struct PFWhatYouDidCard543: View {
     private let hiding = PFHiding()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PFWeekOverline529(text: PFSessionText543.whatYouDid)
-            if let execution, execution.isAvailable {
-                ForEach(Array(execution.rows.enumerated()), id: \.offset) { offset, row in
-                    if offset > 0 { PFDivider529() }
-                    rowView(row)
-                }
-                if let what = execution.whatHappened {
-                    Text(hiding.text(what))
-                        .font(PFPlanFont543.text(16, weight: .regular))
-                        .foregroundStyle(NoopLook.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("plan529-session-happened")
-                }
-                if !execution.limits.isEmpty { limits(execution.limits) }
-            } else {
+        if let execution, execution.isAvailable {
+            PFSessionExecutionCard543(execution: execution)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                PFWeekOverline529(text: PFSessionText543.whatYouDid)
                 if let line = PFPlanRow543.clean(item.done?.line) {
                     Text(hiding.text(line))
                         .font(PFPlanFont543.text(16, weight: .regular))
@@ -131,6 +120,36 @@ struct PFWhatYouDidCard543: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .pfWeekCard()
+            .containerIdentifier("plan529-session-did")
+        }
+    }
+}
+
+/// The asked-vs-did rows alone (drawing 3.6's table, its "what happened" line and limits), for any screen that already has a real,
+/// available `/session-execution` document and no plan item to fall back on. `PFWhatYouDidCard543` uses this for its available case;
+/// `WorkoutDetailView`'s `PFWorkoutExecutionCard` (PaceForgeWorkoutMatch.swift) uses it directly, so the matrix on a tapped activity
+/// matches the Plan session sheet's exactly — same card, same verdict wording, nothing restyled.
+struct PFSessionExecutionCard543: View {
+    let execution: PFSessionExecution543
+
+    private let hiding = PFHiding()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PFWeekOverline529(text: PFSessionText543.whatYouDid)
+            ForEach(Array(execution.rows.enumerated()), id: \.offset) { offset, row in
+                if offset > 0 { PFDivider529() }
+                rowView(row)
+            }
+            if let what = execution.whatHappened {
+                Text(hiding.text(what))
+                    .font(PFPlanFont543.text(16, weight: .regular))
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("plan529-session-happened")
+            }
+            if !execution.limits.isEmpty { limits(execution.limits) }
         }
         .pfWeekCard()
         .containerIdentifier("plan529-session-did")

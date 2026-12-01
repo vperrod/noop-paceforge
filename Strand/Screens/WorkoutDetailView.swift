@@ -90,6 +90,7 @@ struct WorkoutDetailView: View {
             headerCard
             #if os(iOS)
             PFWorkoutCoachCard(startTs: row.startTs)
+            PFWorkoutExecutionCard(startTs: row.startTs)
             #endif
             statStrip
             routeCard

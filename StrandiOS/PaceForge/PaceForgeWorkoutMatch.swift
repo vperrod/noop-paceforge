@@ -144,3 +144,42 @@ struct PFWorkoutCoachCard: View {
         }
     }
 }
+
+/// The real per-piece assessment (asked vs did, with verdicts) for the workout a detail screen opened — the matrix that was previously
+/// built but only reachable from the Plan session sheet, not from here. Finds the PaceForge recording the same way `PFWorkoutCoachCard`
+/// does, then reuses the Plan session sheet's own "What you did" rendering (build 543) so the matrix matches exactly wherever it shows.
+/// Nothing is drawn when there is no matching recording or no execution data at all; the server's own reason line shows (never a
+/// fabricated one) when it has a document that says the assessment isn't available.
+struct PFWorkoutExecutionCard: View {
+    let startTs: Int
+    @ObservedObject private var model = PFUnified.model
+    @State private var execution: PFSessionExecution543?
+
+    var body: some View {
+        content
+            .task {
+                if model.snapshot == nil { await model.refreshIfStale() }
+            }
+            .task(id: matchedID) {
+                guard let id = matchedID else { execution = nil; return }
+                let fetched = await PFAPI.fetchDoc("api/session-execution?activity_id=\(id)")
+                execution = PFSessionExecution543.parse(fetched.data)
+            }
+    }
+
+    private var matchedID: String? {
+        model.snapshot.flatMap { PFWorkoutMatch.activity(startTs: startTs, in: $0) }?.id
+    }
+
+    @ViewBuilder private var content: some View {
+        if let execution, execution.isAvailable {
+            PFSessionExecutionCard543(execution: execution)
+        } else if let reason = PFPlanRow543.clean(execution?.reason) {
+            Text(reason)
+                .font(PFPlanFont543.text(15, weight: .regular))
+                .foregroundStyle(NoopLook.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("workout-detail-execution-reason")
+        }
+    }
+}
