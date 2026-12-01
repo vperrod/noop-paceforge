@@ -59,6 +59,8 @@ final class MyDayCoachReviewUITests: XCTestCase {
         XCTAssertTrue(row.exists && row.isHittable, "The run should be listed on My Day.")
         row.tap()
 
+        let executionCard = element(app, "workout-detail-execution")
+        XCTAssertTrue(executionCard.waitForExistence(timeout: 20), "The workout detail screen should carry the execution card at all.")
         let firstRow = element(app, "plan529-did-row-0")
         XCTAssertTrue(firstRow.waitForExistence(timeout: 30),
                       "The workout detail screen should show the real per-block assessment, not just the coach's prose review.")

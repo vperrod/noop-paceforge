@@ -154,14 +154,23 @@ struct PFWorkoutExecutionCard: View {
     let startTs: Int
     @ObservedObject private var model = PFUnified.model
     @State private var execution: PFSessionExecution543?
+    /// True once a match was looked for (the snapshot is loaded) and there is none, so the "nothing" case below is a real answer
+    /// rather than the snapshot simply not being ready yet.
+    @State private var resolvedNoMatch = false
 
     var body: some View {
         content
+            .containerIdentifier("workout-detail-execution")
             .task {
                 if model.snapshot == nil { await model.refreshIfStale() }
             }
             .task(id: matchedID) {
-                guard let id = matchedID else { execution = nil; return }
+                guard let id = matchedID else {
+                    execution = nil
+                    resolvedNoMatch = model.snapshot != nil
+                    return
+                }
+                resolvedNoMatch = false
                 let fetched = await PFAPI.fetchDoc("api/session-execution?activity_id=\(id)")
                 execution = PFSessionExecution543.parse(fetched.data)
             }
@@ -180,6 +189,13 @@ struct PFWorkoutExecutionCard: View {
                 .foregroundStyle(NoopLook.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("workout-detail-execution-reason")
+        } else if !resolvedNoMatch {
+            // Still resolving (the snapshot or the fetch): say so, the same way PFWorkoutCoachCard always shows something while it
+            // loads, rather than drawing nothing until the terminal state is known.
+            Text("Loading the assessment.")
+                .font(PFPlanFont543.text(15, weight: .regular))
+                .foregroundStyle(NoopLook.textSecondary)
+                .accessibilityIdentifier("workout-detail-execution-loading")
         }
     }
 }
