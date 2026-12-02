@@ -153,12 +153,25 @@ struct PFWorkoutCoachCard: View {
 struct PFWorkoutExecutionCard: View {
     let startTs: Int
     @ObservedObject private var model = PFUnified.model
+
+    var body: some View {
+        PFActivityExecutionCard(activityID: model.snapshot.flatMap { PFWorkoutMatch.activity(startTs: startTs, in: $0) }?.id)
+    }
+}
+
+/// The asked-against-did table for one PaceForge recording by its activity id (nil while the recording is not known yet: the snapshot
+/// has not arrived, or nothing matches). The workout detail passes the id it matched by start time; the results sheet passes its own.
+/// Every state of the fetch lives here so both screens read the same: loading, not set up, unreachable, the server's reason, the table,
+/// and nothing at all when the document is available but empty.
+struct PFActivityExecutionCard: View {
+    let activityID: String?
+    @ObservedObject private var model = PFUnified.model
     @State private var execution: PFSessionExecution543?
     /// Whether the direct `/session-execution` fetch itself could not be reached at all (as opposed to answering with a document
     /// that simply has nothing to show, which is not a failure).
     @State private var fetchFailed = false
-    /// True once an attempt for the current `matchedID` has returned — fetched and parsed, or found there is no id to fetch for —
-    /// so "nothing to show" can be told apart from "still loading". Reset to false whenever `matchedID` changes.
+    /// True once an attempt for the current `activityID` has returned — fetched and parsed, or found there is no id to fetch for —
+    /// so "nothing to show" can be told apart from "still loading". Reset to false whenever `activityID` changes.
     @State private var fetchFinished = false
 
     var body: some View {
@@ -167,9 +180,9 @@ struct PFWorkoutExecutionCard: View {
             .task {
                 if model.snapshot == nil { await model.refreshIfStale() }
             }
-            .task(id: matchedID) {
+            .task(id: activityID) {
                 fetchFinished = false
-                guard let id = matchedID else {
+                guard let id = activityID else {
                     execution = nil
                     fetchFailed = false
                     // Only a real answer once the snapshot has loaded enough to say there is no match; otherwise this id is nil
@@ -187,10 +200,6 @@ struct PFWorkoutExecutionCard: View {
             }
     }
 
-    private var matchedID: String? {
-        model.snapshot.flatMap { PFWorkoutMatch.activity(startTs: startTs, in: $0) }?.id
-    }
-
     /// Mirrors `PFWorkoutCoachCard`'s own `content`: not configured, and an unreachable snapshot (`model.phase == .failed`), are
     /// terminal states too — neither should ever leave this stuck on "Loading the assessment.".
     @ViewBuilder private var content: some View {
@@ -206,10 +215,10 @@ struct PFWorkoutExecutionCard: View {
             } else if fetchFailed {
                 line("No assessment: PaceForge could not be reached.")
             }
-        } else if model.snapshot != nil, matchedID == nil {
+        } else if model.snapshot != nil, activityID == nil {
             // The snapshot has loaded and this workout genuinely has no PaceForge recording: nothing to show. Checked
-            // independently of `fetchFinished` because matchedID can stay nil (unchanged) across the snapshot arriving, which
-            // never re-runs a `.task(id: matchedID)` keyed on it — without this, that case would stay on "Loading" forever.
+            // independently of `fetchFinished` because activityID can stay nil (unchanged) across the snapshot arriving, which
+            // never re-runs a `.task(id: activityID)` keyed on it — without this, that case would stay on "Loading" forever.
             EmptyView()
         } else if case .failed = model.phase {
             line("No assessment: PaceForge could not be reached.")

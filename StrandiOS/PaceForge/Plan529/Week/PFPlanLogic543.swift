@@ -39,6 +39,12 @@ enum PFPlanRow543 {
 
     static func isDone(_ item: PFPlanWeekDoc.Item) -> Bool { ["done", "partial"].contains(item.status ?? "") }
 
+    /// The Garmin recording a finished session opens the results of; nil for a session still to do or one with no recording.
+    static func resultsActivityID(_ item: PFPlanWeekDoc.Item) -> String? {
+        guard isDone(item), let id = item.activityId, !id.isEmpty, id.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return id
+    }
+
     static func isSession(_ item: PFPlanWeekDoc.Item) -> Bool { (item.kind ?? "session") == "session" }
 
     static func isCoach(_ item: PFPlanWeekDoc.Item) -> Bool { item.coachAssigned == true }
@@ -499,6 +505,8 @@ struct PFReportRow543: Equatable {
     let isCoach: Bool
     let sessionID: String?
     let activityID: String?
+    /// Set when the session is done and has a recording: the row opens its results, not the session screen.
+    let resultsActivityID: String?
 
     /// "Run test, from your coach, done".
     var sentence: String {
@@ -516,7 +524,7 @@ enum PFReportSessions543 {
                 if state == "To do" { state = "Not done" }
                 out.append(PFReportRow543(title: PFPlanRow543.clean(item.title) ?? "Session", day: PFPlanRow543.dayName(day.dow),
                                           state: state, isCoach: PFPlanRow543.isCoach(item), sessionID: item.sessionId,
-                                          activityID: item.activityId))
+                                          activityID: item.activityId, resultsActivityID: PFPlanRow543.resultsActivityID(item)))
             }
         }
         return out.filter { $0.isCoach } + out.filter { !$0.isCoach }

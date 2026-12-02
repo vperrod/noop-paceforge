@@ -86,6 +86,7 @@ struct PFResultsSheet: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
+                .containerIdentifier("pf-results-sheet")
             }
             .background(StrandPalette.surfaceBase.ignoresSafeArea())
             .navigationTitle(workout.name ?? "Session")
@@ -160,6 +161,8 @@ struct PFResultsSheet: View {
             PFRaceLossesCard(race: race)
             PFRaceSegmentsCard(race: race)
         }
+        // What was asked against what was done, piece by piece: straight after the summary, before the coach's reading of it.
+        if race == nil, let id = activeActivityID, PFActivityEditRules.recordingID(id) != nil { PFActivityExecutionCard(activityID: id) }
         coachCard(results.analysis)
         if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
             Button { managesManual = true } label: {

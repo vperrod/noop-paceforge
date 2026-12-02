@@ -242,9 +242,12 @@ struct PFWeekItemCard529: View {
         return item.sessionId.map { "pf-workout-\($0)" } ?? "plan529-open-\(key)"
     }
 
-    /// A session opens its own screen (planned or finished); a race or a recording without a session opens the results sheet.
+    /// A finished session with a recording opens its results (every metric and the asked-against-did table); a session still to do opens its
+    /// own screen; a race or a recording without a session opens the results sheet.
     private func open() {
-        if kind == "session", let id = item.sessionId {
+        if kind == "session", let id = PFPlanRow543.resultsActivityID(item) {
+            hooks.openResults(PFResultsTarget529(id: id, title: item.title, date: date))
+        } else if kind == "session", let id = item.sessionId {
             hooks.openSession(id)
         } else if let id = item.activityId {
             hooks.openResults(PFResultsTarget529(id: id, title: item.title, date: date, isRace: kind == "race"))

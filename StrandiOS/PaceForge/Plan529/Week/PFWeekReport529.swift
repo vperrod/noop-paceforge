@@ -196,7 +196,8 @@ struct PFWeekReport529: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { offset, row in
                     if offset > 0 { PFDivider529() }
                     Button {
-                        if let id = row.sessionID { hooks.openSession(id) }
+                        if let id = row.resultsActivityID { hooks.openResults(PFResultsTarget529(id: id, title: row.title, date: nil)) }
+                        else if let id = row.sessionID { hooks.openSession(id) }
                         else if let activity = row.activityID { hooks.openResults(PFResultsTarget529(id: activity, title: row.title, date: nil)) }
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
