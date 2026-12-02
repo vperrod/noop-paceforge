@@ -375,9 +375,10 @@ private struct SixRingCell: View {
     }
 
     private var dial: some View {
+        // WHOOP-matched filled ring (2026-12-01 Home re-skin): this is the Home six-ring hero's only caller.
         RingDial(fraction: isHidden ? 0 : spec.fraction, color: spec.color, valueText: isHidden ? "\u{2022}\u{2022}" : spec.valueText,
                  unitText: isHidden ? nil : spec.unitText, target: isHidden ? nil : spec.target,
-                 diameter: SixRingsLayout.diameter, accessibilityName: spec.name)
+                 diameter: SixRingsLayout.diameter, accessibilityName: spec.name, filled: true)
     }
 
     @ViewBuilder private var ring: some View {

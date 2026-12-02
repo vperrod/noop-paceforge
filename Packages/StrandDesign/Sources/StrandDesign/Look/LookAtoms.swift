@@ -142,6 +142,13 @@ public struct MonitorTile: View {
         case text(String)
     }
 
+    /// Opt-in WHOOP-matched chrome (2026-12-01 Home re-skin): dark card + bigger corner radius instead of
+    /// the standard tile fill. Defaults to `.standard` so every other MonitorTile caller (the Health tile,
+    /// the daily-intel previews) is unchanged.
+    public enum CardStyle: Equatable {
+        case standard, lookMatched
+    }
+
     public var title: String
     public var badge: Badge
     public var badgeForeground: Color
@@ -149,10 +156,12 @@ public struct MonitorTile: View {
     public var status: String
     public var statusColor: Color
     public var detail: String
+    public var cardStyle: CardStyle
     public var action: (() -> Void)?
 
     public init(title: String, badge: Badge, badgeForeground: Color, badgeBackground: Color,
-                status: String, statusColor: Color, detail: String, action: (() -> Void)? = nil) {
+                status: String, statusColor: Color, detail: String, cardStyle: CardStyle = .standard,
+                action: (() -> Void)? = nil) {
         self.title = title
         self.badge = badge
         self.badgeForeground = badgeForeground
@@ -160,6 +169,7 @@ public struct MonitorTile: View {
         self.status = status
         self.statusColor = statusColor
         self.detail = detail
+        self.cardStyle = cardStyle
         self.action = action
     }
 
@@ -207,7 +217,11 @@ public struct MonitorTile: View {
         .padding(.horizontal, 16)
         .padding(.top, 16)
         .frame(maxWidth: .infinity, minHeight: 92, maxHeight: 92, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.tile))
+        .background(
+            RoundedRectangle(cornerRadius: cardStyle == .lookMatched ? NoopLook.Metric.lookMatchedCardRadius : NoopLook.Metric.tileRadius,
+                             style: .continuous)
+                .fill(cardStyle == .lookMatched ? NoopLook.lookMatchedTile : NoopLook.tile)
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(status). \(detail)")
     }
