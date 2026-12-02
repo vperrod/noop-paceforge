@@ -216,12 +216,13 @@ extension PFWorkoutStory.Block {
         if let voCm { parts.append("oscillation " + PFFormat.oneDecimal(voCm) + " cm") }
         if let vrPct { parts.append("ratio " + PFFormat.oneDecimal(vrPct) + " %") }
         if let powerW { parts.append("power \(Safe.int(powerW)) W") }
+        if kind == "round", let restTo { parts.append("low in rest \(Safe.int(restTo))") }
         return parts.joined(separator: " \u{00B7} ")
     }
 
-    /// "127 \u{2192} 113" for a rest piece: the heart rate at its start and the lowest in it.
+    /// "HR 127 \u{2192} 113" for a rest piece: the heart rate at its start and the lowest in it. A round shows its low in the numbers line.
     var restText: String? {
-        guard let restFrom, let restTo else { return nil }
+        guard kind != "round", let restFrom, let restTo else { return nil }
         return "HR \(Safe.int(restFrom)) \u{2192} \(Safe.int(restTo))"
     }
 }
@@ -264,9 +265,11 @@ final class PFWorkoutStoryLoader: ObservableObject {
 
     func load(_ activityID: String?) async {
         guard PFAPI.isConfigured else { phase = .notConfigured; return }
-        guard let id = activityID, PFActivityEditRules.recordingID(id) != nil else { phase = .idle; return }
+        // Ids follow /session-execution, so they are not only digits; the query keeps whatever the server named.
+        guard let id = activityID?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
+              let query = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { phase = .idle; return }
         phase = .loading
-        let fetched = await PFAPI.fetchDoc("api/workout-story?activity_id=\(id)")
+        let fetched = await PFAPI.fetchDoc("api/workout-story?activity_id=\(query)")
         // A cancelled fetch belongs to an id that is already stale; the newer one sets the state.
         guard !Task.isCancelled else { return }
         if let story = PFWorkoutStory.parse(fetched.data) {
@@ -530,7 +533,16 @@ struct PFStoryHRChart: View {
         let endMin: Double
     }
 
-    private var points: [PFWorkoutStory.Point] { Self.thinned(story.hrPoints) }
+    /// The trace in runs: a stretch where the watch recorded nothing starts a new run, so the line breaks there instead of crossing it.
+    private var runs: [(run: Int, t: Double, v: Double)] {
+        var run = 0
+        var previous: Double?
+        return Self.thinned(story.hrPoints).map { p -> (run: Int, t: Double, v: Double) in
+            if let previous, p.t - previous > 20 { run += 1 }
+            previous = p.t
+            return (run: run, t: p.t, v: p.v)
+        }
+    }
     private var floors: [PFWorkoutStory.ZoneEdge] { story.zones.filter { $0.zone == 3 || $0.zone == 4 } }
 
     private var total: Double {
@@ -548,7 +560,8 @@ struct PFStoryHRChart: View {
     }
 
     var body: some View {
-        let values = points.map(\.v)
+        let trace = runs
+        let values = trace.map(\.v)
         let lo = ((values.min() ?? 60) - 6).rounded(.down)
         let hi = (max(values.max() ?? 180, floors.map(\.low).max() ?? 0) + 8).rounded(.up)
         Chart {
@@ -565,8 +578,8 @@ struct PFStoryHRChart: View {
                         }
                     }
             }
-            ForEach(Array(points.enumerated()), id: \.offset) { _, p in
-                LineMark(x: .value("Minutes", p.t / 60), y: .value("Heart rate", p.v))
+            ForEach(Array(trace.enumerated()), id: \.offset) { _, p in
+                LineMark(x: .value("Minutes", p.t / 60), y: .value("Heart rate", p.v), series: .value("Run", p.run))
                     .foregroundStyle(PFColor.critical)
                     .interpolationMethod(.monotone)
                     .lineStyle(StrokeStyle(lineWidth: 2))

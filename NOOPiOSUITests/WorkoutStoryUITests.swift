@@ -81,6 +81,7 @@ final class WorkoutStoryUITests: XCTestCase {
         openResults(of: "s-tue", in: app)
         XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "A round should be listed.")
         XCTAssertTrue(app.element("pf-story-row-2").exists, "The rest between rounds should be listed.")
+        XCTAssertTrue(app.element("pf-story-row-6").exists, "A set the trace cannot place should still be listed.")
         XCTAssertTrue(app.element("pf-story-log").exists, "What the athlete logged should show.")
         XCTAssertFalse(app.element("pf-story-technique").exists, "A strength session has no running technique.")
         XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
