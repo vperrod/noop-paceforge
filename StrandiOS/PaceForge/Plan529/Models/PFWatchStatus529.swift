@@ -19,7 +19,7 @@ struct PFWatchStatusDoc: Codable, Equatable {
         /// not_sent | sent_to_connect | on_watch | blocked_by_allowlist | failed
         var state: String?
         var reason: String?
-        /// `garmin_library_readback` on an `on_watch` session.
+        /// `garmin_calendar_readback` (formerly `garmin_library_readback`) on an `on_watch` session.
         var evidence: String?
     }
 
@@ -46,7 +46,7 @@ enum PFWatchStatus529 {
         switch session.state ?? "" {
         case "on_watch":
             // "On your watch" needs the read-back as evidence; without it the honest line is the one for a session Garmin Connect holds.
-            guard session.evidence == "garmin_library_readback" else { return sentToConnect }
+            guard let evidence = session.evidence, ["garmin_calendar_readback", "garmin_library_readback"].contains(evidence) else { return sentToConnect }
             return Line(text: "On your watch", detail: nil, tone: .onWatch)
         case "sent_to_connect":
             return sentToConnect
