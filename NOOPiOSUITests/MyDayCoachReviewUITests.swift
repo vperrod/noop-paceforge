@@ -42,7 +42,6 @@ final class MyDayCoachReviewUITests: XCTestCase {
         let toggle = element(app, "pf-story-review-toggle")
         XCTAssertTrue(toggle.waitForExistence(timeout: 10), "The written review should sit behind a \"Full coach review\" toggle.")
         XCTAssertFalse(text(app, containing: "keep the first kilometre easier").exists, "The written review should start collapsed.")
-        for _ in 0..<8 where !toggle.isHittable { app.swipeDown() }
         toggle.tap()
         XCTAssertTrue(text(app, containing: "keep the first kilometre easier").waitForExistence(timeout: 10),
                       "The coach's written analysis should show once the review is opened.")
