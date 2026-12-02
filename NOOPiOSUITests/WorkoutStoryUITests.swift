@@ -76,16 +76,21 @@ final class WorkoutStoryUITests: XCTestCase {
         attach(app, "E Run results, review open")
     }
 
-    func testAStrengthFinisherShowsRoundsAndTheLog() throws {
+    /// A class or strength session is not segmented with confidence: the server sends no pieces, readouts or headline. The screen shows the
+    /// heart-rate trace unshaded, no piece rows and no chip, and keeps the review, what went well and the strength log.
+    func testAStrengthSessionWithoutPiecesShowsTheTraceTheReviewAndTheLog() throws {
         let app = try launch(["-PaceForgeStrengthNotRace"])
         openResults(of: "s-tue", in: app)
-        XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "A round should be listed.")
-        XCTAssertTrue(app.element("pf-story-row-2").exists, "The rest between rounds should be listed.")
-        XCTAssertTrue(app.element("pf-story-row-6").exists, "A set the trace cannot place should still be listed.")
-        XCTAssertTrue(app.element("pf-story-log").exists, "What the athlete logged should show.")
+        XCTAssertTrue(app.element("pf-story-verdict").waitForExistence(timeout: 30), "The coach's verdict should show.")
+        XCTAssertTrue(app.element("pf-story-review-toggle").exists, "The full review should still sit behind its toggle.")
+        XCTAssertTrue(app.element("pf-story-well").exists, "What went well / what didn't should still show.")
+        XCTAssertTrue(app.element("pf-story-hr-chart").exists, "The heart-rate trace should still show.")
+        XCTAssertFalse(app.element("pf-story-chip").exists, "No headline means no chip.")
+        XCTAssertFalse(app.element("pf-story-row-0").exists, "No pieces means no piece rows.")
+        XCTAssertFalse(app.element("pf-story-readout-rest_drops").exists, "No readouts should be listed.")
         XCTAssertFalse(app.element("pf-story-technique").exists, "A strength session has no running technique.")
         XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
-        attach(app, "F Strength heart-rate chart with rounds")
+        attach(app, "F Strength heart-rate chart without pieces")
         XCTAssertTrue(reveal(app.element("pf-story-log"), in: app), "The log should scroll into view.")
         attach(app, "G Strength log")
     }
