@@ -85,6 +85,7 @@ struct ScreenScaffold: View {
 
     /// A screen asking this scaffold to scroll to one of its views by id (the Coach's "Ask the coach about this").
     @Environment(\.scaffoldScrollRequest) private var scrollRequest
+    @Environment(\.scaffoldPinsTop) private var pinsTop
 
     var body: some View {
         if isEmbedded {
@@ -124,9 +125,7 @@ struct ScreenScaffold: View {
         // permits horizontal bounce when content genuinely overflows the width (it does not here, the column
         // is width-capped), so the spurious horizontal rubber-band that caused the sideways drift is gone.
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        #if DEBUG
-        .modifier(DiagTopAnchor())
-        #endif
+        .modifier(PinsTopUntilScrolled(isOn: pinsTop))
         #endif
         // The flat canvas, plus an optional full-bleed TOP backdrop (Today's day-cycle scene) drawn behind
         // the scroll content — edge-to-edge under the status bar. The scene is CONFINED to the header+hero
@@ -327,10 +326,20 @@ private struct ScaffoldScrollRequestKey: EnvironmentKey {
     static let defaultValue = ScaffoldScrollRequest()
 }
 
+private struct ScaffoldPinsTopKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var scaffoldScrollRequest: ScaffoldScrollRequest {
         get { self[ScaffoldScrollRequestKey.self] }
         set { self[ScaffoldScrollRequestKey.self] = newValue }
+    }
+
+    /// A screen whose cards load in above content that is already on screen asks the scaffold to stay at the top until the reader scrolls.
+    var scaffoldPinsTop: Bool {
+        get { self[ScaffoldPinsTopKey.self] }
+        set { self[ScaffoldPinsTopKey.self] = newValue }
     }
 
     var scrollToTopSignal: Int {
@@ -353,15 +362,31 @@ extension EnvironmentValues {
     }
 }
 
-#if os(iOS) && DEBUG
-/// DEBUG-only candidate for the detail-sheet drift: pins the scroll view's default anchor to the top when launched with `-DiagScrollAnchorTop`.
-private struct DiagTopAnchor: ViewModifier {
+#if os(iOS)
+/// Keeps a scroll view at its top edge while its content grows, until the reader scrolls it. Without this, cards that arrive above content
+/// already on screen (the workout detail's story) push the screen part-way down as it opens. Off unless `scaffoldPinsTop` is set.
+private struct PinsTopUntilScrolled: ViewModifier {
+    let isOn: Bool
+
     @ViewBuilder func body(content: Content) -> some View {
-        if ProcessInfo.processInfo.arguments.contains("-DiagScrollAnchorTop") {
-            content.defaultScrollAnchor(.top)
+        if isOn, #available(iOS 18.0, *) {
+            content.modifier(PinnedToTop())
         } else {
             content
         }
+    }
+}
+
+@available(iOS 18.0, *)
+private struct PinnedToTop: ViewModifier {
+    @State private var position = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.height }) { _, _ in
+                if !position.isPositionedByUser { position.scrollTo(edge: .top) }
+            }
     }
 }
 #endif

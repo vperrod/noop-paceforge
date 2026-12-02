@@ -89,7 +89,7 @@ struct WorkoutDetailView: View {
                        topBackground: liquidScaffoldSky()) {
             headerCard
             #if os(iOS)
-            if !PFDiag.storyHidden { PFWorkoutStoryStack(startTs: row.startTs) }
+            PFWorkoutStoryStack(startTs: row.startTs)
             #endif
             statStrip
             routeCard
@@ -102,6 +102,8 @@ struct WorkoutDetailView: View {
                 unavailableEffortCard
             }
         }
+        // The story's cards load in above content already on screen; stay at the top until the reader scrolls.
+        .environment(\.scaffoldPinsTop, true)
         .toolbar {
             // A Done affordance for the sheet on both platforms (iOS gets the grabber too).
             ToolbarItem(placement: .cancellationAction) {

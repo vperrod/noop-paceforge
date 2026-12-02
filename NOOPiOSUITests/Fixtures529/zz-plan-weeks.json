@@ -2392,6 +2392,10 @@
           {
             "kind": "session",
             "session_id": "s-wed",
+            "linkable_recordings": [
+              {"activity_id": "9000000031", "start": "12:00", "minutes": 45, "name": "Synthetic lunchtime run", "sport": "running"},
+              {"activity_id": "9000000032", "start": "18:30", "minutes": 30, "name": "Synthetic evening jog", "sport": "running"}
+            ],
             "title": "Synthetic 4 x 800 m",
             "minutes": 55,
             "effort": "hard",

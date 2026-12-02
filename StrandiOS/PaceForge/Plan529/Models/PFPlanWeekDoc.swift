@@ -227,6 +227,36 @@ struct PFPlanWeekDoc: Codable, Equatable {
         var minutesChoice: Int?
         var effortEstimated: Bool?
         var minutesEstimated: Bool?
+        /// Recordings of the session's day that no session has, on a session that is not done (the server leaves the key out otherwise).
+        var linkableRecordings: [LinkableRecording]?
+    }
+
+    /// One recording the athlete can link to a session that is not done: its id, local start "HH:MM", whole minutes, title and sport.
+    struct LinkableRecording: Codable, Equatable {
+        var activityId: String?
+        var start: String?
+        var minutes: Int?
+        var name: String?
+        var sport: String?
+
+        private enum CodingKeys: String, CodingKey { case activityId, start, minutes, name, sport }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            if let text = try? c.decode(String.self, forKey: .activityId) {
+                activityId = text
+            } else if let number = try? c.decode(Int.self, forKey: .activityId) {
+                activityId = String(number)
+            }
+            start = try? c.decode(String.self, forKey: .start)
+            if let whole = try? c.decode(Int.self, forKey: .minutes) {
+                minutes = whole
+            } else if let fraction = try? c.decode(Double.self, forKey: .minutes), fraction.isFinite {
+                minutes = Int(fraction.rounded())
+            }
+            name = try? c.decode(String.self, forKey: .name)
+            sport = try? c.decode(String.self, forKey: .sport)
+        }
     }
 
     /// One numbered piece of a workout: "Warm-up 2 km", its detail, its effort word and the band the Coach will judge it against.

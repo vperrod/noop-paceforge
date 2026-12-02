@@ -6,28 +6,6 @@ import StrandDesign
 // collapsed, what went well and what did not, the heart-rate trace with the planned pieces laid on it, a list of those pieces, the
 // readouts and limits, running technique and the strength log. Everything comes from `GET api/workout-story?activity_id=`.
 
-/// DEBUG-only switches for the detail-sheet drift diagnosis; release builds never read them.
-enum PFDiag {
-    static var storyHidden: Bool { flag("-DiagStoryHidden") }
-    static var noCharts: Bool { flag("-DiagStoryNoCharts") }
-    static var coachOnly: Bool { flag("-DiagCoachOnly") }
-    static var cardsOnly: Bool { flag("-DiagCardsOnly") }
-    static var noLoadingLine: Bool { flag("-DiagNoLoadingLine") }
-    static var noWell: Bool { flag("-DiagNoWell") }
-    static var noWorkoutCard: Bool { flag("-DiagNoWorkoutCard") }
-    static var noRows: Bool { flag("-DiagNoRows") }
-    static var noReadouts: Bool { flag("-DiagNoReadouts") }
-    static var storyDelay: Bool { flag("-DiagStoryDelay") }
-
-    private static func flag(_ name: String) -> Bool {
-        #if DEBUG
-        return ProcessInfo.processInfo.arguments.contains(name)
-        #else
-        return false
-        #endif
-    }
-}
-
 // MARK: Model
 
 struct PFWorkoutStory {
@@ -291,7 +269,6 @@ final class PFWorkoutStoryLoader: ObservableObject {
         guard let id = activityID?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
               let query = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { phase = .idle; return }
         phase = .loading
-        if PFDiag.storyDelay { try? await Task.sleep(nanoseconds: 2_500_000_000) }
         let fetched = await PFAPI.fetchDoc("api/workout-story?activity_id=\(query)")
         // A cancelled fetch belongs to an id that is already stale; the newer one sets the state.
         guard !Task.isCancelled else { return }
@@ -447,9 +424,9 @@ struct PFStoryWorkoutCard: View {
             PFCard("The workout, on your heart rate", icon: "waveform.path.ecg") {
                 VStack(alignment: .leading, spacing: 14) {
                     if story.hrPoints.count >= 3 { PFStoryHRChart(story: story) }
-                    if !story.blocks.isEmpty, !PFDiag.noRows { pieces }
-                    if !story.readouts.isEmpty, !PFDiag.noReadouts { readouts }
-                    if !story.limits.isEmpty, !PFDiag.noReadouts { limits }
+                    if !story.blocks.isEmpty { pieces }
+                    if !story.readouts.isEmpty { readouts }
+                    if !story.limits.isEmpty { limits }
                 }
             }
             .containerIdentifier("pf-story")
@@ -583,14 +560,6 @@ struct PFStoryHRChart: View {
     }
 
     var body: some View {
-        if PFDiag.noCharts {
-            Color.clear.frame(height: 210).accessibilityIdentifier("pf-story-hr-chart")
-        } else {
-            chart
-        }
-    }
-
-    @ViewBuilder private var chart: some View {
         let trace = runs
         let values = trace.map(\.v)
         let lo = ((values.min() ?? 60) - 6).rounded(.down)
@@ -735,22 +704,18 @@ private struct PFStorySparkline: View {
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
             }
-            if PFDiag.noCharts {
-                Color.clear.frame(height: 56)
-            } else {
-                Chart {
-                    ForEach(Array(points.enumerated()), id: \.offset) { _, p in
-                        LineMark(x: .value("Minutes", p.t / 60), y: .value(channel.title, p.v))
-                            .foregroundStyle(PFWeekColor529.blue)
-                            .interpolationMethod(.monotone)
-                            .lineStyle(StrokeStyle(lineWidth: 1.5))
-                    }
+            Chart {
+                ForEach(Array(points.enumerated()), id: \.offset) { _, p in
+                    LineMark(x: .value("Minutes", p.t / 60), y: .value(channel.title, p.v))
+                        .foregroundStyle(PFWeekColor529.blue)
+                        .interpolationMethod(.monotone)
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
                 }
-                .chartYScale(domain: (low - pad)...(high + pad))
-                .chartXAxis(.hidden)
-                .chartYAxis(.hidden)
-                .frame(height: 56)
             }
+            .chartYScale(domain: (low - pad)...(high + pad))
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .frame(height: 56)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("pf-story-technique-\(channel.key)")
@@ -804,19 +769,17 @@ struct PFStoryMainCards: View {
     var body: some View {
         switch phase {
         case .loading:
-            if !PFDiag.noLoadingLine {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Loading the workout story.")
-                        .font(StrandFont.subhead)
-                        .foregroundStyle(StrandPalette.textSecondary)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("pf-story-loading")
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Loading the workout story.")
+                    .font(StrandFont.subhead)
+                    .foregroundStyle(StrandPalette.textSecondary)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("pf-story-loading")
         case .ready(let story):
-            if !PFDiag.noWell, let review = story.review { PFStoryWellCard(review: review) }
-            if !PFDiag.noWorkoutCard { PFStoryWorkoutCard(story: story) }
+            if let review = story.review { PFStoryWellCard(review: review) }
+            PFStoryWorkoutCard(story: story)
         default:
             EmptyView()
         }
