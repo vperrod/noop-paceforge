@@ -13,6 +13,11 @@ enum PFDiag {
     static var coachOnly: Bool { flag("-DiagCoachOnly") }
     static var cardsOnly: Bool { flag("-DiagCardsOnly") }
     static var noLoadingLine: Bool { flag("-DiagNoLoadingLine") }
+    static var noWell: Bool { flag("-DiagNoWell") }
+    static var noWorkoutCard: Bool { flag("-DiagNoWorkoutCard") }
+    static var noRows: Bool { flag("-DiagNoRows") }
+    static var noReadouts: Bool { flag("-DiagNoReadouts") }
+    static var storyDelay: Bool { flag("-DiagStoryDelay") }
 
     private static func flag(_ name: String) -> Bool {
         #if DEBUG
@@ -286,6 +291,7 @@ final class PFWorkoutStoryLoader: ObservableObject {
         guard let id = activityID?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
               let query = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { phase = .idle; return }
         phase = .loading
+        if PFDiag.storyDelay { try? await Task.sleep(nanoseconds: 2_500_000_000) }
         let fetched = await PFAPI.fetchDoc("api/workout-story?activity_id=\(query)")
         // A cancelled fetch belongs to an id that is already stale; the newer one sets the state.
         guard !Task.isCancelled else { return }
@@ -441,9 +447,9 @@ struct PFStoryWorkoutCard: View {
             PFCard("The workout, on your heart rate", icon: "waveform.path.ecg") {
                 VStack(alignment: .leading, spacing: 14) {
                     if story.hrPoints.count >= 3 { PFStoryHRChart(story: story) }
-                    if !story.blocks.isEmpty { pieces }
-                    if !story.readouts.isEmpty { readouts }
-                    if !story.limits.isEmpty { limits }
+                    if !story.blocks.isEmpty, !PFDiag.noRows { pieces }
+                    if !story.readouts.isEmpty, !PFDiag.noReadouts { readouts }
+                    if !story.limits.isEmpty, !PFDiag.noReadouts { limits }
                 }
             }
             .containerIdentifier("pf-story")
@@ -809,8 +815,8 @@ struct PFStoryMainCards: View {
                 .accessibilityIdentifier("pf-story-loading")
             }
         case .ready(let story):
-            if let review = story.review { PFStoryWellCard(review: review) }
-            PFStoryWorkoutCard(story: story)
+            if !PFDiag.noWell, let review = story.review { PFStoryWellCard(review: review) }
+            if !PFDiag.noWorkoutCard { PFStoryWorkoutCard(story: story) }
         default:
             EmptyView()
         }

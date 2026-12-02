@@ -42,11 +42,13 @@ final class WorkoutDetailDriftDiagUITests: XCTestCase {
 
     func testDriftFull() throws { try run("full", []) }
 
-    func testDriftCoachOnly() throws { try run("coachonly", ["-DiagCoachOnly"]) }
+    func testDriftNoWell() throws { try run("nowell", ["-DiagNoWell"]) }
 
-    func testDriftCardsOnly() throws { try run("cardsonly", ["-DiagCardsOnly"]) }
+    func testDriftNoWorkoutCard() throws { try run("noworkoutcard", ["-DiagNoWorkoutCard"]) }
 
-    func testDriftNoLoadingLine() throws { try run("noloading", ["-DiagNoLoadingLine"]) }
+    func testDriftNoRows() throws { try run("norows", ["-DiagNoRows"]) }
 
-    func testDriftScrollAnchorTop() throws { try run("anchortop", ["-DiagScrollAnchorTop"]) }
+    func testDriftNoReadouts() throws { try run("noreadouts", ["-DiagNoReadouts"]) }
+
+    func testDriftStoryDelayed() throws { try run("delayed", ["-DiagStoryDelay"]) }
 }
