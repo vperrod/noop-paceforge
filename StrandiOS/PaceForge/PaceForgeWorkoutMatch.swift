@@ -99,9 +99,11 @@ struct PFWorkoutStoryStack: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            coach.containerIdentifier("workout-coach-review")
-            PFStoryMainCards(phase: story.phase)
-            PFStoryExtraCards(phase: story.phase)
+            if !PFDiag.cardsOnly { coach.containerIdentifier("workout-coach-review") }
+            if !PFDiag.coachOnly {
+                PFStoryMainCards(phase: story.phase)
+                PFStoryExtraCards(phase: story.phase)
+            }
         }
         .task {
             if model.snapshot == nil { await model.refreshIfStale() }

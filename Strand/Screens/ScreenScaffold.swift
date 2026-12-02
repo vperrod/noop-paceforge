@@ -124,6 +124,9 @@ struct ScreenScaffold: View {
         // permits horizontal bounce when content genuinely overflows the width (it does not here, the column
         // is width-capped), so the spurious horizontal rubber-band that caused the sideways drift is gone.
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        #if DEBUG
+        .modifier(DiagTopAnchor())
+        #endif
         #endif
         // The flat canvas, plus an optional full-bleed TOP backdrop (Today's day-cycle scene) drawn behind
         // the scroll content — edge-to-edge under the status bar. The scene is CONFINED to the header+hero
@@ -349,3 +352,16 @@ extension EnvironmentValues {
         set { self[ScreenScaffoldEmbeddedKey.self] = newValue }
     }
 }
+
+#if os(iOS) && DEBUG
+/// DEBUG-only candidate for the detail-sheet drift: pins the scroll view's default anchor to the top when launched with `-DiagScrollAnchorTop`.
+private struct DiagTopAnchor: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if ProcessInfo.processInfo.arguments.contains("-DiagScrollAnchorTop") {
+            content.defaultScrollAnchor(.top)
+        } else {
+            content
+        }
+    }
+}
+#endif

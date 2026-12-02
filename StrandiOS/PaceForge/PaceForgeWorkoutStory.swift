@@ -10,6 +10,9 @@ import StrandDesign
 enum PFDiag {
     static var storyHidden: Bool { flag("-DiagStoryHidden") }
     static var noCharts: Bool { flag("-DiagStoryNoCharts") }
+    static var coachOnly: Bool { flag("-DiagCoachOnly") }
+    static var cardsOnly: Bool { flag("-DiagCardsOnly") }
+    static var noLoadingLine: Bool { flag("-DiagNoLoadingLine") }
 
     private static func flag(_ name: String) -> Bool {
         #if DEBUG
@@ -795,14 +798,16 @@ struct PFStoryMainCards: View {
     var body: some View {
         switch phase {
         case .loading:
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("Loading the workout story.")
-                    .font(StrandFont.subhead)
-                    .foregroundStyle(StrandPalette.textSecondary)
+            if !PFDiag.noLoadingLine {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Loading the workout story.")
+                        .font(StrandFont.subhead)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pf-story-loading")
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("pf-story-loading")
         case .ready(let story):
             if let review = story.review { PFStoryWellCard(review: review) }
             PFStoryWorkoutCard(story: story)

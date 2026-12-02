@@ -77,9 +77,11 @@ struct WorkoutDetailView: View {
     var body: some View {
         ScreenScaffold(title: "\(WorkoutSource.displaySport(row.sport))",
                        subtitle: "\(dateLabel(row.startTs))",
-                       // Not lazy: the story's tall chart-and-rows card inside a LazyVStack made the sheet open scrolled
-                       // down and keep drifting; the eager column opens at the top and stays there.
-                       lazy: false,
+                       // PERF: chart/map-heavy column (a MapKit route map, the session HR curve, the
+                       // zone-split chart and the effort card). The LazyVStack path builds the off-screen
+                       // ones on demand — byte-identical layout — so a tall detail doesn't materialise the
+                       // map + both charts before the header is even on screen.
+                       lazy: true,
                        // The day-of-sky liquid backdrop, matching the Workouts list this detail opens from
                        // and every other liquid screen. Fixed and full-bleed; it does not scroll. This
                        // screen is presented in a sheet wrapped in a NavigationStack by WorkoutsView, so it

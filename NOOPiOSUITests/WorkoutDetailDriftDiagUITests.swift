@@ -8,7 +8,8 @@ final class WorkoutDetailDriftDiagUITests: XCTestCase {
         let values = (0..<bars.count).map { "\(bars.element(boundBy: $0).frame.minY):\(bars.element(boundBy: $0).value ?? "?")" }
         let toggle = app.descendants(matching: .any).matching(identifier: "pf-story-review-toggle").firstMatch
         let done = app.buttons["Done"].firstMatch
-        print("DIAG \(variant) t=\(second)s scrollbars=\(values) toggleExists=\(toggle.exists) toggleFrame=\(toggle.exists ? "\(toggle.frame)" : "-") doneFrame=\(done.frame)")
+        let title = app.staticTexts["Running"].firstMatch
+        print("DIAG \(variant) t=\(second)s runningTitleY=\(title.exists ? "\(title.frame.minY)" : "-") scrollbars=\(values) toggleExists=\(toggle.exists) toggleFrame=\(toggle.exists ? "\(toggle.frame)" : "-") doneFrame=\(done.frame)")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "diag \(variant) t=\(second)s"
         shot.lifetime = .keepAlways
@@ -39,9 +40,13 @@ final class WorkoutDetailDriftDiagUITests: XCTestCase {
         app.terminate()
     }
 
-    func testDriftWithTheFullStory() throws { try run("full", []) }
+    func testDriftFull() throws { try run("full", []) }
 
-    func testDriftWithoutCharts() throws { try run("nocharts", ["-DiagStoryNoCharts"]) }
+    func testDriftCoachOnly() throws { try run("coachonly", ["-DiagCoachOnly"]) }
 
-    func testDriftWithoutTheStory() throws { try run("hidden", ["-DiagStoryHidden"]) }
+    func testDriftCardsOnly() throws { try run("cardsonly", ["-DiagCardsOnly"]) }
+
+    func testDriftNoLoadingLine() throws { try run("noloading", ["-DiagNoLoadingLine"]) }
+
+    func testDriftScrollAnchorTop() throws { try run("anchortop", ["-DiagScrollAnchorTop"]) }
 }
