@@ -87,7 +87,7 @@ struct WorkoutDetailView: View {
                        topBackground: liquidScaffoldSky()) {
             headerCard
             #if os(iOS)
-            PFWorkoutStoryStack(startTs: row.startTs)
+            if !PFDiag.storyHidden { PFWorkoutStoryStack(startTs: row.startTs) }
             #endif
             statStrip
             routeCard

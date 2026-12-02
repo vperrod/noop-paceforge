@@ -6,6 +6,20 @@ import StrandDesign
 // collapsed, what went well and what did not, the heart-rate trace with the planned pieces laid on it, a list of those pieces, the
 // readouts and limits, running technique and the strength log. Everything comes from `GET api/workout-story?activity_id=`.
 
+/// DEBUG-only switches for the detail-sheet drift diagnosis; release builds never read them.
+enum PFDiag {
+    static var storyHidden: Bool { flag("-DiagStoryHidden") }
+    static var noCharts: Bool { flag("-DiagStoryNoCharts") }
+
+    private static func flag(_ name: String) -> Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains(name)
+        #else
+        return false
+        #endif
+    }
+}
+
 // MARK: Model
 
 struct PFWorkoutStory {
@@ -560,6 +574,14 @@ struct PFStoryHRChart: View {
     }
 
     var body: some View {
+        if PFDiag.noCharts {
+            Color.clear.frame(height: 210).accessibilityIdentifier("pf-story-hr-chart")
+        } else {
+            chart
+        }
+    }
+
+    @ViewBuilder private var chart: some View {
         let trace = runs
         let values = trace.map(\.v)
         let lo = ((values.min() ?? 60) - 6).rounded(.down)
@@ -704,18 +726,22 @@ private struct PFStorySparkline: View {
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
             }
-            Chart {
-                ForEach(Array(points.enumerated()), id: \.offset) { _, p in
-                    LineMark(x: .value("Minutes", p.t / 60), y: .value(channel.title, p.v))
-                        .foregroundStyle(PFWeekColor529.blue)
-                        .interpolationMethod(.monotone)
-                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+            if PFDiag.noCharts {
+                Color.clear.frame(height: 56)
+            } else {
+                Chart {
+                    ForEach(Array(points.enumerated()), id: \.offset) { _, p in
+                        LineMark(x: .value("Minutes", p.t / 60), y: .value(channel.title, p.v))
+                            .foregroundStyle(PFWeekColor529.blue)
+                            .interpolationMethod(.monotone)
+                            .lineStyle(StrokeStyle(lineWidth: 1.5))
+                    }
                 }
+                .chartYScale(domain: (low - pad)...(high + pad))
+                .chartXAxis(.hidden)
+                .chartYAxis(.hidden)
+                .frame(height: 56)
             }
-            .chartYScale(domain: (low - pad)...(high + pad))
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .frame(height: 56)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("pf-story-technique-\(channel.key)")
