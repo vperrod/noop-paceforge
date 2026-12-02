@@ -90,8 +90,6 @@ enum PFAPI {
         ("-PaceForgeTodayCallMissing", "data/today-call.json", "data/today-call.missing.json"),
         // The synthetic strength session without its race stamp: a race has its own results layout and no workout story.
         ("-PaceForgeStrengthNotRace", "data/details/9000000002.json", "data/details/9000000002.plain.json"),
-        // A recording whose workout story is not available (available: false): the story cards stay hidden, the rest of the screen stays.
-        ("-PaceForgeStoryUnavailable", "api/workout-story?activity_id=9000000009", "api/workout-story?activity_id=9000000009.unavailable"),
     ]
     #endif
 

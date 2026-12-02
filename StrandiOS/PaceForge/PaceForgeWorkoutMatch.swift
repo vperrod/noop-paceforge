@@ -84,43 +84,36 @@ struct PFWorkoutResultsLink<Content: View>: View {
     }
 }
 
-/// The whole story of a strap or Garmin workout, drawn at the top of the workout detail (My Day, Workouts and Today all open that
-/// screen): the coach's verdict with the review collapsed, then, when PaceForge has the story, what went well, the heart-rate trace with
-/// the pieces laid on it, running technique and the strength log. It finds the PaceForge recording by start time, the same way Today
-/// does; a recording the coach is still reading says "Coach review pending", and a workout PaceForge has no recording of says so in one
-/// line. The story cards stay hidden when the story is not available or cannot be fetched.
-struct PFWorkoutStoryStack: View {
+/// The coach's review of a strap or Garmin workout, drawn at the top of the workout detail (My Day, Workouts and Today all open that
+/// screen). It finds the PaceForge recording by start time, the same way Today does, then shows the shared review card; a recording the
+/// coach is still reading says "Coach review pending", and a workout PaceForge has no recording of says so in one line.
+struct PFWorkoutCoachCard: View {
     let startTs: Int
     @ObservedObject private var model = PFUnified.model
-    @StateObject private var story = PFWorkoutStoryLoader()
     @State private var analysisID: String?
     @State private var markdown: String?
     @State private var analysisLoaded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            coach.containerIdentifier("workout-coach-review")
-            PFStoryMainCards(phase: story.phase)
-            PFStoryExtraCards(phase: story.phase)
-        }
-        .task {
-            if model.snapshot == nil { await model.refreshIfStale() }
-        }
-        .task(id: matchedID) {
-            guard let id = matchedID else { return }
-            analysisLoaded = false
-            markdown = await model.analysisText(for: id)
-            analysisID = id
-            analysisLoaded = true
-        }
-        .task(id: matchedID) { await story.load(matchedID) }
+        content
+            .containerIdentifier("workout-coach-review")
+            .task {
+                if model.snapshot == nil { await model.refreshIfStale() }
+            }
+            .task(id: matchedID) {
+                guard let id = matchedID else { return }
+                analysisLoaded = false
+                markdown = await model.analysisText(for: id)
+                analysisID = id
+                analysisLoaded = true
+            }
     }
 
     private var matchedID: String? {
         model.snapshot.flatMap { PFWorkoutMatch.activity(startTs: startTs, in: $0) }?.id
     }
 
-    @ViewBuilder private var coach: some View {
+    @ViewBuilder private var content: some View {
         if !PFAPI.isConfigured {
             line("No coach review: PaceForge is not set up on this phone.")
         } else if let snapshot = model.snapshot {
@@ -129,8 +122,8 @@ struct PFWorkoutStoryStack: View {
                 if headline == nil, !(analysisLoaded && analysisID == id) {
                     line("Loading the coach review.")
                 } else {
-                    PFCoachVerdictCard(story: story.story, markdown: analysisID == id ? markdown : nil, headline: headline,
-                                       completionAnalysis: nil, status: snapshot.analysisStatuses[id])
+                    PFCoachReviewCard(markdown: analysisID == id ? markdown : nil, headline: headline, completionAnalysis: nil,
+                                      status: snapshot.analysisStatuses[id])
                 }
             } else {
                 line("No coach review: PaceForge has no recording of this workout within 15 minutes of its start.")
@@ -148,6 +141,38 @@ struct PFWorkoutStoryStack: View {
                 .font(StrandFont.subhead)
                 .foregroundStyle(StrandPalette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// "Full workout analysis" on the workout detail, when PaceForge has a recording of the workout (found by start time, like the coach card):
+/// opens the results sheet for that recording, which carries the whole story. Nothing is drawn without a matching recording.
+struct PFFullAnalysisRow: View {
+    let startTs: Int
+    @ObservedObject private var model = PFUnified.model
+    @State private var target: PFResultsTarget529?
+
+    var body: some View {
+        if let snapshot = model.snapshot, let activity = PFWorkoutMatch.activity(startTs: startTs, in: snapshot) {
+            Button {
+                target = PFResultsTarget529(id: activity.id, title: activity.name)
+            } label: {
+                PFCard(String(localized: "Full workout analysis"), icon: "chart.xyaxis.line") {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("The heart rate with every piece, what went well, technique and the coach's full review.")
+                            .font(StrandFont.subhead)
+                            .foregroundStyle(StrandPalette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(StrandFont.scaled(13, weight: .semibold))
+                            .foregroundStyle(StrandPalette.textTertiary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("workout-full-analysis")
+            .pfResultsSheet529($target)
         }
     }
 }

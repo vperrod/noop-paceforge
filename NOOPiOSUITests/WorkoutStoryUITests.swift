@@ -1,8 +1,8 @@
 import XCTest
 
-/// The one full view of a finished workout: the verdict with its review collapsed, what went well, the heart-rate trace with
-/// the planned pieces, a list of those pieces, readouts, running technique and the strength log; the same on the results sheet and the
-/// workout detail. Synthetic fixture only (`Fixtures529/zzzz-558-workout-story.json`).
+/// The one full view of a finished workout on the results sheet: the verdict with its review collapsed, what went well, the heart-rate
+/// trace with the planned pieces, a list of those pieces, readouts, running technique and the strength log. The workout detail opens it
+/// from "Full workout analysis". Synthetic fixture only (`Fixtures529/zzzz-558-workout-story.json`).
 final class WorkoutStoryUITests: XCTestCase {
     private func launch(_ extra: [String] = [], myDay: Bool = false) throws -> XCUIApplication {
         let app = XCUIApplication()
@@ -95,7 +95,7 @@ final class WorkoutStoryUITests: XCTestCase {
         attach(app, "G Strength log")
     }
 
-    func testTheWorkoutDetailShowsTheSameStory() throws {
+    func testTheWorkoutDetailOpensAtTheTopAndItsFullAnalysisShowsTheStory() throws {
         let app = try launch(myDay: true)
         app.openChip("Health", "day")
         XCTAssertTrue(app.element("myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
@@ -103,16 +103,22 @@ final class WorkoutStoryUITests: XCTestCase {
         for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
         XCTAssertTrue(row.exists && row.isHittable, "The run should be listed on My Day.")
         row.tap()
-        XCTAssertTrue(app.element("pf-story-review-toggle").waitForExistence(timeout: 30), "The detail should carry the collapsed review.")
-        XCTAssertTrue(app.element("pf-story-review-toggle").isHittable, "The detail should open at the top, the verdict card on screen.")
-        attach(app, "H0 Workout detail as it opens")
-        XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "The detail should list the story's pieces.")
-        XCTAssertTrue(app.element("pf-story-readout-time_to_zone").exists, "The detail should carry the readouts.")
-        XCTAssertFalse(app.element("plan529-did-row-0").exists, "The separate asked-against-did table is gone.")
+        XCTAssertTrue(app.element("workout-coach-review").waitForExistence(timeout: 30), "The detail should carry the coach card.")
+        let verdict = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Synthetic My Day verdict")).firstMatch
+        XCTAssertTrue(verdict.waitForExistence(timeout: 20), "The coach's verdict should show.")
+        XCTAssertTrue(verdict.isHittable, "The detail should open at the top, the coach verdict on screen.")
         attach(app, "H Workout detail, top")
+        let full = app.element("workout-full-analysis")
+        XCTAssertTrue(full.waitForExistence(timeout: 20), "The detail should offer \"Full workout analysis\".")
+        XCTAssertTrue(full.isHittable, "The analysis row sits just under the coach card.")
+        full.tap()
+        XCTAssertTrue(app.element("pf-results-sheet").waitForExistence(timeout: 30), "The full analysis should open the results sheet.")
+        XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "The results should list the story's pieces.")
+        XCTAssertTrue(app.element("pf-story-readout-time_to_zone").exists, "The results should carry the readouts.")
+        attach(app, "I Full analysis results, top")
         XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The chart should scroll into view.")
-        attach(app, "I Workout detail, chart")
+        attach(app, "J Full analysis results, chart")
         XCTAssertTrue(reveal(app.element("pf-story-row-3"), in: app), "The rows should scroll into view.")
-        attach(app, "J Workout detail, rows")
+        attach(app, "K Full analysis results, rows")
     }
 }
