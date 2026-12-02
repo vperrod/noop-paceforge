@@ -1,0 +1,111 @@
+import XCTest
+
+/// The one full view of a finished workout: the verdict with its review collapsed, what went well, the heart-rate trace with
+/// the planned pieces, a list of those pieces, readouts, running technique and the strength log; the same on the results sheet and the
+/// workout detail. Synthetic fixture only (`Fixtures529/zzzz-558-workout-story.json`).
+final class WorkoutStoryUITests: XCTestCase {
+    private func launch(_ extra: [String] = [], myDay: Bool = false) throws -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments.append(contentsOf: ["--demo-seed", "-PaceForgeFixture"] + extra)
+        if myDay { app.launchArguments += ["-MyDayFixture", "full", "-PaceForgeMyDayRun"] }
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "PaceForgeFixture", withExtension: "json"),
+                                "The synthetic fixture should be bundled with the UI tests.")
+        app.launchEnvironment["PF_FIXTURE_JSON"] = try Fixtures529.merged(Data(contentsOf: url))
+        app.launch()
+        dumpHierarchyOnFailure(app)
+        return app
+    }
+
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    /// Scrolls down until the element can be tapped.
+    @discardableResult
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 24) -> Bool {
+        for _ in 0..<maxSwipes where !(element.exists && element.isHittable) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        return element.exists && element.isHittable
+    }
+
+    private func openResults(of session: String, in app: XCUIApplication) {
+        app.openChip("Plan", "week")
+        let row = app.element("pf-workout-\(session)")
+        XCTAssertTrue(reveal(row, in: app, maxSwipes: 60), "The finished session \(session) should be a row on the Week page.")
+        row.tap()
+        XCTAssertTrue(app.element("pf-results-sheet").waitForExistence(timeout: 30), "A done session should open its results.")
+    }
+
+    func testARunsResultsShowACollapsedReviewTheStoryAndTechnique() throws {
+        let app = try launch()
+        openResults(of: "s-mon", in: app)
+        XCTAssertTrue(app.element("pf-story-verdict").waitForExistence(timeout: 30), "The coach's verdict line should show.")
+        XCTAssertTrue(app.element("pf-story-chip").exists, "The verdict should carry the headline chip.")
+        let toggle = app.element("pf-story-review-toggle")
+        XCTAssertTrue(toggle.exists, "The full coach review should sit behind a toggle.")
+        XCTAssertFalse(app.element("pf-story-review-full").exists, "The full review should stay hidden until the toggle is tapped.")
+        attach(app, "A Run results, review collapsed")
+        XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "The story should list a row for the main piece.")
+        XCTAssertTrue(app.element("pf-story-well").exists, "What went well / what didn't should show.")
+        XCTAssertTrue(app.element("pf-story-readout-hr_drift").exists, "The readouts should show.")
+        XCTAssertTrue(app.element("pf-story-technique").exists, "A run should carry the technique card.")
+        XCTAssertFalse(app.element("plan529-did-row-0").exists, "The separate asked-against-did table is folded into the story.")
+        XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
+        attach(app, "B Run heart-rate chart with the pieces")
+        XCTAssertTrue(reveal(app.element("pf-story-row-1"), in: app), "The piece rows should scroll into view.")
+        attach(app, "C Run piece rows")
+        XCTAssertTrue(reveal(app.element("pf-story-technique-cadence"), in: app), "The technique charts should scroll into view.")
+        attach(app, "D Run technique")
+    }
+
+    func testTappingTheReviewToggleOpensTheFullReview() throws {
+        let app = try launch()
+        openResults(of: "s-mon", in: app)
+        let toggle = app.element("pf-story-review-toggle")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 30), "The review toggle should show.")
+        XCTAssertTrue(toggle.isHittable, "The toggle sits at the top of the results.")
+        toggle.tap()
+        XCTAssertTrue(app.element("pf-story-review-full").waitForExistence(timeout: 10), "Tapping should open the full review.")
+        XCTAssertTrue(app.staticTexts["Session summary"].waitForExistence(timeout: 10), "The review sections should show their headings.")
+        attach(app, "E Run results, review open")
+    }
+
+    func testAStrengthFinisherShowsRoundsAndTheLog() throws {
+        let app = try launch()
+        openResults(of: "s-tue", in: app)
+        XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "A round should be listed.")
+        XCTAssertTrue(app.element("pf-story-row-2").exists, "The rest between rounds should be listed.")
+        XCTAssertTrue(app.element("pf-story-log").exists, "What the athlete logged should show.")
+        XCTAssertFalse(app.element("pf-story-technique").exists, "A strength session has no running technique.")
+        XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
+        attach(app, "F Strength heart-rate chart with rounds")
+        XCTAssertTrue(reveal(app.element("pf-story-log"), in: app), "The log should scroll into view.")
+        attach(app, "G Strength log")
+    }
+
+    func testTheWorkoutDetailShowsTheSameStory() throws {
+        let app = try launch(myDay: true)
+        app.openChip("Health", "day")
+        XCTAssertTrue(app.element("myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
+        let row = app.element("myday-row-workout-garmin")
+        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+        XCTAssertTrue(row.exists && row.isHittable, "The run should be listed on My Day.")
+        row.tap()
+        XCTAssertTrue(app.element("pf-story-review-toggle").waitForExistence(timeout: 30), "The detail should carry the collapsed review.")
+        XCTAssertFalse(app.element("pf-story-review-full").exists, "The review should be collapsed.")
+        XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "The detail should list the story's pieces.")
+        XCTAssertTrue(app.element("pf-story-readout-time_to_zone").exists, "The detail should carry the readouts.")
+        XCTAssertFalse(app.element("plan529-did-row-0").exists, "The separate asked-against-did table is gone.")
+        attach(app, "H Workout detail, top")
+        XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The chart should scroll into view.")
+        attach(app, "I Workout detail, chart")
+        XCTAssertTrue(reveal(app.element("pf-story-row-3"), in: app), "The rows should scroll into view.")
+        attach(app, "J Workout detail, rows")
+    }
+}

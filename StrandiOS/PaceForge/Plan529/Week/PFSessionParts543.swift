@@ -127,9 +127,7 @@ struct PFWhatYouDidCard543: View {
 }
 
 /// The asked-vs-did rows alone (drawing 3.6's table, its "what happened" line and limits), for any screen that already has a real,
-/// available `/session-execution` document and no plan item to fall back on. `PFWhatYouDidCard543` uses this for its available case;
-/// `WorkoutDetailView`'s `PFWorkoutExecutionCard` (PaceForgeWorkoutMatch.swift) uses it directly, so the matrix on a tapped activity
-/// matches the Plan session sheet's exactly — same card, same verdict wording, nothing restyled.
+/// available `/session-execution` document and no plan item to fall back on. `PFWhatYouDidCard543` uses this for its available case.
 struct PFSessionExecutionCard543: View {
     let execution: PFSessionExecution543
 

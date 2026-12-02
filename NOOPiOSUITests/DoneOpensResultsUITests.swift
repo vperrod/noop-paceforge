@@ -1,7 +1,7 @@
 import XCTest
 
-/// A finished session in the Plan week opens its results (every metric and the asked-against-did table), not the pre-workout session screen;
-/// a planned session still opens the session screen. Synthetic fixture only (`Fixtures529/zzz-557-done-opens-results.json`).
+/// A finished session in the Plan week opens its results (every metric and the workout story with the asked pieces), not the pre-workout session screen;
+/// a planned session still opens the session screen. Synthetic fixture only (`Fixtures529/zzzz-558-workout-story.json`).
 final class DoneOpensResultsUITests: XCTestCase {
     private func launch() throws -> XCUIApplication {
         let app = XCUIApplication()
@@ -32,7 +32,7 @@ final class DoneOpensResultsUITests: XCTestCase {
         return element.exists && element.isHittable
     }
 
-    func testTappingADoneSessionOpensItsResultsWithTheAskedAgainstDidTable() throws {
+    func testTappingADoneSessionOpensItsResultsWithTheStoryRows() throws {
         let app = try launch()
         app.openChip("Plan", "week")
         let row = app.element("pf-workout-s-mon")
@@ -41,10 +41,11 @@ final class DoneOpensResultsUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.element("pf-results-sheet").waitForExistence(timeout: 30), "A done session should open its results.")
         XCTAssertFalse(app.element("plan529-session-title").exists, "A done session should not open the pre-workout session screen.")
-        // The shared card's wrapper identifier (`workout-detail-execution`) is the one the accessibility tree keeps; its rows keep their own.
-        XCTAssertTrue(app.element("plan529-did-row-0").waitForExistence(timeout: 30), "The results should carry the asked-against-did table.")
-        XCTAssertTrue(app.element("plan529-did-row-1").exists, "The table should have a row per piece.")
-        attach(app, "B Done session results with the table")
+        // The asked pieces are rows of the workout story card; the separate asked-against-did table is gone.
+        XCTAssertTrue(app.element("pf-story-row-0").waitForExistence(timeout: 30), "The results should list the asked pieces.")
+        XCTAssertTrue(app.element("pf-story-row-1").exists, "The story should have a row per piece.")
+        XCTAssertFalse(app.element("plan529-did-row-0").exists, "The separate asked-against-did table is folded into the story.")
+        attach(app, "B Done session results")
         app.swipeUp()
         attach(app, "C Done session results scrolled")
     }

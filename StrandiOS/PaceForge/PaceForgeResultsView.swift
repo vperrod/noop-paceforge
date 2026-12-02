@@ -39,6 +39,7 @@ struct PFResultsSheet: View {
     @EnvironmentObject private var model: PFModel
     @Environment(\.dismiss) private var dismiss
     @State private var results: PFSessionResults?
+    @StateObject private var storyLoader = PFWorkoutStoryLoader()
     @State private var selectedActivityID: String?
     @State private var commentDraft = ""
     @State private var commentSending = false
@@ -112,6 +113,7 @@ struct PFResultsSheet: View {
             commentDraft = UserDefaults.standard.string(forKey: draftKey) ?? ""
             await model.refresh()
         }
+        .task(id: activeActivityID) { await storyLoader.load(activeActivityID) }
         .task(id: activeActivityID) {
             results = nil
             if let id = activeActivityID {
@@ -161,9 +163,12 @@ struct PFResultsSheet: View {
             PFRaceLossesCard(race: race)
             PFRaceSegmentsCard(race: race)
         }
-        // What was asked against what was done, piece by piece: straight after the summary, before the coach's reading of it.
-        if race == nil, let id = activeActivityID, PFActivityEditRules.recordingID(id) != nil { PFActivityExecutionCard(activityID: id) }
+        // The verdict first (its review collapsed), then the one full view of the workout: what went well, the heart-rate trace with
+        // every asked piece laid on it, and the summary, then running technique and the strength log.
         coachCard(results.analysis)
+        if race == nil { PFStoryMainCards(phase: storyLoader.phase) }
+        if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
+        if race == nil { PFStoryExtraCards(phase: storyLoader.phase) }
         if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
             Button { managesManual = true } label: {
                 Label("Edit this workout or add details", systemImage: "square.and.pencil")
@@ -188,7 +193,6 @@ struct PFResultsSheet: View {
             .tint(StrandPalette.accent)
             .accessibilityIdentifier("pf-ask-coach-workout")
         }
-        if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
         if race == nil, let activity, PFActivityEditRules.recordingID(activity.id) != nil {
             PFActivityEditEntry(activityID: activity.id, name: activity.name ?? workout.name ?? "Recording", type: activity.type,
                                 durationS: activity.durationS, others: PFEditCandidate.others(for: activity, in: currentSnapshot))
@@ -370,8 +374,9 @@ struct PFResultsSheet: View {
     }
 
     private func coachCard(_ markdown: String?) -> some View {
-        PFCoachReviewCard(markdown: markdown, headline: analysis?.headline, completionAnalysis: workout.completionAnalysis,
-                          status: activeActivityID.flatMap { currentSnapshot.analysisStatuses[$0] })
+        PFCoachVerdictCard(story: storyLoader.story, markdown: markdown, headline: analysis?.headline,
+                           completionAnalysis: workout.completionAnalysis,
+                           status: activeActivityID.flatMap { currentSnapshot.analysisStatuses[$0] })
     }
 }
 

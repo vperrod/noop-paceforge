@@ -84,36 +84,43 @@ struct PFWorkoutResultsLink<Content: View>: View {
     }
 }
 
-/// The coach's review of a strap or Garmin workout, drawn at the top of the workout detail (My Day, Workouts and Today all open that
-/// screen). It finds the PaceForge recording by start time, the same way Today does, then shows the shared review card; a recording the
-/// coach is still reading says "Coach review pending", and a workout PaceForge has no recording of says so in one line.
-struct PFWorkoutCoachCard: View {
+/// The whole story of a strap or Garmin workout, drawn at the top of the workout detail (My Day, Workouts and Today all open that
+/// screen): the coach's verdict with the review collapsed, then, when PaceForge has the story, what went well, the heart-rate trace with
+/// the pieces laid on it, running technique and the strength log. It finds the PaceForge recording by start time, the same way Today
+/// does; a recording the coach is still reading says "Coach review pending", and a workout PaceForge has no recording of says so in one
+/// line. The story cards stay hidden when the story is not available or cannot be fetched.
+struct PFWorkoutStoryStack: View {
     let startTs: Int
     @ObservedObject private var model = PFUnified.model
+    @StateObject private var story = PFWorkoutStoryLoader()
     @State private var analysisID: String?
     @State private var markdown: String?
     @State private var analysisLoaded = false
 
     var body: some View {
-        content
-            .containerIdentifier("workout-coach-review")
-            .task {
-                if model.snapshot == nil { await model.refreshIfStale() }
-            }
-            .task(id: matchedID) {
-                guard let id = matchedID else { return }
-                analysisLoaded = false
-                markdown = await model.analysisText(for: id)
-                analysisID = id
-                analysisLoaded = true
-            }
+        VStack(alignment: .leading, spacing: 20) {
+            coach.containerIdentifier("workout-coach-review")
+            PFStoryMainCards(phase: story.phase)
+            PFStoryExtraCards(phase: story.phase)
+        }
+        .task {
+            if model.snapshot == nil { await model.refreshIfStale() }
+        }
+        .task(id: matchedID) {
+            guard let id = matchedID else { return }
+            analysisLoaded = false
+            markdown = await model.analysisText(for: id)
+            analysisID = id
+            analysisLoaded = true
+        }
+        .task(id: matchedID) { await story.load(matchedID) }
     }
 
     private var matchedID: String? {
         model.snapshot.flatMap { PFWorkoutMatch.activity(startTs: startTs, in: $0) }?.id
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private var coach: some View {
         if !PFAPI.isConfigured {
             line("No coach review: PaceForge is not set up on this phone.")
         } else if let snapshot = model.snapshot {
@@ -122,8 +129,8 @@ struct PFWorkoutCoachCard: View {
                 if headline == nil, !(analysisLoaded && analysisID == id) {
                     line("Loading the coach review.")
                 } else {
-                    PFCoachReviewCard(markdown: analysisID == id ? markdown : nil, headline: headline, completionAnalysis: nil,
-                                      status: snapshot.analysisStatuses[id])
+                    PFCoachVerdictCard(story: story.story, markdown: analysisID == id ? markdown : nil, headline: headline,
+                                       completionAnalysis: nil, status: snapshot.analysisStatuses[id])
                 }
             } else {
                 line("No coach review: PaceForge has no recording of this workout within 15 minutes of its start.")
@@ -142,95 +149,5 @@ struct PFWorkoutCoachCard: View {
                 .foregroundStyle(StrandPalette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-/// The real per-piece assessment (asked vs did, with verdicts) for the workout a detail screen opened — the matrix that was previously
-/// built but only reachable from the Plan session sheet, not from here. Finds the PaceForge recording the same way `PFWorkoutCoachCard`
-/// does, then reuses the Plan session sheet's own "What you did" rendering (build 543) so the matrix matches exactly wherever it shows.
-/// Nothing is drawn when there is no matching recording or no execution data at all; the server's own reason line shows (never a
-/// fabricated one) when it has a document that says the assessment isn't available.
-struct PFWorkoutExecutionCard: View {
-    let startTs: Int
-    @ObservedObject private var model = PFUnified.model
-
-    var body: some View {
-        PFActivityExecutionCard(activityID: model.snapshot.flatMap { PFWorkoutMatch.activity(startTs: startTs, in: $0) }?.id)
-    }
-}
-
-/// The asked-against-did table for one PaceForge recording by its activity id (nil while the recording is not known yet: the snapshot
-/// has not arrived, or nothing matches). The workout detail passes the id it matched by start time; the results sheet passes its own.
-/// Every state of the fetch lives here so both screens read the same: loading, not set up, unreachable, the server's reason, the table,
-/// and nothing at all when the document is available but empty.
-struct PFActivityExecutionCard: View {
-    let activityID: String?
-    @ObservedObject private var model = PFUnified.model
-    @State private var execution: PFSessionExecution543?
-    /// Whether the direct `/session-execution` fetch itself could not be reached at all (as opposed to answering with a document
-    /// that simply has nothing to show, which is not a failure).
-    @State private var fetchFailed = false
-    /// True once an attempt for the current `activityID` has returned — fetched and parsed, or found there is no id to fetch for —
-    /// so "nothing to show" can be told apart from "still loading". Reset to false whenever `activityID` changes.
-    @State private var fetchFinished = false
-
-    var body: some View {
-        content
-            .containerIdentifier("workout-detail-execution")
-            .task {
-                if model.snapshot == nil { await model.refreshIfStale() }
-            }
-            .task(id: activityID) {
-                fetchFinished = false
-                guard let id = activityID else {
-                    execution = nil
-                    fetchFailed = false
-                    // Only a real answer once the snapshot has loaded enough to say there is no match; otherwise this id is nil
-                    // only because the snapshot itself has not arrived yet, which is still "loading".
-                    fetchFinished = model.snapshot != nil
-                    return
-                }
-                let fetched = await PFAPI.fetchDoc("api/session-execution?activity_id=\(id)")
-                // A cancelled fetch (this id is already stale, a newer one is running) must never overwrite state meant for
-                // whichever id is current now.
-                guard !Task.isCancelled else { return }
-                execution = PFSessionExecution543.parse(fetched.data)
-                fetchFailed = fetched.failed
-                fetchFinished = true
-            }
-    }
-
-    /// Mirrors `PFWorkoutCoachCard`'s own `content`: not configured, and an unreachable snapshot (`model.phase == .failed`), are
-    /// terminal states too — neither should ever leave this stuck on "Loading the assessment.".
-    @ViewBuilder private var content: some View {
-        if !PFAPI.isConfigured {
-            line("No assessment: PaceForge is not set up on this phone.")
-        } else if let execution, execution.isAvailable {
-            PFSessionExecutionCard543(execution: execution)
-        } else if fetchFinished {
-            // A real answer: the server's own reason, an honest unreachable note, or nothing at all for a 404 / an
-            // available-but-no-blocks document — never a fabricated reason.
-            if let reason = PFPlanRow543.clean(execution?.reason) {
-                line(reason)
-            } else if fetchFailed {
-                line("No assessment: PaceForge could not be reached.")
-            }
-        } else if model.snapshot != nil, activityID == nil {
-            // The snapshot has loaded and this workout genuinely has no PaceForge recording: nothing to show. Checked
-            // independently of `fetchFinished` because activityID can stay nil (unchanged) across the snapshot arriving, which
-            // never re-runs a `.task(id: activityID)` keyed on it — without this, that case would stay on "Loading" forever.
-            EmptyView()
-        } else if case .failed = model.phase {
-            line("No assessment: PaceForge could not be reached.")
-        } else {
-            line("Loading the assessment.")
-        }
-    }
-
-    private func line(_ text: String) -> some View {
-        Text(text)
-            .font(PFPlanFont543.text(15, weight: .regular))
-            .foregroundStyle(NoopLook.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

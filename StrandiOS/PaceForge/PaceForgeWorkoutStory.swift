@@ -1,0 +1,786 @@
+import SwiftUI
+import Charts
+import StrandDesign
+
+// One full view of a finished workout, the same on the results sheet and the workout detail: the coach's verdict with the review
+// collapsed, what went well and what did not, the heart-rate trace with the planned pieces laid on it, a list of those pieces, the
+// readouts and limits, running technique and the strength log. Everything comes from `GET api/workout-story?activity_id=`.
+
+// MARK: Model
+
+struct PFWorkoutStory {
+    struct Point {
+        let t: Double
+        let v: Double
+    }
+
+    struct ZoneEdge {
+        let zone: Int
+        let low: Double
+    }
+
+    struct ZoneReach {
+        let zone: Int
+        let seconds: Double
+    }
+
+    struct Block: Identifiable {
+        let index: Int
+        let kind: String
+        let label: String?
+        let asked: String?
+        let startS: Double?
+        let endS: Double?
+        let hrStart: Double?
+        let hrPeak: Double?
+        let hrAvg: Double?
+        let hrFirstHalf: Double?
+        let hrSecondHalf: Double?
+        let timeToZone: [ZoneReach]
+        let restFrom: Double?
+        let restTo: Double?
+        let paceSPerKm: Double?
+        let cadence: Double?
+        let strideM: Double?
+        let gctMs: Double?
+        let voCm: Double?
+        let vrPct: Double?
+        let powerW: Double?
+        let verdict: String
+        let why: String?
+
+        var id: Int { index }
+    }
+
+    struct ReviewSection {
+        let heading: String
+        let text: String
+    }
+
+    struct Review {
+        let verdict: String?
+        let good: String?
+        let fix: String?
+        let next: String?
+        let wentWell: String?
+        let didnt: String?
+        let sections: [ReviewSection]
+    }
+
+    struct Readout {
+        let key: String
+        let title: String
+        let text: String
+    }
+
+    struct Technique {
+        let cadence: Double?
+        let strideM: Double?
+        let gctMs: Double?
+        let voCm: Double?
+        let vrPct: Double?
+        let powerW: Double?
+
+        var hasAny: Bool { [cadence, strideM, gctMs, voCm, vrPct, powerW].contains { $0 != nil } }
+    }
+
+    struct LogLine {
+        let name: String
+        let detail: String?
+    }
+
+    let kind: String
+    let elapsedS: Double?
+    let zones: [ZoneEdge]
+    let series: [String: [Point]]
+    let blocks: [Block]
+    let readouts: [Readout]
+    let limits: [String]
+    let technique: Technique?
+    let headline: String?
+    let review: Review?
+    let strengthLog: [LogLine]
+
+    var hrPoints: [Point] { series["hr"] ?? [] }
+
+    /// The workout card is worth drawing when it has a trace to lay the pieces on, or any piece, readout or limit to list.
+    var hasWorkoutCard: Bool { hrPoints.count >= 3 || !blocks.isEmpty || !readouts.isEmpty || !limits.isEmpty }
+
+    /// The technique card is worth drawing when any technique tile or over-time channel has data.
+    var hasTechnique: Bool {
+        technique?.hasAny == true || PFStoryChannel.all.contains { (series[$0.key]?.count ?? 0) >= 3 }
+    }
+
+    /// The server answered "available: false", sent nothing readable, or is not the story shape: nil, and the story cards stay hidden.
+    static func parse(_ data: Data?) -> PFWorkoutStory? {
+        let j = PFJ(data: data)
+        guard j.exists, j["available"].bool == true else { return nil }
+        var series: [String: [Point]] = [:]
+        for (key, value) in j["series"].dict {
+            let points = value.array.compactMap { pair -> Point? in
+                guard let t = pair[0].double, let v = pair[1].double, t.isFinite, v.isFinite else { return nil }
+                return Point(t: t, v: v)
+            }
+            if !points.isEmpty { series[key] = points }
+        }
+        let techniqueJ = j["technique"]
+        let technique = techniqueJ.exists
+            ? Technique(cadence: techniqueJ["cadence"].double, strideM: techniqueJ["stride_m"].double, gctMs: techniqueJ["gct_ms"].double,
+                        voCm: techniqueJ["vo_cm"].double, vrPct: techniqueJ["vr_pct"].double, powerW: techniqueJ["power_w"].double)
+            : nil
+        let reviewJ = j["review"]
+        let review: Review? = reviewJ.exists
+            ? Review(verdict: reviewJ["verdict"].text, good: reviewJ["good"].text, fix: reviewJ["fix"].text, next: reviewJ["next"].text,
+                     wentWell: reviewJ["went_well"].text, didnt: reviewJ["didnt"].text,
+                     sections: reviewJ["sections"].array.compactMap { section -> ReviewSection? in
+                         guard let text = section["text"].text else { return nil }
+                         return ReviewSection(heading: section["heading"].text ?? "", text: text)
+                     })
+            : nil
+        return PFWorkoutStory(
+            kind: j["kind"].text ?? "other",
+            elapsedS: j["elapsed_s"].double,
+            zones: j["zones"].array.compactMap { row -> ZoneEdge? in
+                guard let zone = row["zone"].int, let low = row["low"].double else { return nil }
+                return ZoneEdge(zone: zone, low: low)
+            },
+            series: series,
+            blocks: j["blocks"].array.enumerated().map { offset, block in parseBlock(block, fallbackIndex: offset) },
+            readouts: j["readouts"].array.compactMap { row -> Readout? in
+                guard let text = row["text"].text else { return nil }
+                return Readout(key: row["key"].text ?? text, title: row["title"].text ?? "", text: text)
+            },
+            limits: j["limits"].strings,
+            technique: technique,
+            headline: j["summary"]["headline"].text,
+            review: review,
+            strengthLog: j["strength_log"].array.compactMap { row -> LogLine? in
+                guard let name = row["name"].text else { return nil }
+                return LogLine(name: name, detail: row["detail"].text)
+            })
+    }
+
+    private static func parseBlock(_ block: PFJ, fallbackIndex: Int) -> Block {
+        Block(index: block["index"].int ?? fallbackIndex, kind: block["kind"].text ?? "other", label: block["label"].text,
+              asked: block["asked"].text, startS: block["start_s"].double, endS: block["end_s"].double,
+              hrStart: block["hr_start"].double, hrPeak: block["hr_peak"].double, hrAvg: block["hr_avg"].double,
+              hrFirstHalf: block["hr_first_half"].double, hrSecondHalf: block["hr_second_half"].double,
+              timeToZone: block["time_to_zone"].array.compactMap { row -> ZoneReach? in
+                  guard let zone = row["zone"].int, let seconds = row["s"].double else { return nil }
+                  return ZoneReach(zone: zone, seconds: seconds)
+              },
+              restFrom: block["rest_drop"]["from"].double, restTo: block["rest_drop"]["to"].double,
+              paceSPerKm: block["pace_s_per_km"].double, cadence: block["cadence"].double, strideM: block["stride_m"].double,
+              gctMs: block["gct_ms"].double, voCm: block["vo_cm"].double, vrPct: block["vr_pct"].double,
+              powerW: block["power_w"].double, verdict: block["verdict"].text ?? "not_judged", why: block["why"].text)
+    }
+}
+
+extension PFWorkoutStory.Block {
+    /// The colour of the piece on the chart and beside its row: work teal, rest grey, round orange, warm-up and cool-down blue.
+    var color: Color {
+        switch kind {
+        case "work": return PFWeekColor529.teal
+        case "rest": return StrandPalette.textTertiary
+        case "round", "strength_set": return PFWeekColor529.amber
+        case "warmup", "cooldown": return PFWeekColor529.blue
+        default: return PFColor.sky
+        }
+    }
+
+    var title: String { label ?? asked ?? PFFormat.capitalized(kind) }
+
+    /// "On target" / "Under" / "Over" for a judged piece, nil for one the server did not judge.
+    var judgedWord: String? {
+        let word = PFSessionExecution543.verdictWord(verdict)
+        return ["On target", "Under", "Over"].contains(word) ? word : nil
+    }
+
+    var judgedColor: Color { judgedWord == "On target" ? PFWeekColor529.teal : PFWeekColor529.amber }
+
+    /// The numbers of the piece on one wrapped line: what was asked, heart rate, the time to each zone, and the running channels it has.
+    var numbersLine: String {
+        var parts: [String] = []
+        if let asked, asked != title { parts.append("Asked " + asked) }
+        if let hrAvg { parts.append("avg HR \(Safe.int(hrAvg))") }
+        if let hrPeak { parts.append("peak \(Safe.int(hrPeak))") }
+        if let hrStart { parts.append("start \(Safe.int(hrStart))") }
+        if let hrFirstHalf, let hrSecondHalf { parts.append("HR \(Safe.int(hrFirstHalf)) then \(Safe.int(hrSecondHalf))") }
+        if !timeToZone.isEmpty {
+            parts.append(timeToZone.map { "Z\($0.zone) after \(PFFormat.clock($0.seconds))" }.joined(separator: ", "))
+        }
+        if let paceSPerKm { parts.append("pace \(PFFormat.pace(paceSPerKm))/km") }
+        if let cadence { parts.append("cadence \(Safe.int(cadence))") }
+        if let strideM { parts.append("stride " + String(format: "%.2f m", strideM)) }
+        if let gctMs { parts.append("contact \(Safe.int(gctMs)) ms") }
+        if let voCm { parts.append("oscillation " + PFFormat.oneDecimal(voCm) + " cm") }
+        if let vrPct { parts.append("ratio " + PFFormat.oneDecimal(vrPct) + " %") }
+        if let powerW { parts.append("power \(Safe.int(powerW)) W") }
+        return parts.joined(separator: " \u{00B7} ")
+    }
+
+    /// "127 \u{2192} 113" for a rest piece: the heart rate at its start and the lowest in it.
+    var restText: String? {
+        guard let restFrom, let restTo else { return nil }
+        return "HR \(Safe.int(restFrom)) \u{2192} \(Safe.int(restTo))"
+    }
+}
+
+/// The running channels drawn over time on the technique card, in the order of the tiles.
+struct PFStoryChannel {
+    let key: String
+    let title: String
+    let unit: String
+    let decimals: Int
+
+    static let all: [PFStoryChannel] = [
+        PFStoryChannel(key: "cadence", title: "Cadence", unit: "spm", decimals: 0),
+        PFStoryChannel(key: "stride_m", title: "Stride", unit: "m", decimals: 2),
+        PFStoryChannel(key: "gct_ms", title: "Ground contact", unit: "ms", decimals: 0),
+        PFStoryChannel(key: "vo_cm", title: "Vertical oscillation", unit: "cm", decimals: 1),
+        PFStoryChannel(key: "vr_pct", title: "Vertical ratio", unit: "%", decimals: 1),
+        PFStoryChannel(key: "power_w", title: "Power", unit: "W", decimals: 0),
+    ]
+}
+
+enum PFStoryPhase {
+    case idle
+    case loading
+    case notConfigured
+    case failed
+    case unavailable
+    case ready(PFWorkoutStory)
+}
+
+/// Fetches one recording's story. Every state ends: only `loading` ever shows a line, and it always resolves to one of the others.
+@MainActor
+final class PFWorkoutStoryLoader: ObservableObject {
+    @Published private(set) var phase: PFStoryPhase = .loading
+
+    var story: PFWorkoutStory? {
+        if case .ready(let story) = phase { return story }
+        return nil
+    }
+
+    func load(_ activityID: String?) async {
+        guard PFAPI.isConfigured else { phase = .notConfigured; return }
+        guard let id = activityID, PFActivityEditRules.recordingID(id) != nil else { phase = .idle; return }
+        phase = .loading
+        let fetched = await PFAPI.fetchDoc("api/workout-story?activity_id=\(id)")
+        // A cancelled fetch belongs to an id that is already stale; the newer one sets the state.
+        guard !Task.isCancelled else { return }
+        if let story = PFWorkoutStory.parse(fetched.data) {
+            phase = .ready(story)
+        } else {
+            phase = fetched.failed ? .failed : .unavailable
+        }
+    }
+}
+
+// MARK: Coach verdict
+
+/// The coach's verdict line and chip, with the written review collapsed behind "Full coach review". Without a verdict or a review it hands
+/// over to `PFCoachReviewCard`, which owns the pending / completion-note / none states.
+struct PFCoachVerdictCard: View {
+    let story: PFWorkoutStory?
+    let markdown: String?
+    let headline: String?
+    let completionAnalysis: String?
+    let status: PFAnalysisStatus?
+
+    @State private var isOpen = false
+
+    private var verdict: String? { story?.review?.verdict ?? headline }
+    private var sections: [PFWorkoutStory.ReviewSection] { story?.review?.sections ?? [] }
+    private var hasFullReview: Bool { !sections.isEmpty || markdown != nil }
+
+    var body: some View {
+        if verdict == nil, !hasFullReview {
+            PFCoachReviewCard(markdown: nil, headline: nil, completionAnalysis: completionAnalysis, status: status)
+        } else {
+            PFCard("Coach analysis", icon: "sparkles") {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let verdict {
+                        Text(verdict)
+                            .font(StrandFont.body.weight(.semibold))
+                            .foregroundStyle(StrandPalette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("pf-story-verdict")
+                    }
+                    if let chip = story?.headline {
+                        PFWrapPill543(text: chip, color: PFWeekColor529.blue)
+                            .accessibilityIdentifier("pf-story-chip")
+                    }
+                    if hasFullReview {
+                        toggle
+                        if isOpen { fullReview }
+                    }
+                }
+            }
+            .containerIdentifier("pf-coach-analysis")
+        }
+    }
+
+    private var toggle: some View {
+        Button {
+            isOpen.toggle()
+        } label: {
+            HStack {
+                Text("Full coach review")
+                    .font(StrandFont.subhead.weight(.semibold))
+                Spacer(minLength: 8)
+                Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                    .font(StrandFont.scaled(13, weight: .semibold))
+            }
+            .foregroundStyle(StrandPalette.accent)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("pf-story-review-toggle")
+        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+    }
+
+    @ViewBuilder private var fullReview: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if sections.isEmpty, let markdown {
+                PFMarkdown(text: markdown)
+            } else {
+                ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !section.heading.isEmpty {
+                            Text(section.heading)
+                                .font(StrandFont.subhead.weight(.semibold))
+                                .foregroundStyle(StrandPalette.textPrimary)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        PFMarkdown(text: section.text)
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("pf-story-review-full")
+    }
+}
+
+// MARK: What went well
+
+struct PFStoryWellCard: View {
+    let review: PFWorkoutStory.Review
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var hasContent: Bool {
+        [review.wentWell, review.didnt, review.good, review.fix].contains { $0 != nil }
+    }
+
+    var body: some View {
+        if hasContent {
+            PFCard("What went well / what didn't", icon: "checklist") {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 16) { columns }
+                } else {
+                    HStack(alignment: .top, spacing: 14) { columns }
+                }
+            }
+            .containerIdentifier("pf-story-well")
+        }
+    }
+
+    @ViewBuilder private var columns: some View {
+        column(title: "What went well", color: PFWeekColor529.teal, text: review.wentWell, tag: "Good", line: review.good, id: "well")
+        column(title: "What didn't", color: PFWeekColor529.amber, text: review.didnt, tag: "Fix", line: review.fix, id: "didnt")
+    }
+
+    private func column(title: String, color: Color, text: String?, tag: String, line: String?, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(StrandFont.subhead.weight(.semibold))
+                .foregroundStyle(color)
+                .fixedSize(horizontal: false, vertical: true)
+            if let text { PFParagraph(text) }
+            if let line {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tag).font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textTertiary)
+                    PFParagraph(line)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("pf-story-\(id)")
+    }
+}
+
+// MARK: The workout on the heart rate
+
+struct PFStoryWorkoutCard: View {
+    let story: PFWorkoutStory
+    private let hiding = PFHiding()
+
+    var body: some View {
+        if story.hasWorkoutCard {
+            PFCard("The workout, on your heart rate", icon: "waveform.path.ecg") {
+                VStack(alignment: .leading, spacing: 14) {
+                    if story.hrPoints.count >= 3 { PFStoryHRChart(story: story) }
+                    if !story.blocks.isEmpty { pieces }
+                    if !story.readouts.isEmpty { readouts }
+                    if !story.limits.isEmpty { limits }
+                }
+            }
+            .containerIdentifier("pf-story")
+        }
+    }
+
+    private var pieces: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(story.blocks.enumerated()), id: \.offset) { offset, block in
+                if offset > 0 { Divider().padding(.vertical, 9) }
+                PFStoryBlockRow(block: block)
+            }
+        }
+    }
+
+    private var readouts: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(story.readouts.enumerated()), id: \.offset) { _, readout in
+                VStack(alignment: .leading, spacing: 2) {
+                    if !readout.title.isEmpty {
+                        Text(hiding.text(readout.title))
+                            .font(StrandFont.subhead.weight(.bold))
+                            .foregroundStyle(StrandPalette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    PFParagraph(readout.text)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pf-story-readout-\(readout.key)")
+            }
+        }
+    }
+
+    private var limits: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Limits").font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textTertiary)
+            ForEach(Array(story.limits.enumerated()), id: \.offset) { _, line in
+                Text(hiding.text(line))
+                    .font(StrandFont.caption)
+                    .foregroundStyle(StrandPalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("pf-story-limits")
+    }
+}
+
+/// One planned piece: its title and result on the first line, its numbers on the second, the server's reason under them.
+struct PFStoryBlockRow: View {
+    let block: PFWorkoutStory.Block
+    private let hiding = PFHiding()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Circle().fill(block.color).frame(width: 8, height: 8)
+                Text(hiding.text(block.title))
+                    .font(PFPlanFont543.text(16, weight: .semibold))
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                if let word = block.judgedWord {
+                    Text(word)
+                        .font(PFPlanFont543.text(15, weight: .semibold))
+                        .foregroundStyle(block.judgedColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let rest = block.restText {
+                    Text(hiding.text(rest))
+                        .font(PFPlanFont543.text(15, weight: .semibold))
+                        .foregroundStyle(NoopLook.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if !block.numbersLine.isEmpty {
+                Text(hiding.text(block.numbersLine))
+                    .font(PFPlanFont543.text(15, weight: .regular))
+                    .foregroundStyle(NoopLook.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let why = block.why {
+                Text(hiding.text(why))
+                    .font(PFPlanFont543.text(15, weight: .regular))
+                    .foregroundStyle(NoopLook.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("pf-story-row-\(block.index)")
+    }
+}
+
+/// The heart-rate line with every placed piece shaded behind it (work teal, rest grey, round orange, warm-up and cool-down blue, each
+/// tagged W1.. / R1.. / Rd1..) and rule marks at the athlete's Z3 and Z4 floors.
+struct PFStoryHRChart: View {
+    let story: PFWorkoutStory
+
+    private struct Band: Identifiable {
+        let id: Int
+        let tag: String?
+        let color: Color
+        let startMin: Double
+        let endMin: Double
+    }
+
+    private var points: [PFWorkoutStory.Point] { Self.thinned(story.hrPoints) }
+    private var floors: [PFWorkoutStory.ZoneEdge] { story.zones.filter { $0.zone == 3 || $0.zone == 4 } }
+
+    private var total: Double {
+        story.elapsedS ?? story.hrPoints.last?.t ?? 1
+    }
+
+    private var bands: [Band] {
+        var counts: [String: Int] = [:]
+        return story.blocks.compactMap { block -> Band? in
+            let tag = Self.tag(block, counts: &counts)
+            guard let start = block.startS, let end = block.endS, end > start else { return nil }
+            let wide = (end - start) / max(total, 1) >= 0.04
+            return Band(id: block.index, tag: wide ? tag : nil, color: block.color, startMin: start / 60, endMin: end / 60)
+        }
+    }
+
+    var body: some View {
+        let values = points.map(\.v)
+        let lo = ((values.min() ?? 60) - 6).rounded(.down)
+        let hi = (max(values.max() ?? 180, floors.map(\.low).max() ?? 0) + 8).rounded(.up)
+        Chart {
+            ForEach(bands) { band in
+                RectangleMark(xStart: .value("Start", band.startMin), xEnd: .value("End", band.endMin),
+                              yStart: .value("Low", lo), yEnd: .value("High", hi))
+                    .foregroundStyle(band.color.opacity(0.22))
+                    .annotation(position: .overlay, alignment: .top, spacing: 2) {
+                        if let tag = band.tag {
+                            Text(tag)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(StrandPalette.textPrimary)
+                                .lineLimit(1)
+                        }
+                    }
+            }
+            ForEach(Array(points.enumerated()), id: \.offset) { _, p in
+                LineMark(x: .value("Minutes", p.t / 60), y: .value("Heart rate", p.v))
+                    .foregroundStyle(PFColor.critical)
+                    .interpolationMethod(.monotone)
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+            }
+            ForEach(floors, id: \.zone) { edge in
+                RuleMark(y: .value("Zone", edge.low))
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .annotation(position: .top, alignment: .trailing, spacing: 0) {
+                        Text("Z\(edge.zone)")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(StrandPalette.textTertiary)
+                    }
+            }
+        }
+        .chartYScale(domain: lo...hi)
+        .chartXAxis {
+            AxisMarks { value in
+                AxisGridLine().foregroundStyle(StrandPalette.hairline)
+                AxisValueLabel {
+                    if let m = value.as(Double.self) { Text("\(Safe.int(m, .towardZero)) min") }
+                }
+                .foregroundStyle(StrandPalette.textTertiary)
+            }
+        }
+        .chartYAxis {
+            AxisMarks { _ in
+                AxisGridLine().foregroundStyle(StrandPalette.hairline)
+                AxisValueLabel().foregroundStyle(StrandPalette.textTertiary)
+            }
+        }
+        .frame(height: 210)
+        .accessibilityIdentifier("pf-story-hr-chart")
+    }
+
+    /// W1.. for work, R1.. for rest, Rd1.. for rounds, S1.. for strength sets, WU / CD for warm-up and cool-down, else the label's first word.
+    private static func tag(_ block: PFWorkoutStory.Block, counts: inout [String: Int]) -> String {
+        func next(_ prefix: String) -> String {
+            counts[prefix, default: 0] += 1
+            return "\(prefix)\(counts[prefix] ?? 1)"
+        }
+        switch block.kind {
+        case "work": return next("W")
+        case "rest": return next("R")
+        case "round": return next("Rd")
+        case "strength_set": return next("S")
+        case "warmup": return "WU"
+        case "cooldown": return "CD"
+        default: return String((block.label ?? block.title).split(separator: " ").first?.prefix(5) ?? "")
+        }
+    }
+
+    static func thinned(_ points: [PFWorkoutStory.Point], limit: Int = 400) -> [PFWorkoutStory.Point] {
+        guard points.count > limit else { return points }
+        let step = Int((Double(points.count) / Double(limit)).rounded(.up))
+        return stride(from: 0, to: points.count, by: step).map { points[$0] }
+    }
+}
+
+// MARK: Running technique
+
+struct PFStoryTechniqueCard: View {
+    let story: PFWorkoutStory
+
+    private struct Tile: Identifiable {
+        let label: String
+        let value: String
+        let unit: String
+        var id: String { label }
+    }
+
+    private var tiles: [Tile] {
+        guard let t = story.technique else { return [] }
+        var out: [Tile] = []
+        if let v = t.cadence { out.append(Tile(label: "Cadence", value: String(Safe.int(v)), unit: "spm")) }
+        if let v = t.strideM { out.append(Tile(label: "Stride", value: String(format: "%.2f", v), unit: "m")) }
+        if let v = t.gctMs { out.append(Tile(label: "Ground contact", value: String(Safe.int(v)), unit: "ms")) }
+        if let v = t.voCm { out.append(Tile(label: "Vertical oscillation", value: PFFormat.oneDecimal(v), unit: "cm")) }
+        if let v = t.vrPct { out.append(Tile(label: "Vertical ratio", value: PFFormat.oneDecimal(v), unit: "%")) }
+        if let v = t.powerW { out.append(Tile(label: "Power", value: String(Safe.int(v)), unit: "W")) }
+        return out
+    }
+
+    private var channels: [PFStoryChannel] {
+        PFStoryChannel.all.filter { (story.series[$0.key]?.count ?? 0) >= 3 }
+    }
+
+    var body: some View {
+        if story.hasTechnique {
+            PFCard("Running technique", icon: "figure.run") {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !tiles.isEmpty {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
+                                  alignment: .leading, spacing: 16) {
+                            ForEach(tiles) { tile in PFFigure(value: tile.value, unit: tile.unit, label: tile.label) }
+                        }
+                    }
+                    ForEach(channels, id: \.key) { channel in
+                        PFStorySparkline(channel: channel, points: PFStoryHRChart.thinned(story.series[channel.key] ?? [], limit: 200))
+                    }
+                }
+            }
+            .containerIdentifier("pf-story-technique")
+        }
+    }
+}
+
+private struct PFStorySparkline: View {
+    let channel: PFStoryChannel
+    let points: [PFWorkoutStory.Point]
+
+    var body: some View {
+        let values = points.map(\.v)
+        let low = values.min() ?? 0
+        let high = values.max() ?? 1
+        let pad = max((high - low) * 0.15, 0.5)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(channel.title).font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textSecondary)
+                Spacer(minLength: 8)
+                Text(range(low, high))
+                    .font(StrandFont.caption)
+                    .foregroundStyle(StrandPalette.textTertiary)
+            }
+            Chart {
+                ForEach(Array(points.enumerated()), id: \.offset) { _, p in
+                    LineMark(x: .value("Minutes", p.t / 60), y: .value(channel.title, p.v))
+                        .foregroundStyle(PFWeekColor529.blue)
+                        .interpolationMethod(.monotone)
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+                }
+            }
+            .chartYScale(domain: (low - pad)...(high + pad))
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .frame(height: 56)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("pf-story-technique-\(channel.key)")
+    }
+
+    private func range(_ low: Double, _ high: Double) -> String {
+        let format = "%.\(channel.decimals)f"
+        return String(format: format, low) + " to " + String(format: format, high) + " " + channel.unit
+    }
+}
+
+// MARK: Strength log
+
+struct PFStoryLogCard: View {
+    let lines: [PFWorkoutStory.LogLine]
+    private let hiding = PFHiding()
+
+    var body: some View {
+        if !lines.isEmpty {
+            PFCard("What you logged", icon: "dumbbell") {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(hiding.text(line.name))
+                                .font(PFPlanFont543.text(16, weight: .semibold))
+                                .foregroundStyle(NoopLook.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let detail = line.detail {
+                                Text(hiding.text(detail))
+                                    .font(PFPlanFont543.text(15, weight: .regular))
+                                    .foregroundStyle(NoopLook.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .containerIdentifier("pf-story-log")
+        }
+    }
+}
+
+// MARK: Placing the cards
+
+/// Items 3 and 4 of the results: what went well, then the workout on the heart rate. One line while the story loads; nothing for any
+/// other state without a story (not set up, unreachable, not available, no recording).
+struct PFStoryMainCards: View {
+    let phase: PFStoryPhase
+
+    var body: some View {
+        switch phase {
+        case .loading:
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Loading the workout story.")
+                    .font(StrandFont.subhead)
+                    .foregroundStyle(StrandPalette.textSecondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("pf-story-loading")
+        case .ready(let story):
+            if let review = story.review { PFStoryWellCard(review: review) }
+            PFStoryWorkoutCard(story: story)
+        default:
+            EmptyView()
+        }
+    }
+}
+
+/// Items 6 and 7: running technique and the strength log, only with a story that has them.
+struct PFStoryExtraCards: View {
+    let phase: PFStoryPhase
+
+    var body: some View {
+        if case .ready(let story) = phase {
+            PFStoryTechniqueCard(story: story)
+            PFStoryLogCard(lines: story.strengthLog)
+        }
+    }
+}
