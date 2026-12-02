@@ -41,8 +41,9 @@ final class DoneOpensResultsUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.element("pf-results-sheet").waitForExistence(timeout: 30), "A done session should open its results.")
         XCTAssertFalse(app.element("plan529-session-title").exists, "A done session should not open the pre-workout session screen.")
-        XCTAssertTrue(app.element("plan529-session-did").waitForExistence(timeout: 30), "The results should carry the asked-against-did table.")
-        XCTAssertTrue(app.element("plan529-did-row-0").exists, "The table should have a row per piece.")
+        // The shared card's wrapper identifier (`workout-detail-execution`) is the one the accessibility tree keeps; its rows keep their own.
+        XCTAssertTrue(app.element("plan529-did-row-0").waitForExistence(timeout: 30), "The results should carry the asked-against-did table.")
+        XCTAssertTrue(app.element("plan529-did-row-1").exists, "The table should have a row per piece.")
         attach(app, "B Done session results with the table")
         app.swipeUp()
         attach(app, "C Done session results scrolled")
