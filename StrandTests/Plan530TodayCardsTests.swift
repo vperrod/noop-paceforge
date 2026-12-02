@@ -159,6 +159,11 @@ final class Plan530TodayCardsTests: XCTestCase {
         XCTAssertEqual(PFTodayJournalLogic530.target(doc), .evening)
     }
 
+    func testFillOutSkipsAWindowThatIsStillWaiting() throws {
+        let doc = try journal(#"{"prompts": [{"window": "morning", "state": "waiting", "open": 5}, {"window": "evening", "state": "due", "open": 2}]}"#)
+        XCTAssertEqual(PFTodayJournalLogic530.target(doc), .evening)
+    }
+
     func testAllAnsweredWhenNothingIsOpen() throws {
         let doc = try journal(#"{"prompts": [{"window": "morning", "open": 0}]}"#)
         XCTAssertTrue(PFTodayJournalLogic530.isAllAnswered(doc))

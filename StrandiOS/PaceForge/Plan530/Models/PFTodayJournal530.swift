@@ -234,7 +234,8 @@ enum PFTodayJournalLogic530 {
     }
 
     private static func openWindows(_ doc: PFTodayJournal530?) -> [String] {
-        (doc?.prompts ?? []).filter { ($0.open ?? 0) > 0 }.compactMap(\.window)
+        // A "waiting" window is not due yet: "Fill out" never routes to it.
+        (doc?.prompts ?? []).filter { ($0.open ?? 0) > 0 && $0.state != "waiting" }.compactMap(\.window)
     }
 
     private static let weekdayFormatter: DateFormatter = {
