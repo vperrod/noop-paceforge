@@ -23,12 +23,13 @@ final class WorkoutStoryUITests: XCTestCase {
         add(screenshot)
     }
 
-    /// Scrolls down until the element can be tapped.
+    /// Scrolls (down the page, or back up when the element sits above the screen) until the element can be tapped.
     @discardableResult
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 24) -> Bool {
         for _ in 0..<maxSwipes where !(element.exists && element.isHittable) {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            let isAbove = element.exists && element.frame.minY < app.frame.height / 2 && element.frame.maxY < 200
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: isAbove ? 0.3 : 0.7))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: isAbove ? 0.7 : 0.3))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
         return element.exists && element.isHittable
@@ -77,7 +78,7 @@ final class WorkoutStoryUITests: XCTestCase {
     }
 
     func testAStrengthFinisherShowsRoundsAndTheLog() throws {
-        let app = try launch()
+        let app = try launch(["-PaceForgeStrengthNotRace"])
         openResults(of: "s-tue", in: app)
         XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "A round should be listed.")
         XCTAssertTrue(app.element("pf-story-row-2").exists, "The rest between rounds should be listed.")
@@ -99,6 +100,11 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(row.exists && row.isHittable, "The run should be listed on My Day.")
         row.tap()
         XCTAssertTrue(app.element("pf-story-review-toggle").waitForExistence(timeout: 30), "The detail should carry the collapsed review.")
+        // Where the screen sits as it opens, then a few seconds later (the story loads in between).
+        print("DETAIL toggle frame at open: \(app.element("pf-story-review-toggle").frame)")
+        attach(app, "H0 Workout detail as it opens")
+        Thread.sleep(forTimeInterval: 4)
+        print("DETAIL toggle frame after 4 s: \(app.element("pf-story-review-toggle").frame)")
         XCTAssertFalse(app.element("pf-story-review-full").exists, "The review should be collapsed.")
         XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "The detail should list the story's pieces.")
         XCTAssertTrue(app.element("pf-story-readout-time_to_zone").exists, "The detail should carry the readouts.")
