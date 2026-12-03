@@ -175,12 +175,9 @@ struct PFJournalCustomise530: View {
         return about == "yesterday" ? "\(name), about yesterday" : name
     }
 
-    /// The question and when it is asked, its tally, and the mark for one answered the same way every time.
+    /// The question and when it is asked, then its tally.
     private func details(_ question: PFJournalDoc530.Question) -> String {
-        var lines = [asked(question)]
-        if question.nYes != nil || question.nNo != nil { lines.append("\(question.nYes ?? 0) yes · \(question.nNo ?? 0) no") }
-        if let mark = Logic.alwaysMark(nYes: question.nYes, nNo: question.nNo) { lines.append(mark) }
-        return lines.joined(separator: "\n")
+        [asked(question), Logic.tally(nYes: question.nYes, nNo: question.nNo)].compactMap { $0 }.joined(separator: "\n")
     }
 
     // MARK: The ticks

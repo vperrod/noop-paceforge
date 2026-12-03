@@ -189,8 +189,8 @@ final class Journal530UITests: XCTestCase {
         let tick = app.element("pf530-journal-ask-\(screenKey)")
         XCTAssertTrue(reveal(tick, in: app), "Every question has a tick.")
         XCTAssertTrue(tick.isSelected, "An asked question is ticked.")
-        let always = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "always no (2 of 2)")).firstMatch
-        XCTAssertTrue(always.exists, "A question answered the same every time says so.")
+        let tally = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Yes 0 \u{00B7} No 2")).firstMatch
+        XCTAssertTrue(tally.exists, "A question with answers shows its count.")
         attach(app, "5f tick list")
         tick.tap()
         XCTAssertTrue(app.element("pf530-journal-list-message").waitForExistence(timeout: 20), "Unticking saves the shared list.")

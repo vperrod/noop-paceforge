@@ -429,15 +429,11 @@ final class PFJournalLogic530Tests: XCTestCase {
         XCTAssertEqual(Logic.series(doc.insights, outcome: "recovery"), [])
     }
 
-    func testAQuestionAnsweredTheSameWayEveryTimeIsMarked() {
-        XCTAssertEqual(Logic.alwaysMark(nYes: 14, nNo: 0), "always yes (14 of 14)")
+    func testATallyCountsBothSides() {
+        XCTAssertEqual(Logic.tally(nYes: 14, nNo: 0), "Yes 14 \u{00B7} No 0")
     }
 
-    func testOneAnswerIsNotYetAlways() {
-        XCTAssertNil(Logic.alwaysMark(nYes: 0, nNo: 1))
-    }
-
-    func testMixedAnswersAreNotMarked() {
-        XCTAssertNil(Logic.alwaysMark(nYes: 14, nNo: 1))
+    func testAQuestionWithNoAnswersHasNoTally() {
+        XCTAssertNil(Logic.tally(nYes: 0, nNo: 0))
     }
 }
