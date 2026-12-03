@@ -166,6 +166,10 @@ enum PFJournalCustom530 {
         if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: storageKey) }
     }
 
+    static func questions() -> [PFJournalDoc530.Question] {
+        load().map(\.question)
+    }
+
     /// The phone's own questions he has not ticked off.
     static func askedCustoms() -> [PFJournalLogic530.Custom] {
         let off = Set(stopped().compactMap(\.key))
