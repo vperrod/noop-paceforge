@@ -126,8 +126,7 @@ final class WorkoutStoryUITests: XCTestCase {
         strap.tap()
         let header = app.element("workout-detail-header")
         XCTAssertTrue(header.waitForExistence(timeout: 20), "\"Strap recording\" should open the strap detail.")
-        XCTAssertTrue(header.isHittable, "The detail should open at the top, its title card on screen.")
-        XCTAssertGreaterThan(header.frame.minY, 0, "The title card should not be scrolled off the top.")
+        app.assertWorkoutDetailStaysAtItsTop()
         XCTAssertFalse(app.element("workout-full-analysis").exists, "The detail offers no way back into the analysis.")
         attach(app, "M Strap recording, detail top")
     }

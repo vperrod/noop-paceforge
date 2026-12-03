@@ -35,10 +35,8 @@ final class MyDayCoachReviewUITests: XCTestCase {
     }
 
     private func assertTheDetailIsAtItsTop(_ app: XCUIApplication) {
-        let header = element(app, "workout-detail-header")
-        XCTAssertTrue(header.waitForExistence(timeout: 20), "The strap detail should open.")
-        XCTAssertTrue(header.isHittable, "The detail should open at the top, its title card on screen.")
-        XCTAssertGreaterThan(header.frame.minY, 0, "The title card should not be scrolled off the top.")
+        XCTAssertTrue(element(app, "workout-detail-header").waitForExistence(timeout: 20), "The strap detail should open.")
+        app.assertWorkoutDetailStaysAtItsTop()
     }
 
     func testAMatchedWorkoutOpensOnItsFullResultsFromMyDay() throws {
@@ -65,5 +63,22 @@ final class MyDayCoachReviewUITests: XCTestCase {
         let app = try openTheRunFromMyDay(["-PaceForgeMyDayRun", "-PaceForgeFetchFails"])
         assertTheDetailIsAtItsTop(app)
         attach(app, "62 PaceForge unreachable, detail top")
+    }
+}
+
+extension XCUIApplication {
+    /// The strap detail at its top once the late cards are in: the screen title and the header card are both below the Done button. The
+    /// detail opens at the top and only then was pushed up by the heart-rate and recovery cards, so this waits for them first.
+    func assertWorkoutDetailStaysAtItsTop(file: StaticString = #filePath, line: UInt = #line) {
+        let heartRate = staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "No heart-rate samples")).firstMatch
+        XCTAssertTrue(heartRate.waitForExistence(timeout: 60), "The heart-rate card should have loaded.", file: file, line: line)
+        Thread.sleep(forTimeInterval: 2)
+        // The lowest Done: a detail opened over the results has the results' Done behind it.
+        let doneBottom = buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex.map(\.frame.maxY).max() ?? 0
+        let title = staticTexts["Wednesday 13 Mar 2030"].firstMatch
+        XCTAssertTrue(title.isHittable, "The screen title should be on screen.", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(title.frame.minY, doneBottom, "The screen title should not be under Done.", file: file, line: line)
+        let header = descendants(matching: .any).matching(identifier: "workout-detail-header").firstMatch
+        XCTAssertGreaterThan(header.frame.minY, doneBottom, "The header card should sit below Done.", file: file, line: line)
     }
 }
