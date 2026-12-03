@@ -108,7 +108,15 @@ enum MyDayStyle {
 }
 
 /// Drag sideways to scrub; a swipe that starts up or down belongs to the page.
-private struct MyDaySidewaysScrub: ViewModifier {
+struct MyDaySidewaysScrub: ViewModifier {
+    /// True while a scrub owns the touch: the iOS shell's swipe between tabs sees the same drag and must leave it alone.
+    private(set) static var isActive = false
+
+    fileprivate static func begin() { isActive = true }
+
+    /// Cleared on the next turn of the run loop: the shell's drag ends on the same lift and has to find it still set.
+    fileprivate static func end() { DispatchQueue.main.async { isActive = false } }
+
     let onScrub: (CGFloat) -> Void
     @State private var isScrubbing = false
 
@@ -132,10 +140,14 @@ private struct MyDaySidewaysScrub: ViewModifier {
                 if !isScrubbing {
                     guard abs(value.translation.width) > abs(value.translation.height) else { return }
                     isScrubbing = true
+                    Self.begin()
                 }
                 onScrub(value.location.x)
             }
-            .onEnded { _ in isScrubbing = false }
+            .onEnded { _ in
+                if isScrubbing { Self.end() }
+                isScrubbing = false
+            }
     }
 }
 
@@ -161,8 +173,15 @@ private struct MyDaySidewaysPan: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        guard recognizer.state == .began || recognizer.state == .changed else { return }
-        onScrub(context.converter.localLocation.x)
+        switch recognizer.state {
+        case .began, .changed:
+            MyDaySidewaysScrub.begin()
+            onScrub(context.converter.localLocation.x)
+        case .ended, .cancelled:
+            MyDaySidewaysScrub.end()
+        default:
+            break
+        }
     }
 }
 #endif

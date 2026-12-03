@@ -47,6 +47,10 @@ struct PFTodayJournalCard530: View {
                     .tabRouteDestinations()
             }
         }
+        // The last tap's save can land after the sheet has closed.
+        .onReceive(NotificationCenter.default.publisher(for: PFJournalSession530.savedNotification)) { _ in
+            Task { await loadAnswered() }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await store.refreshIfStale() } }
         }

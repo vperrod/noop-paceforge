@@ -9,6 +9,9 @@ import WhoopStore
 final class PFJournalSession530: ObservableObject {
     typealias Logic = PFJournalLogic530
 
+    /// Posted when a save has finished writing, which can be after its sheet has closed.
+    static let savedNotification = Notification.Name("noop.paceforge.journalSaved")
+
     /// What the journal holds for the day, by question key (the questions and the device behaviours the athlete corrected).
     @Published private(set) var saved: [String: Logic.Answer] = [:]
     /// What the journal holds for the day before: the source of "Same as yesterday".
@@ -24,6 +27,7 @@ final class PFJournalSession530: ObservableObject {
     private var needsSave = false
     /// Keys asked for while a write was running.
     private var queuedKeys: Set<String> = []
+    private var queuedPrevious = false
 
     // MARK: On screen
 
@@ -117,17 +121,21 @@ final class PFJournalSession530: ObservableObject {
     func commit(repo: Repository, day: String, keys: [String], allowsPrevious: Bool) async {
         if isSaving {
             queuedKeys.formUnion(keys)
+            queuedPrevious = queuedPrevious || allowsPrevious
             needsSave = true
             return
         }
         isSaving = true
         defer { isSaving = false }
         var keys = keys
+        var allowsPrevious = allowsPrevious
         var retries = 0
         while retries < 3 {
             needsSave = false
             keys = Array(Set(keys).union(queuedKeys))
             queuedKeys = []
+            allowsPrevious = allowsPrevious || queuedPrevious
+            queuedPrevious = false
             let writes = pending(keys: keys, allowsPrevious: allowsPrevious)
             guard !writes.isEmpty else { break }
             let committedEdits = edits
@@ -147,6 +155,7 @@ final class PFJournalSession530: ObservableObject {
         }
         saveFailed = !pending(keys: keys, allowsPrevious: allowsPrevious).isEmpty
         didSave = !saveFailed && !saved.isEmpty
+        NotificationCenter.default.post(name: Self.savedNotification, object: nil)
     }
 
     /// The athlete taps a device answer: the phone's own answer replaces it, or goes again when it was already there.

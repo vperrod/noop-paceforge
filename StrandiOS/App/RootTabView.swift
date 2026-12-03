@@ -194,12 +194,13 @@ struct RootTabView: View {
     /// `.id()` reset and #198 had to undo — it lost scroll position and re-ran `.task`.
     ///
     /// Only a decisive horizontal flick switches tabs, and Today is carved out because it uses
-    /// horizontal swipe to change DAYS. Both thresholds are unchanged from the original gesture.
+    /// horizontal swipe to change DAYS. Both thresholds are unchanged from the original gesture. A sideways drag that is scrubbing the
+    /// day graph is the graph's, not a tab switch.
     private var tabSwipeGesture: some Gesture {
         DragGesture(minimumDistance: 24)
             .onEnded { v in
                 // Today (tab 0) uses horizontal swipe to change DAYS, so tab-swipe is off there.
-                guard selectedTab != 0 else { return }
+                guard selectedTab != 0, !MyDaySidewaysScrub.isActive else { return }
                 let dx = v.translation.width, dy = v.translation.height
                 guard abs(dx) > 60, abs(dx) > abs(dy) * 1.6 else { return }
                 let next = min(3, max(0, selectedTab + (dx < 0 ? 1 : -1)))
