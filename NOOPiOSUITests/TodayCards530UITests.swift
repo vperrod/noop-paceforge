@@ -166,7 +166,9 @@ final class TodayCards530UITests: XCTestCase {
         let before = app.element("myday-readout").label
         graph.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4))
             .press(forDuration: 0.05, thenDragTo: graph.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.4)))
-        XCTAssertNotEqual(app.element("myday-readout").label, before, "A sideways drag should name the time under the finger.")
+        let readout = app.element("myday-readout")
+        for _ in 0..<8 where !isOnScreen(readout, in: app) { app.swipeDown() }
+        XCTAssertNotEqual(readout.label, before, "A sideways drag should name the time under the finger.")
         attach(app, "Day graph scrubbed")
     }
 

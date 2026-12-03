@@ -141,7 +141,7 @@ struct PFJournalDaySheet530: View {
         return VStack(alignment: .leading, spacing: 0) {
             PFOver529(text: isMorning ? "For you · \(taps)" : "Today · \(taps)")
                 .padding(.bottom, 4)
-            if isMorning && !session.previous.isEmpty { usePreviousButton(keys: keys, day: day) }
+            if isMorning && keys.contains(where: { session.previous[$0] != nil }) { usePreviousButton(keys: keys, day: day) }
             ForEach(Array(questions.enumerated()), id: \.offset) { index, question in
                 if index > 0 || isMorning { PFDivider529() }
                 let key = question.key ?? ""
