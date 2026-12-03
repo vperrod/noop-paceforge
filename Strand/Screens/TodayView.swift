@@ -1657,13 +1657,15 @@ struct TodayView: View {
         // delete, so a tap from Today carries no risk that list does not already carry. Rides its own
         // NavigationStack because these shared screens are not in a per-screen one — mirrors WorkoutsView.
         .sheet(item: $workoutDetail) { target in
+            #if os(iOS)
+            PFWorkoutOpenView(row: target.row)
+                .environmentObject(repo)
+                .noopSheetPresentation(largeFirst: true)
+            #else
             NavigationStack {
                 WorkoutDetailView(row: target.row)
                     .environmentObject(repo)
             }
-            #if os(iOS)
-            .noopSheetPresentation(largeFirst: true)
-            #else
             .frame(width: 620, height: 720)
             #endif
         }

@@ -13,6 +13,8 @@ struct PFLinkRecordingCard545: View {
 
     @StateObject private var runner = PFEditJobRunner()
     @State private var note: String?
+    /// Stays on until the week has been read again, so a second tap cannot link another recording meanwhile.
+    @State private var isLinking = false
     private let hiding = PFHiding()
 
     var body: some View {
@@ -47,7 +49,7 @@ struct PFLinkRecordingCard545: View {
                 .font(PFPlanFont543.text(16, weight: .semibold))
                 .foregroundStyle(NoopLook.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-            PFWeekButton529(title: "Link to this session", isDisabled: runner.isBusy,
+            PFWeekButton529(title: "Link to this session", isDisabled: isLinking || runner.isBusy,
                             identifier: "plan529-link-\(recording.activityId ?? "")") {
                 Task { await link(recording) }
             }
@@ -65,7 +67,9 @@ struct PFLinkRecordingCard545: View {
     }
 
     @MainActor private func link(_ recording: PFPlanWeekDoc.LinkableRecording) async {
-        guard !runner.isBusy else { return }
+        guard !isLinking, !runner.isBusy else { return }
+        isLinking = true
+        defer { isLinking = false }
         note = nil
         let inputs = PFJobInputs.matchEdit(activityID: recording.activityId, sessionID: sessionID)
         let isLinked = await runner.run(.matchEdit, inputs: inputs) != nil

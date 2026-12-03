@@ -1,5 +1,6 @@
 import SwiftUI
 import StrandDesign
+import WhoopStore
 
 // A finished race or workout on Today opens its results sheet, not the plan or the Workouts list. These helpers find the PaceForge
 // recording behind a Today row: the race of a day from the call's week strip (its `activity_id`) or, failing that, the recording that
@@ -84,95 +85,83 @@ struct PFWorkoutResultsLink<Content: View>: View {
     }
 }
 
-/// The coach's review of a strap or Garmin workout, drawn at the top of the workout detail (My Day, Workouts and Today all open that
-/// screen). It finds the PaceForge recording by start time, the same way Today does, then shows the shared review card; a recording the
-/// coach is still reading says "Coach review pending", and a workout PaceForge has no recording of says so in one line.
-struct PFWorkoutCoachCard: View {
-    let startTs: Int
+/// What a tap on a finished workout opens (My Day, Workouts, Today): the full results of the PaceForge recording that started with it,
+/// else the strap detail (PaceForge not set up or not reachable, or no recording of it).
+struct PFWorkoutOpenView: View {
+    let row: WorkoutRow
     @ObservedObject private var model = PFUnified.model
-    @State private var analysisID: String?
-    @State private var markdown: String?
-    @State private var analysisLoaded = false
+    @EnvironmentObject private var coach: AICoachEngine
+    @EnvironmentObject private var router: NavRouter
+    @Environment(\.dismiss) private var dismiss
+    /// Held once shown, so an edit of the recording inside the results cannot swap the screen away.
+    @State private var opened: PFWorkout?
+    /// A load that ended without a snapshot: the strap detail stays, even if a later retry succeeds.
+    @State private var loadFailed = false
+
+    private var canShowResults: Bool { PFAPI.isConfigured && !loadFailed }
+
+    private var match: PFWorkout? {
+        guard let snapshot = model.snapshot,
+              let activity = PFWorkoutMatch.activity(startTs: row.startTs, in: snapshot) else { return nil }
+        return PFRecording.workout(activity, snapshot)
+    }
 
     var body: some View {
-        content
-            .containerIdentifier("workout-coach-review")
-            .task {
-                if model.snapshot == nil { await model.refreshIfStale() }
-            }
-            .task(id: matchedID) {
-                guard let id = matchedID else { return }
-                analysisLoaded = false
-                markdown = await model.analysisText(for: id)
-                analysisID = id
-                analysisLoaded = true
-            }
-    }
-
-    private var matchedID: String? {
-        model.snapshot.flatMap { PFWorkoutMatch.activity(startTs: startTs, in: $0) }?.id
-    }
-
-    @ViewBuilder private var content: some View {
-        if !PFAPI.isConfigured {
-            line("No coach review: PaceForge is not set up on this phone.")
-        } else if let snapshot = model.snapshot {
-            if let id = matchedID {
-                let headline = snapshot.analyses[id]?.headline
-                if headline == nil, !(analysisLoaded && analysisID == id) {
-                    line("Loading the coach review.")
-                } else {
-                    PFCoachReviewCard(markdown: analysisID == id ? markdown : nil, headline: headline, completionAnalysis: nil,
-                                      status: snapshot.analysisStatuses[id])
-                }
+        // A ZStack, not a Group: the task belongs to this view, not to whichever branch is on screen.
+        ZStack {
+            if canShowResults, let snapshot = model.snapshot, let workout = opened ?? match {
+                PFResultsSheet(workout: workout, snapshot: snapshot, onAskCoach: PFResultsSheet.askCoach(coach, router), strapRow: row)
+                    .environmentObject(model)
+                    .onAppear { opened = workout }
+            } else if canShowResults, model.snapshot == nil {
+                loading
             } else {
-                line("No coach review: PaceForge has no recording of this workout within 15 minutes of its start.")
+                NavigationStack { WorkoutDetailView(row: row) }
             }
-        } else if case .failed = model.phase {
-            line("No coach review: PaceForge could not be reached.")
-        } else {
-            line("Loading the coach review.")
+        }
+        .task {
+            guard PFAPI.isConfigured, model.snapshot == nil else { return }
+            await model.refreshIfStale()
+            loadFailed = model.snapshot == nil
         }
     }
 
-    private func line(_ text: String) -> some View {
-        PFCard(String(localized: "Coach review"), icon: "sparkles") {
-            Text(text)
-                .font(StrandFont.subhead)
-                .foregroundStyle(StrandPalette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+    private var loading: some View {
+        NavigationStack {
+            PFWeekState529(kind: .loading, message: "Loading the workout")
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
         }
     }
 }
 
-/// "Full workout analysis" on the workout detail, when PaceForge has a recording of the workout (found by start time, like the coach card):
-/// opens the results sheet for that recording, which carries the whole story. Nothing is drawn without a matching recording.
-struct PFFullAnalysisRow: View {
-    let startTs: Int
-    @ObservedObject private var model = PFUnified.model
-    @State private var target: PFResultsTarget529?
+/// "Strap recording" on the results of a workout opened from its strap row: the route map, the strap's heart-rate curve and the share card.
+struct PFStrapRecordingRow: View {
+    let row: WorkoutRow
+    @EnvironmentObject private var repo: Repository
+    @State private var isOpen = false
 
     var body: some View {
-        if let snapshot = model.snapshot, let activity = PFWorkoutMatch.activity(startTs: startTs, in: snapshot) {
-            Button {
-                target = PFResultsTarget529(id: activity.id, title: activity.name)
-            } label: {
-                PFCard(String(localized: "Full workout analysis"), icon: "chart.xyaxis.line") {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("The heart rate with every piece, what went well, technique and the coach's full review.")
-                            .font(StrandFont.subhead)
-                            .foregroundStyle(StrandPalette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.right")
-                            .font(StrandFont.scaled(13, weight: .semibold))
-                            .foregroundStyle(StrandPalette.textTertiary)
-                    }
-                }
+        Button { isOpen = true } label: {
+            Label("Strap recording", systemImage: "waveform.path.ecg")
+                .font(StrandFont.subhead.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 48)
+        }
+        .buttonStyle(.bordered)
+        .tint(StrandPalette.accent)
+        .accessibilityIdentifier("workout-strap-recording")
+        .sheet(isPresented: $isOpen) {
+            NavigationStack {
+                WorkoutDetailView(row: row)
+                    .environmentObject(repo)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("workout-full-analysis")
-            .pfResultsSheet529($target)
+            .noopSheetPresentation(largeFirst: true)
         }
     }
 }

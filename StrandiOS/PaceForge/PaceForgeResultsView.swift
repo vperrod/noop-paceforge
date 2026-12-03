@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import StrandDesign
+import WhoopStore
 
 extension PFResultsSheet {
     /// The `onAskCoach` closure for every place that presents the sheet outside the Coach: hands the session and a question to the
@@ -24,13 +25,16 @@ extension PFResultsSheet {
 struct PFResultsSheet: View {
     let snapshot: PFSnapshot
     var onAskCoach: ((String) -> Void)?
+    /// The strap row this was opened from; adds "Strap recording".
+    private let strapRow: WorkoutRow?
 
     private let opened: PFWorkout
     /// What the sheet shows after he changed the recording's match here; nil until then.
     @State private var rematched: PFWorkout?
     private var workout: PFWorkout { rematched ?? opened }
 
-    init(workout: PFWorkout, snapshot: PFSnapshot, onAskCoach: ((String) -> Void)? = nil) {
+    init(workout: PFWorkout, snapshot: PFSnapshot, onAskCoach: ((String) -> Void)? = nil, strapRow: WorkoutRow? = nil) {
+        self.strapRow = strapRow
         opened = workout
         self.snapshot = snapshot
         self.onAskCoach = onAskCoach
@@ -169,6 +173,7 @@ struct PFResultsSheet: View {
         if race == nil { PFStoryMainCards(phase: storyLoader.phase) }
         if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
         if race == nil { PFStoryExtraCards(phase: storyLoader.phase) }
+        if let strapRow { PFStrapRecordingRow(row: strapRow) }
         if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
             Button { managesManual = true } label: {
                 Label("Edit this workout or add details", systemImage: "square.and.pencil")
@@ -382,7 +387,7 @@ struct PFResultsSheet: View {
 
 /// The coach's review of one session, in whichever state PaceForge has it: the written analysis (with its verdict line above it),
 /// the verdict alone, the plan's own completion note, "pending" while the server is still preparing it, or one line saying none is
-/// available. Shared by the results sheet and the workout detail, so both read the same.
+/// available.
 struct PFCoachReviewCard: View {
     let markdown: String?
     let headline: String?

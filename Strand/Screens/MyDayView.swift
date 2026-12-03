@@ -545,13 +545,15 @@ struct MyDayView: View {
                 await repo.refresh()
             }
         case .workoutDetail(let row):
+            #if os(iOS)
+            PFWorkoutOpenView(row: row)
+                .environmentObject(repo)
+                .noopSheetPresentation(largeFirst: true)
+            #else
             NavigationStack {
                 WorkoutDetailView(row: row)
                     .environmentObject(repo)
             }
-            #if os(iOS)
-            .noopSheetPresentation(largeFirst: true)
-            #else
             .frame(width: 620, height: 720)
             #endif
         case .sleep:

@@ -279,13 +279,15 @@ struct WorkoutsView: View {
             // These shared screens aren't hosted in a per-screen NavigationStack, so the read-only
             // detail rides its own NavigationStack inside the sheet (the Done toolbar item + iOS
             // grabber give the dismiss affordances). Mirrors HealthView presenting MetricDetailView.
+            #if os(iOS)
+            PFWorkoutOpenView(row: target.row)
+                .environmentObject(repo)
+                .noopSheetPresentation(largeFirst: true)
+            #else
             NavigationStack {
                 WorkoutDetailView(row: target.row)
                     .environmentObject(repo)
             }
-            #if os(iOS)
-            .noopSheetPresentation(largeFirst: true)
-            #else
             .frame(width: 620, height: 720)
             #endif
         }

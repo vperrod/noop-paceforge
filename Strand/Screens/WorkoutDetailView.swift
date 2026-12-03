@@ -88,10 +88,7 @@ struct WorkoutDetailView: View {
                        // needs no extra macOS NavigationStack of its own.
                        topBackground: liquidScaffoldSky()) {
             headerCard
-            #if os(iOS)
-            PFWorkoutCoachCard(startTs: row.startTs)
-            PFFullAnalysisRow(startTs: row.startTs)
-            #endif
+                .containerIdentifier("workout-detail-header")
             statStrip
             routeCard
             hrCurveCard

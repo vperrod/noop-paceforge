@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 import StrandDesign
 
-// One full view of a finished workout, the same on the results sheet and the workout detail: the coach's verdict with the review
+// One full view of a finished workout, on the results sheet: the coach's verdict with the review
 // collapsed, what went well and what did not, the heart-rate trace with the planned pieces laid on it, a list of those pieces, the
 // readouts and limits, running technique and the strength log. Everything comes from `GET api/workout-story?activity_id=`.
 
@@ -48,6 +48,8 @@ struct PFWorkoutStory {
         let powerW: Double?
         let verdict: String
         let why: String?
+        /// The server laid this piece on the recording approximately.
+        let approx: Bool
 
         var id: Int { index }
     }
@@ -100,6 +102,8 @@ struct PFWorkoutStory {
     let headline: String?
     let review: Review?
     let strengthLog: [LogLine]
+    /// The written reading of the measured pieces, when the server has one.
+    let reading: String?
 
     var hrPoints: [Point] { series["hr"] ?? [] }
 
@@ -157,7 +161,8 @@ struct PFWorkoutStory {
             strengthLog: j["strength_log"].array.compactMap { row -> LogLine? in
                 guard let name = row["name"].text else { return nil }
                 return LogLine(name: name, detail: row["detail"].text)
-            })
+            },
+            reading: j["reading"]["text"].text)
     }
 
     private static func parseBlock(_ block: PFJ, fallbackIndex: Int) -> Block {
@@ -172,7 +177,7 @@ struct PFWorkoutStory {
               restFrom: block["rest_drop"]["from"].double, restTo: block["rest_drop"]["to"].double,
               paceSPerKm: block["pace_s_per_km"].double, cadence: block["cadence"].double, strideM: block["stride_m"].double,
               gctMs: block["gct_ms"].double, voCm: block["vo_cm"].double, vrPct: block["vr_pct"].double,
-              powerW: block["power_w"].double, verdict: block["verdict"].text ?? "not_judged", why: block["why"].text)
+              powerW: block["power_w"].double, verdict: block["verdict"].text ?? "not_judged", why: block["why"].text, approx: block["approx"].bool == true)
     }
 }
 
@@ -201,6 +206,8 @@ extension PFWorkoutStory.Block {
     /// The numbers of the piece on one wrapped line: what was asked, heart rate, the time to each zone, and the running channels it has.
     var numbersLine: String {
         var parts: [String] = []
+        // An approximate piece says when it was; one that could not be placed has no times.
+        if approx, let startS, let endS { parts.append("\u{2248} \(PFFormat.clock(startS))\u{2013}\(PFFormat.clock(endS))") }
         if let asked, asked != title { parts.append("Asked " + asked) }
         if let hrAvg { parts.append("avg HR \(Safe.int(hrAvg))") }
         if let hrPeak { parts.append("peak \(Safe.int(hrPeak))") }
@@ -555,7 +562,9 @@ struct PFStoryHRChart: View {
             let tag = Self.tag(block, counts: &counts)
             guard let start = block.startS, let end = block.endS, end > start else { return nil }
             let wide = (end - start) / max(total, 1) >= 0.04
-            return Band(id: block.index, tag: wide ? tag : nil, color: block.color, startMin: start / 60, endMin: end / 60)
+            let mark = block.approx ? "\u{2248}" : ""
+            // A narrow approximate piece has no room for its tag but still says it is approximate.
+            return Band(id: block.index, tag: wide ? mark + tag : (block.approx ? mark : nil), color: block.color, startMin: start / 60, endMin: end / 60)
         }
     }
 
@@ -761,8 +770,8 @@ struct PFStoryLogCard: View {
 
 // MARK: Placing the cards
 
-/// Items 3 and 4 of the results: what went well, then the workout on the heart rate. One line while the story loads; nothing for any
-/// other state without a story (not set up, unreachable, not available, no recording).
+/// Items 3 and 4 of the results: what went well, then the reading and the workout on the heart rate. One line while the story loads and
+/// one when it could not be fetched; nothing for any other state without a story (not set up, not available, no recording).
 struct PFStoryMainCards: View {
     let phase: PFStoryPhase
 
@@ -779,7 +788,17 @@ struct PFStoryMainCards: View {
             .accessibilityIdentifier("pf-story-loading")
         case .ready(let story):
             if let review = story.review { PFStoryWellCard(review: review) }
+            if let reading = story.reading {
+                PFCard("Workout reading", icon: "text.alignleft") { PFParagraph(reading) }
+                    .containerIdentifier("pf-story-reading")
+            }
             PFStoryWorkoutCard(story: story)
+        case .failed:
+            Text("The workout analysis could not be loaded.")
+                .font(StrandFont.subhead)
+                .foregroundStyle(StrandPalette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("pf-story-failed")
         default:
             EmptyView()
         }
