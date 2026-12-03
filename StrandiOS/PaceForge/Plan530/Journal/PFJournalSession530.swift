@@ -22,6 +22,8 @@ final class PFJournalSession530: ObservableObject {
 
     private var seededPrevious = false
     private var needsSave = false
+    /// Keys asked for while a write was running.
+    private var queuedKeys: Set<String> = []
 
     // MARK: On screen
 
@@ -114,13 +116,18 @@ final class PFJournalSession530: ObservableObject {
     /// Writes what is on screen that the journal does not hold yet, then reads the day again.
     func commit(repo: Repository, day: String, keys: [String], allowsPrevious: Bool) async {
         if isSaving {
+            queuedKeys.formUnion(keys)
             needsSave = true
             return
         }
         isSaving = true
         defer { isSaving = false }
-        for _ in 0..<3 {
+        var keys = keys
+        var retries = 0
+        while retries < 3 {
             needsSave = false
+            keys = Array(Set(keys).union(queuedKeys))
+            queuedKeys = []
             let writes = pending(keys: keys, allowsPrevious: allowsPrevious)
             guard !writes.isEmpty else { break }
             let committedEdits = edits
@@ -132,8 +139,11 @@ final class PFJournalSession530: ObservableObject {
                 if case .set(let answer) = edit { return saved[key] != answer }
                 return true
             }
-            if pending(keys: keys, allowsPrevious: allowsPrevious) == writes && !needsSave { break }
-            if !needsSave && pending(keys: keys, allowsPrevious: allowsPrevious).isEmpty { break }
+            // A tap made during the write is not a retry.
+            if needsSave { continue }
+            retries += 1
+            if pending(keys: keys, allowsPrevious: allowsPrevious) == writes { break }
+            if pending(keys: keys, allowsPrevious: allowsPrevious).isEmpty { break }
         }
         saveFailed = !pending(keys: keys, allowsPrevious: allowsPrevious).isEmpty
         didSave = !saveFailed && !saved.isEmpty

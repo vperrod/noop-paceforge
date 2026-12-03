@@ -1,6 +1,9 @@
 import SwiftUI
 import StrandAnalytics
 import StrandDesign
+#if os(iOS)
+import UIKit
+#endif
 
 // MARK: - My Day strip
 //
@@ -104,6 +107,66 @@ enum MyDayStyle {
     }
 }
 
+/// Drag sideways to scrub; a swipe that starts up or down belongs to the page.
+private struct MyDaySidewaysScrub: ViewModifier {
+    let onScrub: (CGFloat) -> Void
+    @State private var isScrubbing = false
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        // From iOS 18 a SwiftUI drag keeps the touch from the scroll view even when it is added as simultaneous and ignores it, so
+        // the pan itself has to refuse a vertical start.
+        if #available(iOS 18.0, *) {
+            content.gesture(MyDaySidewaysPan(onScrub: onScrub))
+        } else {
+            content.simultaneousGesture(drag)
+        }
+        #else
+        content.simultaneousGesture(drag)
+        #endif
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                if !isScrubbing {
+                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                    isScrubbing = true
+                }
+                onScrub(value.location.x)
+            }
+            .onEnded { _ in isScrubbing = false }
+    }
+}
+
+#if os(iOS)
+@available(iOS 18.0, *)
+private struct MyDaySidewaysPan: UIGestureRecognizerRepresentable {
+    let onScrub: (CGFloat) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        guard recognizer.state == .began || recognizer.state == .changed else { return }
+        onScrub(context.converter.localLocation.x)
+    }
+}
+#endif
+
 struct MyDayStrip: View {
     let timeline: DayTimeline
     var showStress: Bool
@@ -115,8 +178,6 @@ struct MyDayStrip: View {
     var hiddenEventIds: Set<String> = []
     /// The time the finger is on, or nil. Owned by the screen, which scrolls its list to it.
     @Binding var scrubDate: Date?
-
-    @State private var isScrubbing = false
 
     private static let plotHeight: CGFloat = 104
     private static let laneHeight: CGFloat = 12
@@ -132,19 +193,7 @@ struct MyDayStrip: View {
                 draw(&context, size: size, geometry: geometry)
             }
             .contentShape(Rectangle())
-            // Simultaneous, and engaged only by a mostly horizontal drag, so a vertical swipe that starts
-            // on the strip still scrolls the page.
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 8)
-                    .onChanged { value in
-                        if !isScrubbing {
-                            guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                            isScrubbing = true
-                        }
-                        scrubDate = geometry.date(forX: value.location.x)
-                    }
-                    .onEnded { _ in isScrubbing = false }
-            )
+            .modifier(MyDaySidewaysScrub { x in scrubDate = geometry.date(forX: x) })
             .simultaneousGesture(
                 SpatialTapGesture().onEnded { value in scrubDate = geometry.date(forX: value.location.x) }
             )

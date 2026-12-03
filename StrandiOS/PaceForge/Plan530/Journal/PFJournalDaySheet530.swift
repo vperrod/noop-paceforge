@@ -4,7 +4,8 @@ import StrandDesign
 /// The morning sheet (5b) and the evening reflection (5d): one screen per window of the day. The morning one is about last night: what the
 /// devices answered, then the questions only the night can answer, pre-filled from the day before. The evening one is about today: the
 /// evening card, then the day's questions. Answers are saved to the day the behaviour happened (`PFJournalLogic530.behaviourDay`),
-/// through the journal's own store. Only Save writes staged answers; leaving the sheet must not confirm a pre-fill.
+/// through the journal's own store. A tap writes its answer at once; a pre-fill is written only when asked for (the day before's by its
+/// button, Apple Health's caffeine by Save answers), so leaving the sheet never confirms one.
 struct PFJournalDaySheet530: View {
     typealias Logic = PFJournalLogic530
 
@@ -92,6 +93,7 @@ struct PFJournalDaySheet530: View {
             if isEvening { tonightCard }
         }
         .task(id: "\(day)|\(keys.joined(separator: "|"))") {
+            session.usePrevious = false
             await session.load(repo: repo, day: day, keys: keys, readsPrevious: isMorning)
             if isEvening && doc.prompts?.first(where: { $0.window == window })?.state == "due" {
                 session.prefillCaffeineFromHealthKit(day: day, keys: keys)
@@ -134,35 +136,48 @@ struct PFJournalDaySheet530: View {
     }
 
     private func questionsCard(_ questions: [PFJournalDoc530.Question], keys: [String], day: String) -> some View {
-        let staged = session.staged(keys: keys, allowsPrevious: isMorning)
+        let staged = session.staged(keys: keys, allowsPrevious: false)
         let taps = questions.count == 1 ? "1 tap" : "\(questions.count) taps"
         return VStack(alignment: .leading, spacing: 0) {
             PFOver529(text: isMorning ? "For you · \(taps)" : "Today · \(taps)")
                 .padding(.bottom, 4)
-            if isMorning { sameAsYesterday }
+            if isMorning && !session.previous.isEmpty { usePreviousButton(keys: keys, day: day) }
             ForEach(Array(questions.enumerated()), id: \.offset) { index, question in
                 if index > 0 || isMorning { PFDivider529() }
+                let key = question.key ?? ""
                 PFJournalQuestionRow530(
                     question: question,
-                    answer: staged[question.key ?? ""],
+                    answer: staged[key],
                     onChoose: { yes in
-                        session.choose(key: question.key ?? "", kind: Logic.kind(question), yes: yes, keys: keys, allowsPrevious: isMorning)
+                        session.choose(key: key, kind: Logic.kind(question), yes: yes, keys: keys, allowsPrevious: false)
+                        write([key], day: day)
                     },
-                    onNumber: { session.setNumber(key: question.key ?? "", $0, keys: keys, allowsPrevious: isMorning) },
-                    onNote: { session.setNote(key: question.key ?? "", $0, keys: keys, allowsPrevious: isMorning) })
+                    onNumber: {
+                        session.setNumber(key: key, $0, keys: keys, allowsPrevious: false)
+                        write([key], day: day)
+                    },
+                    onNote: {
+                        session.setNote(key: key, $0, keys: keys, allowsPrevious: false)
+                        write([key], day: day)
+                    })
             }
         }
         .planCard529()
         .containerIdentifier("pf530-journal-questions")
     }
 
-    private var sameAsYesterday: some View {
-        Toggle(isOn: $session.usePrevious) {
-            Text("Same as yesterday")
-                .font(PFPlanFont543.text(14, weight: .semibold))
-                .foregroundStyle(NoopLook.textPrimary)
+    private func write(_ keys: [String], day: String, allowsPrevious: Bool = false) {
+        Task { await session.commit(repo: repo, day: day, keys: keys, allowsPrevious: allowsPrevious) }
+    }
+
+    private func usePreviousButton(keys: [String], day: String) -> some View {
+        let weekday = Logic.dayName(Logic.addDays(day, -1) ?? day)?.split(separator: " ").first.map(String.init) ?? "yesterday"
+        return Button("Use \(weekday)'s answers") {
+            session.usePrevious = true
+            write(keys, day: day, allowsPrevious: true)
         }
-        .tint(StrandPalette.accent)
+        .font(PFPlanFont543.text(14, weight: .semibold))
+        .foregroundStyle(StrandPalette.accent)
         .frame(minHeight: 44)
         .accessibilityIdentifier("pf530-journal-same")
     }
@@ -171,7 +186,7 @@ struct PFJournalDaySheet530: View {
 
     private func saveBar(keys: [String], day: String) -> some View {
         let answered = Logic.answeredCount(keys: keys, saved: session.saved)
-        let pending = session.pending(keys: keys, allowsPrevious: isMorning)
+        let pending = session.pending(keys: keys, allowsPrevious: false)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Text("\(answered) of \(keys.count) answered")
@@ -186,11 +201,10 @@ struct PFJournalDaySheet530: View {
                         .accessibilityIdentifier("pf530-journal-saved")
                 }
             }
-            if !pending.isEmpty {
-                PFPillButton529(title: "Save answers", isMain: true, isDisabled: session.isSaving) {
-                    Task { await session.commit(repo: repo, day: day, keys: keys, allowsPrevious: isMorning) }
-                }
-                .accessibilityIdentifier("pf530-journal-save")
+            // Only what a tap has not written: Apple Health's pre-fill, or a write that failed.
+            if !session.isSaving && !pending.isEmpty {
+                PFPillButton529(title: session.saveFailed ? "Retry saving" : "Save answers", isMain: true) { write(keys, day: day) }
+                    .accessibilityIdentifier("pf530-journal-save")
             }
             if session.saveFailed {
                 Text("Answers could not be saved. Try again.")

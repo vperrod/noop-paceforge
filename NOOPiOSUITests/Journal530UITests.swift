@@ -2,8 +2,8 @@ import XCTest
 
 /// Build 530, APP-3: the journal. The morning sheet (5b), the evening reflection (5d), the behaviour insights (5e) and Customise (5f), each
 /// opened with `-Plan529Open` over the Plan tab. They run on `--demo-seed` data and the synthetic fixtures (`Fixtures529/zzz-530-journal.json`
-/// serves `data/journal-view.json`; the fixture day is 2030-03-13, so the morning sheet is about 2030-03-12). Answers are saved through the
-/// journal's own store and read back from it. `-Journal530SeedPrevious` writes the day before's answers for "Same as yesterday". The lock
+/// serves `data/journal-view.json`; the fixture day is 2030-03-13, so the morning sheet is about 2030-03-12). Each tap is saved through the
+/// journal's own store and read back from it. `-Journal530SeedPrevious` writes the day before's answers for the button that copies them. The lock
 /// screen action (5c) is a notification and has no simulator test. Screenshot names start with the screen code.
 final class Journal530UITests: XCTestCase {
     private let screenKey = "Did you view a screen in bed?"
@@ -73,38 +73,31 @@ final class Journal530UITests: XCTestCase {
         attach(app, "5b morning question, note open")
     }
 
-    func testTappingYesAndSavingWritesTheAnswerToTheJournal() throws {
+    func testTappingYesWritesTheAnswerToTheJournalAtOnce() throws {
         let app = try launch(open: "journal-morning")
         let yes = app.element("pf530-journal-yes-\(thirdKey)")
         XCTAssertTrue(yes.waitForExistence(timeout: 30), "The first question should have a Yes.")
         XCTAssertTrue(reveal(yes, in: app), "Yes should be reachable.")
         yes.tap()
-        XCTAssertTrue(yes.isSelected, "A tap should choose Yes on screen.")
-        XCTAssertTrue(app.element("pf530-journal-answered").label.contains("0 of 5"), "Nothing is in the journal before Save.")
-        let save = app.element("pf530-journal-save")
-        XCTAssertTrue(reveal(save, in: app), "A changed answer should offer Save.")
-        save.tap()
-        XCTAssertTrue(app.element("pf530-journal-saved").waitForExistence(timeout: 20), "Saving should say it saved.")
-        XCTAssertFalse(app.element("pf530-journal-answered").label.contains("0 of 5"), "The count is read back from the journal (a pre-fill from an earlier test may be saved with it).")
+        XCTAssertTrue(app.element("pf530-journal-saved").waitForExistence(timeout: 20), "The tap should save.")
+        XCTAssertFalse(app.element("pf530-journal-answered").label.contains("0 of 5"), "The count is read back from the journal.")
         XCTAssertTrue(app.element("pf530-journal-yes-\(thirdKey)").isSelected, "The saved answer should show as Yes after it is read back.")
+        XCTAssertFalse(app.element("pf530-journal-save").exists, "Nothing is left to save.")
         attach(app, "5b morning sheet, answered")
     }
 
-    func testSameAsYesterdayPrefillsTheQuestionsAndCanBeSwitchedOff() throws {
+    func testSameAsYesterdayIsWrittenOnlyWhenAskedFor() throws {
         let app = try launch(open: "journal-morning", extra: ["-Journal530SeedPrevious"])
-        let yes = app.element("pf530-journal-yes-\(screenKey)")
-        XCTAssertTrue(yes.waitForExistence(timeout: 30), "The first question should have a Yes.")
-        let prefilled = NSPredicate(format: "isSelected == true")
-        expectation(for: prefilled, evaluatedWith: yes)
+        let use = app.element("pf530-journal-same")
+        XCTAssertTrue(use.waitForExistence(timeout: 30), "The day before's answers should be offered.")
+        XCTAssertFalse(app.element("pf530-journal-yes-\(screenKey)").isSelected, "Nothing is pre-filled before it is asked for.")
+        XCTAssertTrue(reveal(use, in: app), "The button should be reachable.")
+        use.tap()
+        let chosen = NSPredicate(format: "isSelected == true")
+        expectation(for: chosen, evaluatedWith: app.element("pf530-journal-yes-\(screenKey)"))
+        expectation(for: chosen, evaluatedWith: app.element("pf530-journal-no-\(secondKey)"))
         waitForExpectations(timeout: 20)
-        XCTAssertTrue(app.element("pf530-journal-no-\(secondKey)").isSelected, "Yesterday's No should be pre-filled too.")
-        XCTAssertTrue(app.element("pf530-journal-answered").label.contains("0 of 5"), "A pre-fill is not saved until Save or Done.")
-        let toggle = app.element("pf530-journal-same")
-        XCTAssertTrue(reveal(toggle, in: app), "The Same as yesterday switch should be reachable.")
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        let cleared = NSPredicate(format: "isSelected == false")
-        expectation(for: cleared, evaluatedWith: app.element("pf530-journal-yes-\(screenKey)"))
-        waitForExpectations(timeout: 20)
+        XCTAssertTrue(app.element("pf530-journal-saved").waitForExistence(timeout: 20), "The button should save them.")
     }
 
     // MARK: 5d Evening
@@ -126,10 +119,7 @@ final class Journal530UITests: XCTestCase {
         XCTAssertTrue(reveal(plus, in: app), "The stepper should be reachable.")
         plus.tap()
         XCTAssertEqual(app.element("pf530-journal-count-\(alcoholKey)").label, "2", "The stepper should add one.")
-        let save = app.element("pf530-journal-save")
-        XCTAssertTrue(reveal(save, in: app), "A changed answer should offer Save.")
-        save.tap()
-        XCTAssertTrue(app.element("pf530-journal-saved").waitForExistence(timeout: 20), "Saving should say it saved.")
+        XCTAssertTrue(app.element("pf530-journal-saved").waitForExistence(timeout: 20), "The taps should save.")
         XCTAssertEqual(app.element("pf530-journal-count-\(alcoholKey)").label, "2", "The number saved with the answer is read back from the journal.")
         XCTAssertTrue(app.element("pf530-journal-answered").label.contains("1 of 4"), "The count is read back from the journal.")
     }

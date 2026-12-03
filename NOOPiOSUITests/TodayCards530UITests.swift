@@ -89,14 +89,14 @@ final class TodayCards530UITests: XCTestCase {
     // MARK: 5a, My Journal
 
     /// Made-up questions no other test answers, so the counts are the same whatever ran before.
-    private func journal(morning: String, afternoon: String) -> [String: Any] {
+    private func journal(morning: String, afternoon: String, prefix: String = "Synthetic row") -> [String: Any] {
         func question(_ key: String, _ window: String) -> [String: Any] {
             ["key": key, "label": key, "prompt": key, "kind": "yes_no", "window": window,
              "about": window == "morning" ? "yesterday" : "today"]
         }
         return ["as_of": "2030-03-13",
-                "list": [question("Synthetic row one?", "morning"), question("Synthetic row two?", "morning"),
-                         question("Synthetic row three?", "afternoon")],
+                "list": [question("\(prefix) one?", "morning"), question("\(prefix) two?", "morning"),
+                         question("\(prefix) three?", "afternoon")],
                 "prompts": [["window": "morning", "state": morning, "open": 2], ["window": "afternoon", "state": afternoon, "open": 1]]]
     }
 
@@ -114,6 +114,60 @@ final class TodayCards530UITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.element("pf530-journal-morning").waitForExistence(timeout: 20), "The row should open the questions in a sheet.")
         XCTAssertTrue(app.element("today-journal-sheet-done").exists, "The sheet should offer Done.")
+    }
+
+    func testAnAnswerTappedInTodaysSheetIsKeptWhenTheSheetIsSwipedAway() throws {
+        let app = try launch(journal: journal(morning: "due", afternoon: "waiting", prefix: "Synthetic kept"))
+        waitForToday(app)
+        app.openChip("Health", "day")
+        let row = app.element("today-journal-fill")
+        XCTAssertTrue(reveal(row, in: app), "Today should offer the open window.")
+        row.tap()
+        let yes = app.element("pf530-journal-yes-Synthetic kept one?")
+        XCTAssertTrue(yes.waitForExistence(timeout: 20), "The sheet should ask the question.")
+        yes.tap()
+        let sheet = app.element("pf530-journal-morning")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.12))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.95)))
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: sheet)
+        waitForExpectations(timeout: 20)
+        expectation(for: NSPredicate(format: "label == %@", "Morning \u{00B7} 1 question \u{00B7} 1 tap to fill out"), evaluatedWith: row)
+        waitForExpectations(timeout: 20)
+        row.tap()
+        XCTAssertTrue(yes.waitForExistence(timeout: 20), "The sheet should open again.")
+        expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: yes)
+        waitForExpectations(timeout: 20)
+        attach(app, "Journal Today sheet reopened, answer kept")
+    }
+
+    // MARK: The day graph under the card
+
+    private func openDayGraph() throws -> (app: XCUIApplication, graph: XCUIElement) {
+        let app = try launch(extra: ["-PaceForgeMorning"])
+        waitForToday(app)
+        app.openChip("Health", "day")
+        let graph = app.element("myday-strip")
+        XCTAssertTrue(graph.waitForExistence(timeout: 30), "My Day should draw its graph.")
+        return (app, graph)
+    }
+
+    func testASwipeStartingOnTheDayGraphScrollsToday() throws {
+        let (app, graph) = try openDayGraph()
+        let top = graph.frame.minY
+        graph.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            .press(forDuration: 0.05, thenDragTo: graph.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.8)),
+                   withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertLessThan(graph.frame.minY, top - 50, "A vertical swipe on the graph should scroll the page.")
+        attach(app, "Day graph swiped up")
+    }
+
+    func testASidewaysDragOnTheDayGraphStillScrubs() throws {
+        let (app, graph) = try openDayGraph()
+        let before = app.element("myday-readout").label
+        graph.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4))
+            .press(forDuration: 0.05, thenDragTo: graph.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.4)))
+        XCTAssertNotEqual(app.element("myday-readout").label, before, "A sideways drag should name the time under the finger.")
+        attach(app, "Day graph scrubbed")
     }
 
     func testAMissedMorningFoldsToOneLineOnceTheNextWindowOpens() throws {
