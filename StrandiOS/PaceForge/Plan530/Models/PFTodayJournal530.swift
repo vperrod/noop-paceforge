@@ -27,6 +27,7 @@ struct PFTodayJournal530: Decodable, Equatable {
         var state: String?
         var selectedKeys: [String]? = nil
         var openKeys: [String]? = nil
+        var dueAt: String? = nil
     }
 
     struct Question: Decodable, Equatable {
@@ -65,7 +66,7 @@ struct PFTodayJournal530: Decodable, Equatable {
     }
 
     fileprivate enum DayKeys: String, CodingKey { case date, logged }
-    fileprivate enum PromptKeys: String, CodingKey { case window, title, body, open, state, selectedKeys, openKeys }
+    fileprivate enum PromptKeys: String, CodingKey { case window, title, body, open, state, selectedKeys, openKeys, dueAt }
     fileprivate enum QuestionKeys: String, CodingKey { case key, label, prompt, hint, kind, window, about, yes, no }
     fileprivate enum AutoDayKeys: String, CodingKey { case date, answers }
     fileprivate enum AutoAnswerKeys: String, CodingKey { case id, label, answer }
@@ -101,6 +102,7 @@ extension PFTodayJournal530.Prompt {
         state = c.pfLossy(String.self, .state)
         selectedKeys = c.pfLossy([String].self, .selectedKeys)
         openKeys = c.pfLossy([String].self, .openKeys)
+        dueAt = c.pfLossy(String.self, .dueAt)
     }
 }
 
@@ -164,20 +166,69 @@ enum PFTodayJournalLogic530 {
         var logged: Bool
     }
 
-    struct DueAssignment: Equatable {
-        let window: String
-        let questions: [PFTodayJournal530.Question]
+    /// One row of the card for a window that still has questions. `isFolded`: it was missed and a later window has opened since.
+    struct WindowRow: Equatable {
+        var window: String
+        var open: Int
+        var isFolded: Bool
+
+        var title: String {
+            let name = window.capitalized
+            return isFolded ? "\(name) missed \u{00B7} answer anyway"
+                : "\(name) \u{00B7} \(open) \(open == 1 ? "question" : "questions") \u{00B7} 1 tap to fill out"
+        }
     }
 
-    static func dueAssignment(_ doc: PFTodayJournal530?, today: String) -> DueAssignment? {
-        guard let doc, doc.stale != true, doc.asOf == nil || doc.asOf == today,
-              let due = (doc.prompts ?? []).first(where: { $0.state == "due" && ($0.open ?? 0) > 0 }),
-              let window = due.window else { return nil }
-        let assigned = due.openKeys ?? due.selectedKeys
-        let questions = (doc.list ?? []).filter {
-            $0.window == window && $0.key != nil && (assigned?.contains($0.key ?? "") ?? true)
+    /// The windows to offer, in the day's order. A waiting window is never offered. A document without states (an older server) offers its
+    /// first open window only. `answered`: the keys the phone's journal already holds, by day.
+    static func windowRows(_ doc: PFTodayJournal530?, today: String, now: Date, hidden: Set<String> = [],
+                           custom: [PFJournalLogic530.Custom] = [], answered: [String: Set<String>] = [:]) -> [WindowRow] {
+        guard let doc, doc.stale != true, doc.asOf == nil || doc.asOf == today else { return [] }
+        let prompts = PFJournalLogic530.windows.compactMap { window in (doc.prompts ?? []).first { $0.window == window } }
+        var rows: [WindowRow] = []
+        var hasStateless = false
+        for (index, prompt) in prompts.enumerated() {
+            let window = prompt.window ?? ""
+            let open = openCount(doc, prompt, today: today, hidden: hidden, custom: custom, answered: answered)
+            guard open > 0 else { continue }
+            switch prompt.state {
+            case "due"?:
+                rows.append(WindowRow(window: window, open: open, isFolded: false))
+            case "missed"?:
+                let isFolded = prompts[(index + 1)...].contains { hasOpened($0, now: now) }
+                rows.append(WindowRow(window: window, open: open, isFolded: isFolded))
+            case .none where !hasStateless:
+                hasStateless = true
+                rows.append(WindowRow(window: window, open: open, isFolded: false))
+            default:
+                break
+            }
         }
-        return questions.isEmpty ? nil : DueAssignment(window: window, questions: questions)
+        return rows
+    }
+
+    /// The questions the window's sheet would still ask: the server's open assignment and the phone's own questions, without the hidden
+    /// ones and those the journal already holds an answer for.
+    private static func openCount(_ doc: PFTodayJournal530, _ prompt: PFTodayJournal530.Prompt, today: String, hidden: Set<String>,
+                                  custom: [PFJournalLogic530.Custom], answered: [String: Set<String>]) -> Int {
+        let window = prompt.window ?? ""
+        let listed = (doc.list ?? []).filter { $0.window == window }
+        var keys = custom.filter { $0.window == window }.map(\.key)
+        if prompt.open != 0 {
+            let assigned = prompt.openKeys ?? prompt.selectedKeys
+            keys += listed.compactMap(\.key).filter { assigned?.contains($0) ?? true }
+        }
+        let day = PFJournalLogic530.behaviourDay(about: listed.first?.about, window: window, today: today)
+        let done = answered[day] ?? []
+        let skipped = Set(hidden.map(PFJournalLogic530.norm))
+        return Set(keys).filter { !done.contains($0) && !skipped.contains(PFJournalLogic530.norm($0)) }.count
+    }
+
+    private static func hasOpened(_ prompt: PFTodayJournal530.Prompt, now: Date) -> Bool {
+        if prompt.state == "due" || prompt.state == "missed" { return true }
+        // A window with nothing to ask reads "answered" from the start of the day, so only one past its moment has opened.
+        guard prompt.state == "answered", let raw = prompt.dueAt, let due = ISO8601DateFormatter().date(from: raw) else { return false }
+        return due <= now
     }
 
     private static let letters = ["M", "T", "W", "T", "F", "S", "S"]

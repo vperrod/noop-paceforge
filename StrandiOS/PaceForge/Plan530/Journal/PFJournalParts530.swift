@@ -153,6 +153,7 @@ struct PFJournalEveningCard530: View {
 /// The questions the athlete added in Customise, kept on the phone. Each one's text is its key.
 enum PFJournalCustom530 {
     private static let storageKey = "pf530.journal.custom"
+    private static let stoppedKey = "pf530.journal.stopped"
     private static let dismissedKey = "pf530.journal.suggestions.dismissed"
 
     static func load() -> [PFJournalLogic530.Custom] {
@@ -165,8 +166,21 @@ enum PFJournalCustom530 {
         if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: storageKey) }
     }
 
-    static func questions() -> [PFJournalDoc530.Question] {
-        load().map(\.question)
+    /// The phone's own questions he has not ticked off.
+    static func askedCustoms() -> [PFJournalLogic530.Custom] {
+        let off = Set(stopped().compactMap(\.key))
+        return load().filter { !off.contains($0.key) }
+    }
+
+    /// The questions he ticked off. The server drops a retired question from its list, so this is what lets him tick it again.
+    static func stopped() -> [PFJournalDoc530.Question] {
+        guard let data = UserDefaults.standard.data(forKey: stoppedKey),
+              let list = try? JSONDecoder().decode([PFJournalDoc530.Question].self, from: data) else { return [] }
+        return list
+    }
+
+    static func saveStopped(_ list: [PFJournalDoc530.Question]) {
+        if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: stoppedKey) }
     }
 
     /// The suggestions the athlete answered (Keep, Not now, or acted on), as "action|key|title".

@@ -61,6 +61,16 @@ final class Journal530UITests: XCTestCase {
         XCTAssertTrue(app.element("pf530-journal-auto-note").label.contains("A strength day"), "The No answers should be named under the block.")
         XCTAssertEqual(count(app, prefix: "pf530-journal-row-"), 5, "The morning asks five questions.")
         attach(app, "5b morning sheet")
+        let info = app.element("pf530-journal-info-\(screenKey)")
+        XCTAssertTrue(reveal(app.element("pf530-journal-yes-\(thirdKey)"), in: app), "The questions should be reachable.")
+        let note = app.element("pf530-journal-note-\(screenKey)")
+        XCTAssertFalse(note.exists, "The note is not shown until the question is tapped.")
+        attach(app, "5b morning questions one line each")
+        XCTAssertTrue(info.isHittable || reveal(info, in: app), "The question should be tappable.")
+        info.tap()
+        XCTAssertTrue(note.waitForExistence(timeout: 10), "A tap on the question opens its note.")
+        XCTAssertTrue(note.label.contains("30 minutes before sleep"), "The note was: \(note.label)")
+        attach(app, "5b morning question, note open")
     }
 
     func testTappingYesAndSavingWritesTheAnswerToTheJournal() throws {
@@ -176,6 +186,14 @@ final class Journal530UITests: XCTestCase {
         XCTAssertFalse(countLabel.contains("of 10"), "The list no longer says 'of 10'.")
         XCTAssertTrue(app.element("pf530-journal-suggestions").exists, "The coach's suggestions should show while the server sends some.")
         attach(app, "5f customise")
+        let tick = app.element("pf530-journal-ask-\(screenKey)")
+        XCTAssertTrue(reveal(tick, in: app), "Every question has a tick.")
+        XCTAssertTrue(tick.isSelected, "An asked question is ticked.")
+        let always = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "always no (2 of 2)")).firstMatch
+        XCTAssertTrue(always.exists, "A question answered the same every time says so.")
+        attach(app, "5f tick list")
+        tick.tap()
+        XCTAssertTrue(app.element("pf530-journal-list-message").waitForExistence(timeout: 20), "Unticking saves the shared list.")
         let add = app.element("pf530-journal-add")
         XCTAssertTrue(reveal(add, in: app), "Add your own should be reachable.")
         XCTAssertFalse(app.element("pf530-journal-add-full").exists, "The full-list explanation no longer exists.")

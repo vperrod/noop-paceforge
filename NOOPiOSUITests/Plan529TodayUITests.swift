@@ -164,9 +164,9 @@ final class Plan529TodayUITests: XCTestCase {
     /// A tap on a day of the card's week row opens the existing journal on that day (to catch up), as the old card's bars did.
     func testTheJournalCardOpensTheFlowOnYesterdayFromItsWeekRow() throws {
         let app = try launch(extra: ["-JournalYesterdayUnlogged"])
-        app.openChip("Health", "day")
+        app.openChip("Health", "journal")
         let card = app.element("today-journal")
-        XCTAssertTrue(reveal(card, in: app), "Health > Day should show My Journal.")
+        XCTAssertTrue(reveal(card, in: app), "Health > Journal should show My Journal.")
         let yesterday = app.element("today-journal-day-1")
         XCTAssertTrue(reveal(yesterday, in: app), "The week row should have yesterday's cell.")
         attach(app, "Journal week row")

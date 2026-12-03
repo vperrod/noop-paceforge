@@ -98,12 +98,50 @@ final class Plan530TodayCardsTests: XCTestCase {
 
     // MARK: My Journal
 
-    func testInlineJournalHonorsTheServerAssignmentAndRejectsEarlierDays() throws {
-        let raw = #"{"as_of":"2030-03-13","list":[{"key":"A","window":"evening"},{"key":"B","window":"evening"}],"prompts":[{"window":"evening","state":"due","open":1,"selected_keys":["B"],"open_keys":["B"]}]}"#
-        let doc = try journal(raw)
-        XCTAssertEqual(PFTodayJournalLogic530.dueAssignment(doc, today: "2030-03-13")?.questions.compactMap(\.key), ["B"])
-        XCTAssertNil(PFTodayJournalLogic530.dueAssignment(doc, today: "2030-03-14"))
-        XCTAssertNil(PFTodayJournalLogic530.dueAssignment(try journal(raw.replacingOccurrences(of: "{\"as_of\"", with: "{\"stale\":true,\"as_of\"")), today: "2030-03-13"))
+    private func windows(morning: String, afternoon: String, extra: String = "", answered: [String: Set<String>] = [:]) throws
+        -> [PFTodayJournalLogic530.WindowRow] {
+        let doc = try journal("""
+        {"as_of": "2030-03-13", "list": [{"key": "A", "window": "morning"}, {"key": "B", "window": "afternoon"}],
+         "prompts": [{"window": "morning", "state": "\(morning)", "open": 1}, {"window": "afternoon", "state": "\(afternoon)", "open": 1\(extra)}]}
+        """)
+        return PFTodayJournalLogic530.windowRows(doc, today: "2030-03-13", now: Date(timeIntervalSince1970: 1_899_655_200), answered: answered)
+    }
+
+    func testAWaitingWindowIsNotOffered() throws {
+        XCTAssertEqual(try windows(morning: "due", afternoon: "waiting").map(\.window), ["morning"])
+    }
+
+    func testAMissedWindowFoldsOnceTheNextOpens() throws {
+        XCTAssertEqual(try windows(morning: "missed", afternoon: "due").map(\.isFolded), [true, false])
+    }
+
+    func testAMissedWindowStaysOpenWhileTheNextIsWaiting() throws {
+        XCTAssertEqual(try windows(morning: "missed", afternoon: "waiting").map(\.isFolded), [false])
+    }
+
+    func testAnAnsweredWindowPastItsMomentFoldsTheMissedOne() throws {
+        let rows = try windows(morning: "missed", afternoon: "answered", extra: #", "due_at": "2030-03-13T14:00:00+00:00""#,
+                               answered: ["2030-03-13": ["B"]])
+        XCTAssertEqual(rows.map(\.isFolded), [true])
+    }
+
+    func testAWindowThePhoneHasAnsweredIsNotOffered() throws {
+        XCTAssertEqual(try windows(morning: "due", afternoon: "waiting", answered: ["2030-03-12": ["A"]]), [])
+    }
+
+    func testAnEarlierDaysDocumentOffersNoWindow() throws {
+        let doc = try journal(#"{"as_of": "2030-03-12", "list": [{"key": "A", "window": "morning"}], "prompts": [{"window": "morning", "state": "due", "open": 1}]}"#)
+        XCTAssertEqual(PFTodayJournalLogic530.windowRows(doc, today: "2030-03-13", now: Date()), [])
+    }
+
+    func testAStaleDocumentOffersNoWindow() throws {
+        let doc = try journal(#"{"stale": true, "list": [{"key": "A", "window": "morning"}], "prompts": [{"window": "morning", "state": "due", "open": 1}]}"#)
+        XCTAssertEqual(PFTodayJournalLogic530.windowRows(doc, today: "2030-03-13", now: Date()), [])
+    }
+
+    func testTheRowSaysTheWindowAndHowManyQuestions() {
+        XCTAssertEqual(PFTodayJournalLogic530.WindowRow(window: "morning", open: 7, isFolded: false).title,
+                       "Morning \u{00B7} 7 questions \u{00B7} 1 tap to fill out")
     }
 
     private func journal(_ json: String) throws -> PFTodayJournal530 {

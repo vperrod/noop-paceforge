@@ -1,8 +1,9 @@
 import SwiftUI
 import StrandDesign
 
-/// One journal question as drawn in 5b and 5d: its wording, an optional line under it, and Yes and No. A yes to a count asks how many
-/// (and the time of the last one), a yes to a 1 to 5 question asks for the number, a yes to a time question asks for the time.
+/// One journal question, one line: its short name, Yes and No. A tap on the name opens the full wording and the server's note under it.
+/// A yes to a count asks how many (and the time of the last one), a yes to a 1 to 5 question asks for the number, a yes to a time question
+/// asks for the time.
 struct PFJournalQuestionRow530: View {
     typealias Logic = PFJournalLogic530
 
@@ -12,33 +13,62 @@ struct PFJournalQuestionRow530: View {
     let onNumber: (Double?) -> Void
     let onNote: (String?) -> Void
 
+    @State private var showsNote = false
+
     private var key: String { question.key ?? "" }
     private var kind: String { Logic.kind(question) }
 
+    private var title: String {
+        if let label = question.label, !label.isEmpty { return label }
+        return Logic.prompt(question)
+    }
+
+    private var note: [String] {
+        let prompt = Logic.prompt(question)
+        return [prompt == title ? "" : prompt, question.hint ?? ""].filter { !$0.isEmpty }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(spacing: 10) {
+                Button { if !note.isEmpty { showsNote.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Text(title)
+                            .font(PFPlanFont543.text(15, weight: .semibold))
+                            .foregroundStyle(NoopLook.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        if !note.isEmpty {
+                            Image(systemName: showsNote ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(NoopLook.textSecondary)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("pf530-journal-info-\(key)")
+                choice(question.yes ?? "Yes", yes: true)
+                choice(question.no ?? "No", yes: false)
+            }
+            if showsNote {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Logic.prompt(question))
-                        .font(PFPlanFont543.text(15, weight: .semibold))
-                        .foregroundStyle(NoopLook.textPrimary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let hint = question.hint, !hint.isEmpty {
-                        Text(hint)
+                    ForEach(note, id: \.self) { line in
+                        Text(line)
                             .font(PFPlanFont543.text(12.5))
                             .foregroundStyle(NoopLook.textSecondary)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                choice(question.yes ?? "Yes", yes: true)
-                choice(question.no ?? "No", yes: false)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pf530-journal-note-\(key)")
             }
             if answer?.yes == true { followUp }
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 4)
         .containerIdentifier("pf530-journal-row-\(key)")
     }
 

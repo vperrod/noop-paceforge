@@ -5,13 +5,19 @@ import XCTest
 /// way the bookend row's clock is forced (`-PaceForgeMorning` / `-PaceForgeEvening`). Today's lower half is lazy: an element exists only
 /// near the screen, so the tests scroll to each one. Screenshot names start with the screen code.
 final class TodayCards530UITests: XCTestCase {
-    private func launch(extra: [String] = []) throws -> XCUIApplication {
+    private func launch(extra: [String] = [], journal: [String: Any]? = nil) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append(contentsOf: ["--demo-seed", "-theme.appearance", "dark", "-PaceForgeFixture"])
         app.launchArguments.append(contentsOf: extra)
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "PaceForgeFixture", withExtension: "json"),
                                 "The synthetic fixture should be bundled with the UI tests.")
-        app.launchEnvironment["PF_FIXTURE_JSON"] = try Fixtures529.merged(Data(contentsOf: url))
+        var fixture = try Fixtures529.merged(Data(contentsOf: url))
+        if let journal {
+            var files = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(fixture.utf8)) as? [String: Any])
+            files["data/journal-view.json"] = journal
+            fixture = String(decoding: try JSONSerialization.data(withJSONObject: files), as: UTF8.self)
+        }
+        app.launchEnvironment["PF_FIXTURE_JSON"] = fixture
         app.launch()
         dumpHierarchyOnFailure(app)
         return app
@@ -82,12 +88,53 @@ final class TodayCards530UITests: XCTestCase {
 
     // MARK: 5a, My Journal
 
+    /// Made-up questions no other test answers, so the counts are the same whatever ran before.
+    private func journal(morning: String, afternoon: String) -> [String: Any] {
+        func question(_ key: String, _ window: String) -> [String: Any] {
+            ["key": key, "label": key, "prompt": key, "kind": "yes_no", "window": window,
+             "about": window == "morning" ? "yesterday" : "today"]
+        }
+        return ["as_of": "2030-03-13",
+                "list": [question("Synthetic row one?", "morning"), question("Synthetic row two?", "morning"),
+                         question("Synthetic row three?", "afternoon")],
+                "prompts": [["window": "morning", "state": morning, "open": 2], ["window": "afternoon", "state": afternoon, "open": 1]]]
+    }
+
+    func testTodayShowsOneRowForTheOpenWindowOnly() throws {
+        let app = try launch(journal: journal(morning: "due", afternoon: "waiting"))
+        waitForToday(app)
+        app.openChip("Health", "day")
+        let row = app.element("today-journal-fill")
+        XCTAssertTrue(reveal(row, in: app), "Today should offer the open window.")
+        XCTAssertEqual(row.label, "Morning \u{00B7} 2 questions \u{00B7} 1 tap to fill out")
+        XCTAssertFalse(app.element("today-journal-week").exists, "Today's card is the row only.")
+        XCTAssertFalse(app.element("pf530-journal-row-Synthetic row one?").exists, "No question is inline on Today.")
+        XCTAssertFalse(app.element("today-journal-missed-morning").exists, "Nothing is missed.")
+        attach(app, "Journal Today one row")
+        row.tap()
+        XCTAssertTrue(app.element("pf530-journal-morning").waitForExistence(timeout: 20), "The row should open the questions in a sheet.")
+        XCTAssertTrue(app.element("today-journal-sheet-done").exists, "The sheet should offer Done.")
+    }
+
+    func testAMissedMorningFoldsToOneLineOnceTheNextWindowOpens() throws {
+        let app = try launch(journal: journal(morning: "missed", afternoon: "due"))
+        waitForToday(app)
+        app.openChip("Health", "day")
+        let missed = app.element("today-journal-missed-morning")
+        XCTAssertTrue(reveal(missed, in: app), "The missed morning should be one line.")
+        XCTAssertEqual(missed.label, "Morning missed \u{00B7} answer anyway")
+        XCTAssertEqual(app.element("today-journal-fill").label, "Afternoon \u{00B7} 1 question \u{00B7} 1 tap to fill out")
+        attach(app, "Journal Today missed morning line")
+        missed.tap()
+        XCTAssertTrue(app.element("pf530-journal-morning").waitForExistence(timeout: 20), "A missed window can still be answered.")
+    }
+
     func testMyJournalCardShowsTheWeekRowTheLineAndItsButtons() throws {
         let app = try launch(extra: ["-PaceForgeMorning"])
         waitForToday(app)
-        app.openChip("Health", "day")
+        app.openChip("Health", "journal")
         let card = app.element("today-journal")
-        XCTAssertTrue(reveal(card, in: app), "Health > Day should show the My Journal card.")
+        XCTAssertTrue(reveal(card, in: app), "Health > Journal should show the My Journal card.")
         let line = app.element("today-journal-line")
         XCTAssertTrue(line.waitForExistence(timeout: 20), "The card should say what the devices answered and what is left for you.")
         XCTAssertTrue(line.label.contains("About Tuesday: 7 answered by your devices, 5 questions for you."), "The line was: \(line.label)")

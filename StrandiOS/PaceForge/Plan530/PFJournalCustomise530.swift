@@ -11,6 +11,7 @@ struct PFJournalCustomise530: View {
     @State private var customs = PFJournalCustom530.load()
     @State private var dismissed = PFJournalCustom530.dismissed()
     @State private var hidden: Set<String> = []
+    @State private var stopped = PFJournalCustom530.stopped()
     @State private var draft = ""
     @State private var draftKind = "yes_no"
     @State private var draftWindow = Logic.evening
@@ -75,6 +76,7 @@ struct PFJournalCustomise530: View {
                 listCard(doc)
                 if let listMessage {
                     Text(listMessage).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                        .accessibilityIdentifier("pf530-journal-list-message")
                 }
                 suggestionsCard(doc)
                 addCard(doc)
@@ -88,30 +90,46 @@ struct PFJournalCustomise530: View {
     private func listCard(_ doc: PFJournalDoc530) -> some View {
         let questions = (doc.list ?? []).filter { !($0.key ?? "").isEmpty }
         let visible = questions.count
+        let known = Set(questions.compactMap(\.key) + customs.map(\.key))
+        let off = stopped.filter { !known.contains($0.key ?? "") }
         return VStack(alignment: .leading, spacing: 0) {
             PFOver529(text: "Shared list · \(visible)")
                 .padding(.bottom, 4)
                 .accessibilityIdentifier("pf530-journal-list-count")
+            Text("Untick a question to stop asking it.")
+                .font(PFPlanFont543.text(12.5))
+                .foregroundStyle(NoopLook.textSecondary)
             ForEach(Array(questions.enumerated()), id: \.offset) { index, question in
                 if index > 0 { PFDivider529() }
                 let key = question.key ?? ""
                 VStack(alignment: .leading, spacing: 4) {
-                    PFRow529(title: question.label ?? Logic.prompt(question), sub: asked(question), trailing: counts(question),
-                             trailingPill: hidden.contains(key) ? PFPill529(text: "Hidden", tone: .grey) : nil)
-                        .accessibilityIdentifier("pf530-journal-list-row-\(key)")
-                    HStack {
-                        Button("Revise question") { beginRevision(question) }
-                        Button("Retire") {
-                            Task { await editList(["action": "retire", "key": key]) }
-                        }
+                    HStack(spacing: 6) {
+                        tick(key, isAsked: !hidden.contains(key)) { toggle(question) }
+                        PFRow529(title: question.label ?? Logic.prompt(question), sub: details(question),
+                                 trailingPill: hidden.contains(key) ? PFPill529(text: "Hidden", tone: .grey) : nil)
+                            .accessibilityIdentifier("pf530-journal-list-row-\(key)")
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(isWriting)
+                    Button("Revise question") { beginRevision(question) }
+                        .buttonStyle(.bordered)
+                        .disabled(isWriting)
+                }
+            }
+            ForEach(Array(off.enumerated()), id: \.offset) { _, question in
+                PFDivider529()
+                let key = question.key ?? ""
+                HStack(spacing: 6) {
+                    tick(key, isAsked: false) { askAgain(key) }
+                    PFRow529(title: question.label ?? Logic.prompt(question), sub: details(question))
+                        .accessibilityIdentifier("pf530-journal-stopped-row-\(key)")
                 }
             }
             ForEach(customs, id: \.key) { custom in
                 PFDivider529()
                 HStack(spacing: 8) {
+                    let isAsked = !stopped.contains { $0.key == custom.key }
+                    tick(custom.key, isAsked: isAsked) {
+                        setStopped(custom.question, isStopped: isAsked)
+                    }
                     PFRow529(title: custom.key, sub: "\(when(window: custom.window, about: nil)) · phone-only question")
                     if ["yes_no", "count", "scale"].contains(custom.kind), [Logic.morning, Logic.evening].contains(custom.window) {
                         Button("Share with web") {
@@ -157,8 +175,56 @@ struct PFJournalCustomise530: View {
         return about == "yesterday" ? "\(name), about yesterday" : name
     }
 
-    private func counts(_ question: PFJournalDoc530.Question) -> String {
-        "\(question.nYes ?? 0) yes · \(question.nNo ?? 0) no"
+    /// The question and when it is asked, its tally, and the mark for one answered the same way every time.
+    private func details(_ question: PFJournalDoc530.Question) -> String {
+        var lines = [asked(question)]
+        if question.nYes != nil || question.nNo != nil { lines.append("\(question.nYes ?? 0) yes · \(question.nNo ?? 0) no") }
+        if let mark = Logic.alwaysMark(nYes: question.nYes, nNo: question.nNo) { lines.append(mark) }
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: The ticks
+
+    private func tick(_ key: String, isAsked: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: isAsked ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 22))
+                .foregroundStyle(isAsked ? StrandPalette.accent : NoopLook.textSecondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isWriting)
+        .accessibilityLabel("Ask \(key)")
+        .accessibilityAddTraits(isAsked ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("pf530-journal-ask-\(key)")
+    }
+
+    /// A tick on a listed question: one hidden in the journal's editor is shown again; any other is retired from the shared list.
+    private func toggle(_ question: PFJournalDoc530.Question) {
+        let key = question.key ?? ""
+        if hidden.contains(key) {
+            JournalCatalogStore().restore(key)
+            hidden = Set(JournalCatalogStore().hiddenQuestions)
+            return
+        }
+        Task {
+            if await editList(["action": "retire", "key": key]) { setStopped(question, isStopped: true) }
+        }
+    }
+
+    private func askAgain(_ key: String) {
+        Task {
+            guard await editList(["action": "add", "key": key]) else { return }
+            stopped.removeAll { $0.key == key }
+            PFJournalCustom530.saveStopped(stopped)
+        }
+    }
+
+    private func setStopped(_ question: PFJournalDoc530.Question, isStopped: Bool) {
+        stopped.removeAll { $0.key == question.key }
+        if isStopped { stopped.append(question) }
+        PFJournalCustom530.saveStopped(stopped)
     }
 
     // MARK: The coach suggests

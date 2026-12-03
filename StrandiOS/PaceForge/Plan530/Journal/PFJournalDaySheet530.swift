@@ -61,7 +61,7 @@ struct PFJournalDaySheet530: View {
         let hidden = Set(JournalCatalogStore().hiddenQuestions)
         let assignment = doc.prompts?.first { $0.window == window }?.selectedKeys
         let questions = Logic.questions(in: doc.list, window: window, hidden: hidden,
-                                        extra: PFJournalCustom530.questions(), selectedKeys: assignment)
+                                        extra: PFJournalCustom530.askedCustoms().map(\.question), selectedKeys: assignment)
         let keys = questions.compactMap(\.key)
         let serverKeys = Set((doc.list ?? []).compactMap(\.key))
         let day = Logic.day(window: window, questions: questions, today: today)

@@ -1,18 +1,22 @@
 import SwiftUI
 import StrandDesign
 
-/// The My Journal card on Today (screen 5a), under the overview card. It replaces the journal reminder card on the PaceForge Today:
-/// the card is always on screen (it never disappears and never doubles with the old one), whatever state its document is in. The week
-/// row is drawn from the document and the phone's own journal, so it is right while the document is loading, empty or could not be
-/// fetched; only the line under it and the insights subtitle need the document.
-/// A tap on a past day (or today) opens the existing journal on that day, to catch up, as the old card did.
+/// The My Journal card. On Today (`isCompact`) it is one row for the open window, and one line for a missed one; the questions open in
+/// their own sheet. On the Journal chip the same rows sit with the week row and the insights. The card is always on screen (it never
+/// disappears), whatever state its document is in. The week row is drawn from the document and the phone's own journal, so it is right
+/// while the document is loading, empty or could not be fetched.
+/// A tap on a past day of the week row opens the existing journal on that day, to catch up.
 struct PFTodayJournalCard530: View {
+    var isCompact = false
+
     @StateObject private var store = PFDocStore529<PFTodayJournal530>(path: PFDocPath529.journal)
-    @StateObject private var session = PFJournalSession530()
     @EnvironmentObject private var repo: Repository
     @Environment(\.scenePhase) private var scenePhase
     /// Days of this week the phone's own journal holds an entry for.
     @State private var ownDays: Set<String> = []
+    /// What the phone's journal already holds for today and yesterday, by day.
+    @State private var answered: [String: Set<String>] = [:]
+    @State private var sheetRoute: Plan529Route?
     @State private var backfillDayOffset = 1
     @State private var showsBackfill = false
 
@@ -26,9 +30,22 @@ struct PFTodayJournalCard530: View {
                 .frame(width: 0, height: 0)
                 .task(id: repo.refreshSeq) {
                     await loadOwnDays()
+                    await loadAnswered()
                     await store.refreshIfStale()
                 }
             card
+        }
+        .sheet(item: $sheetRoute, onDismiss: { Task { await loadAnswered() } }) { route in
+            NavigationStack {
+                PFPlan529Destination(route: route)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { sheetRoute = nil }
+                                .accessibilityIdentifier("today-journal-sheet-done")
+                        }
+                    }
+                    .tabRouteDestinations()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await store.refreshIfStale() } }
@@ -47,39 +64,62 @@ struct PFTodayJournalCard530: View {
 
     private var card: some View {
         let doc = store.doc
-        let week = PFTodayJournalLogic530.weekRow(doc, today: today, ownDays: ownDays)
-        let target = PFTodayJournalLogic530.target(doc)
-        let allDone = PFTodayJournalLogic530.isAllAnswered(doc)
-        return VStack(alignment: .leading, spacing: 10) {
-            header(target: target, dueWindow: (doc?.prompts ?? []).first { $0.state == "due" && ($0.open ?? 0) > 0 }?.window,
-                   allDone: allDone)
-            weekStrip(week)
+        let rows = PFTodayJournalLogic530.windowRows(doc, today: today, now: Date(), hidden: Set(JournalCatalogStore().hiddenQuestions),
+                                                     custom: PFJournalCustom530.askedCustoms(), answered: answered)
+        return VStack(alignment: .leading, spacing: isCompact ? 0 : 10) {
+            if !isCompact {
+                Text("My journal")
+                    .pfCaps(12.5)
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if rows.isEmpty {
+                journalRow(isCompact ? "My journal" : "Today's questions",
+                           route: PFTodayJournalLogic530.target(doc) == .morning ? .journalMorning : .journalEvening,
+                           id: "today-journal-fill", isDone: PFTodayJournalLogic530.isAllAnswered(doc))
+            }
+            ForEach(rows, id: \.window) { row in
+                journalRow(row.title, route: Self.route(row.window),
+                           id: row.isFolded ? "today-journal-missed-\(row.window)" : "today-journal-fill", isQuiet: row.isFolded)
+            }
+            if !isCompact { weekStrip(PFTodayJournalLogic530.weekRow(doc, today: today, ownDays: ownDays)) }
             stateLine(doc)
-            if let due = dueQuestions(doc) { answerRows(due) }
-            insightsRow(doc)
+            if !isCompact { insightsRow(doc) }
         }
-        .planCard529()
+        .planCard529(padding: isCompact ? 8 : 14)
         .containerIdentifier("today-journal")
     }
 
-    // MARK: Header
+    // MARK: The rows
 
-    private func header(target: PFTodayJournalTarget530, dueWindow: String?, allDone: Bool) -> some View {
-        HStack(spacing: 8) {
-            Text("My journal")
-                .pfCaps(12.5)
-                .foregroundStyle(NoopLook.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 4)
-            NavigationLink(value: TabRoute.plan529(dueWindow == "afternoon" ? .journalAfternoon :
-                                                    dueWindow == "morning" ? .journalMorning :
-                                                    target == .morning ? .journalMorning : .journalEvening)) {
-                PFPill529(text: allDone ? "Done" : "Fill out", tone: allDone ? .grey : .teal)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+    private func journalRow(_ title: String, route: Plan529Route, id: String, isQuiet: Bool = false, isDone: Bool = false) -> some View {
+        Button { sheetRoute = route } label: {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(PFPlanFont543.text(isQuiet ? 13 : 14.5, weight: isQuiet ? .regular : .semibold))
+                    .foregroundStyle(isQuiet ? NoopLook.textSecondary : NoopLook.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                if isDone { PFPill529(text: "Done", tone: .grey) }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(NoopLook.textSecondary)
+                    .accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("today-journal-fill")
+            .padding(.horizontal, isCompact ? 6 : 0)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+
+    private static func route(_ window: String) -> Plan529Route {
+        switch window {
+        case PFJournalLogic530.morning: return .journalMorning
+        case PFJournalLogic530.afternoon: return .journalAfternoon
+        default: return .journalEvening
         }
     }
 
@@ -122,8 +162,7 @@ struct PFTodayJournalCard530: View {
             } else {
                 cell.onTapGesture {
                     if day.isToday {
-                        let route: Plan529Route = PFTodayJournalLogic530.target(store.doc) == .morning ? .journalMorning : .journalEvening
-                        PFDeepLink529.open(.sheet(route))
+                        sheetRoute = PFTodayJournalLogic530.target(store.doc) == .morning ? .journalMorning : .journalEvening
                     } else {
                         backfillDayOffset = max(1, offset)
                         showsBackfill = true
@@ -138,84 +177,6 @@ struct PFTodayJournalCard530: View {
     }
 
     // MARK: The line and the insights
-
-    private struct DueQuestions {
-        let window: String
-        let day: String
-        let questions: [PFJournalDoc530.Question]
-    }
-
-    /// Only a due window draws answers. Waiting questions stay in their sheet until their alert moment.
-    private func dueQuestions(_ doc: PFTodayJournal530?) -> DueQuestions? {
-        guard let assignment = PFTodayJournalLogic530.dueAssignment(doc, today: today) else { return nil }
-        let window = assignment.window
-        let questions = assignment.questions.map { q in
-            PFJournalDoc530.Question(key: q.key, label: q.label, prompt: q.prompt, hint: q.hint, kind: q.kind,
-                                     window: q.window, about: q.about, yes: q.yes, no: q.no,
-                                     state: nil, stateSource: nil, nYes: nil, nNo: nil)
-        }
-        guard !questions.isEmpty else { return nil }
-        return DueQuestions(window: window,
-                            day: PFJournalLogic530.behaviourDay(about: questions.first?.about, window: window, today: today),
-                            questions: questions)
-    }
-
-    private func answerRows(_ due: DueQuestions) -> some View {
-        let keys = due.questions.compactMap(\.key)
-        let answers = session.staged(keys: keys, allowsPrevious: false)
-        return VStack(alignment: .leading, spacing: 8) {
-            PFOver529(text: due.window == "morning" ? "About last night" : "For today")
-            ForEach(Array(due.questions.enumerated()), id: \.offset) { index, question in
-                if index > 0 { PFDivider529() }
-                PFJournalQuestionRow530(question: question, answer: answers[question.key ?? ""],
-                    onChoose: { yes in
-                        session.choose(key: question.key ?? "", kind: PFJournalLogic530.kind(question), yes: yes,
-                                       keys: keys, allowsPrevious: false)
-                        Task { await session.commit(repo: repo, day: due.day, keys: [question.key ?? ""], allowsPrevious: false) }
-                    },
-                    onNumber: { number in
-                        session.setNumber(key: question.key ?? "", number, keys: keys, allowsPrevious: false)
-                        Task { await session.commit(repo: repo, day: due.day, keys: [question.key ?? ""], allowsPrevious: false) }
-                    },
-                    onNote: { note in
-                        session.setNote(key: question.key ?? "", note, keys: keys, allowsPrevious: false)
-                        Task { await session.commit(repo: repo, day: due.day, keys: [question.key ?? ""], allowsPrevious: false) }
-                    })
-            }
-            if due.window == "morning", !session.previous.isEmpty {
-                Button("Use \(Self.weekdayName(PFJournalLogic530.addDays(due.day, -1) ?? due.day))'s answers") {
-                    session.usePrevious = true
-                    Task { await session.commit(repo: repo, day: due.day, keys: keys, allowsPrevious: true) }
-                }
-                .font(PFPlanFont543.text(13.5, weight: .semibold))
-                .foregroundStyle(StrandPalette.accent)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("today-journal-use-previous")
-            }
-            if !session.isSaving && !session.pending(keys: keys, allowsPrevious: false).isEmpty {
-                Button(session.saveFailed ? "Retry saving" : "Save answers") {
-                    Task { await session.commit(repo: repo, day: due.day, keys: keys, allowsPrevious: false) }
-                }
-                .font(PFPlanFont543.text(13.5, weight: .semibold))
-                .foregroundStyle(StrandPalette.accent)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("today-journal-save")
-            }
-            if session.saveFailed {
-                Text("Answers could not be saved. Try again.")
-                    .font(PFPlanFont543.text(12.5))
-                    .foregroundStyle(PFColor.warning)
-            }
-        }
-        .task(id: "\(due.window)|\(due.day)|\(keys.joined(separator: "|"))") {
-            session.usePrevious = false
-            await session.load(repo: repo, day: due.day, keys: keys, readsPrevious: due.window == "morning")
-            if due.window == "evening" {
-                session.prefillCaffeineFromHealthKit(day: due.day, keys: keys)
-            }
-        }
-        .accessibilityIdentifier("today-journal-due-questions")
-    }
 
     @ViewBuilder private func stateLine(_ doc: PFTodayJournal530?) -> some View {
         switch store.state {
@@ -251,10 +212,8 @@ struct PFTodayJournalCard530: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("today-journal-empty")
         case .loaded:
-            if let line = PFTodayJournalLogic530.line(doc, today: today) {
-                aboutLine(line)
-                if store.isStale { PFStaleNote529() }
-            }
+            if !isCompact, let line = PFTodayJournalLogic530.line(doc, today: today) { aboutLine(line) }
+            if store.isStale { PFStaleNote529() }
         }
     }
 
@@ -304,6 +263,14 @@ struct PFTodayJournalCard530: View {
     }
 
     // MARK: The phone's own journal
+
+    private func loadAnswered() async {
+        var out: [String: Set<String>] = [:]
+        for day in [today, PFFormat.addDays(today, -1)] {
+            out[day] = Set(await repo.nativeJournalAnswers(day: day).keys)
+        }
+        answered = out
+    }
 
     private func loadOwnDays() async {
         let monday = PFFormat.monday(of: today)

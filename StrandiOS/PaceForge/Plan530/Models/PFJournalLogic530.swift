@@ -109,6 +109,14 @@ enum PFJournalLogic530 {
         }
     }
 
+    /// "always yes (14 of 14)" when every answer matched and there are at least two; nil otherwise.
+    static func alwaysMark(nYes: Int?, nNo: Int?) -> String? {
+        guard let nYes, let nNo else { return nil }
+        if nYes >= 2 && nNo == 0 { return "always yes (\(nYes) of \(nYes))" }
+        if nNo >= 2 && nYes == 0 { return "always no (\(nNo) of \(nNo))" }
+        return nil
+    }
+
     // MARK: Answers
 
     /// One answer as the journal stores it: yes or no, with the number a count, scale or time question carries (a time is minutes after
