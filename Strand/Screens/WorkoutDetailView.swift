@@ -81,7 +81,7 @@ struct WorkoutDetailView: View {
                        // zone-split chart and the effort card). The LazyVStack path builds the off-screen
                        // ones on demand — byte-identical layout — so a tall detail doesn't materialise the
                        // map + both charts before the header is even on screen.
-                       lazy: true,
+                       lazy: !diag("-DiagEager"),
                        // The day-of-sky liquid backdrop, matching the Workouts list this detail opens from
                        // and every other liquid screen. Fixed and full-bleed; it does not scroll. This
                        // screen is presented in a sheet wrapped in a NavigationStack by WorkoutsView, so it
@@ -112,7 +112,12 @@ struct WorkoutDetailView: View {
         }
         #endif
         .task { await load() }
+        #if os(iOS)
+        .modifier(DiagDetail())
+        #endif
     }
+
+    private func diag(_ flag: String) -> Bool { ProcessInfo.processInfo.arguments.contains(flag) }
 
     // MARK: - Load
 
@@ -890,5 +895,20 @@ struct WorkoutRouteMap: View {
     }
     .frame(width: 1040, height: 940)
     .preferredColorScheme(.dark)
+}
+#endif
+
+#if os(iOS)
+private struct DiagDetail: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-DiagInline") {
+            content.navigationBarTitleDisplayMode(.inline)
+        } else if arguments.contains("-DiagAnchorTop") {
+            content.defaultScrollAnchor(.top)
+        } else {
+            content
+        }
+    }
 }
 #endif
