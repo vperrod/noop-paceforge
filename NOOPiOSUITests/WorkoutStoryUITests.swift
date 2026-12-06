@@ -4,7 +4,7 @@ import XCTest
 /// trace with the planned pieces, a list of those pieces, readouts, running technique and the strength log. A matched workout opened from
 /// My Day lands on it. Synthetic fixture only (`Fixtures529/zzzz-558-workout-story.json`).
 final class WorkoutStoryUITests: XCTestCase {
-    private func launch(_ extra: [String] = [], myDay: Bool = false, correction: Bool = false) throws -> XCUIApplication {
+    private func launch(_ extra: [String] = [], myDay: Bool = false, correction: Bool = false, notesOnly: Bool = false) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append(contentsOf: ["--demo-seed", "-PaceForgeFixture"] + extra)
         if myDay { app.launchArguments += ["-MyDayFixture", "full", "-PaceForgeMyDayRun"] }
@@ -15,8 +15,9 @@ final class WorkoutStoryUITests: XCTestCase {
             var files = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(merged.utf8)) as? [String: Any])
             let key = "api/workout-story?activity_id=9000000001"
             var story = try XCTUnwrap(files[key] as? [String: Any])
+            let pieces: [[String: String]] = notesOnly ? [] : [["id": "p1", "label": "Main section"]]
             story["correction"] = ["activity_id": "9000000001", "revision": "synthetic-revision",
-                                   "pieces": [["id": "p1", "label": "Main section"]], "observations": ""]
+                                   "pieces": pieces, "observations": ""]
             files[key] = story
             files["api/app/job"] = ["ok": true, "job": "workout-correction", "id": "1001", "state": "done",
                                     "result": ["saved": true, "queued": true]]
@@ -76,6 +77,24 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(save.exists)
         save.tap()
         XCTAssertTrue(start.waitForNonExistence(timeout: 15), "A saved and queued correction should close the form.")
+    }
+
+    func testANotesOnlyCorrectionCanResetAndSaveWithoutSectionTimes() throws {
+        let app = try launch(correction: true, notesOnly: true)
+        openResults(of: "s-mon", in: app)
+        let correct = app.element("pf-workout-correction")
+        XCTAssertTrue(reveal(correct, in: app))
+        correct.tap()
+        let notes = app.element("pf-correction-notes")
+        XCTAssertTrue(notes.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.textFields["pf-correction-start-p1"].exists)
+        notes.tap()
+        notes.typeText("Wrong load")
+        app.buttons["Reset correction"].tap()
+        notes.tap()
+        notes.typeText("Three sets at 20 kg")
+        app.buttons["pf-workout-correction-save"].tap()
+        XCTAssertTrue(notes.waitForNonExistence(timeout: 15), "A notes-only correction should be saved and queued.")
     }
 
     func testARunsResultsShowACollapsedReviewTheStoryAndTechnique() throws {

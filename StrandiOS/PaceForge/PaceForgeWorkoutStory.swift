@@ -411,7 +411,6 @@ struct PFWorkoutCorrection {
         } else {
             self.prescription = nil
         }
-        guard !pieces.isEmpty else { return nil }
     }
 }
 
@@ -434,7 +433,7 @@ private struct PFWorkoutCorrectionSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Text("Enter seconds from the start of the recording. Leave both times blank for any section you can’t place.")
+                Text(pieces.isEmpty ? "Correct what you did in your notes. No section times are assumed." : "Enter seconds from the start of the recording. Leave both times blank for any section you can’t place.")
                 ForEach($pieces) { $piece in
                     Section(piece.label) {
                         TextField("Start (seconds)", text: $piece.start).keyboardType(.numberPad)
@@ -445,12 +444,30 @@ private struct PFWorkoutCorrectionSheet: View {
                 }
                 Section("What you did") {
                     TextField("Optional notes", text: $observations, axis: .vertical)
+                        .accessibilityIdentifier("pf-correction-notes")
                 }
+                Section("Preview") {
+                    ForEach(pieces) { piece in
+                        if let start = Int(piece.start), let end = Int(piece.end), end > start {
+                            Text("\(piece.label): \(start)–\(end) seconds (\(end - start) seconds).")
+                        } else {
+                            Text("\(piece.label): timing unknown.")
+                        }
+                    }
+                    if pieces.isEmpty { Text("Your notes will update the assessment; no section times are assumed.") }
+                }
+                Button("Reset correction") {
+                    pieces = pieces.map { .init(id: $0.id, label: $0.label, start: "", end: "") }
+                    observations = ""
+                    message = nil
+                }
+                .disabled(saving)
                 if let message { Text(message).foregroundStyle(StrandPalette.textSecondary) }
                 Button("Save and reassess") { Task { await save() } }
                     .disabled(saving)
                     .accessibilityIdentifier("pf-workout-correction-save")
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Correct workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
