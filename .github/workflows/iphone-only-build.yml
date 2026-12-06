@@ -85,9 +85,11 @@ jobs:
           TAG="noop-ios-v${VERSION}-b${BUILD}"
           TITLE="NOOP iPhone v${VERSION} build ${BUILD}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$IPA" --repo "$GITHUB_REPOSITORY" --clobber
+            echo "Release $TAG already exists. Increment the build number; published IPAs are immutable." >&2
+            exit 1
           else
             gh release create "$TAG" "$IPA" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
               --title "$TITLE" \
               --notes "Unsigned iPhone-only NOOP IPA with optional PaceForge integration. Bundle: $BUNDLE; version: $VERSION; build: $BUILD. Updates the existing NOOP app in place."
           fi
