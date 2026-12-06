@@ -101,6 +101,7 @@ final class WorkoutStoryUITests: XCTestCase {
         let app = try launch()
         openResults(of: "s-mon", in: app)
         XCTAssertTrue(app.element("pf-story-verdict").waitForExistence(timeout: 30), "The coach's verdict line should show.")
+        XCTAssertTrue(app.staticTexts["Garmin heart rate · gaps are not filled from another device"].exists)
         XCTAssertTrue(app.element("pf-story-chip").exists, "The verdict should carry the headline chip.")
         let toggle = app.element("pf-story-review-toggle")
         XCTAssertTrue(toggle.exists, "The full coach review should sit behind a toggle.")

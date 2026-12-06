@@ -107,7 +107,7 @@ struct PFWorkoutStory {
     let correction: PFWorkoutCorrection?
     let sharedReview: Bool
 
-    var hrPoints: [Point] { series["hr"] ?? [] }
+    var hrPoints: [Point] { series["garmin_hr"] ?? series["hr"] ?? [] }
 
     /// The workout card is worth drawing when it has a trace to lay the pieces on, or any piece, readout or limit to list.
     var hasWorkoutCard: Bool { hrPoints.count >= 3 || !blocks.isEmpty || !readouts.isEmpty || !limits.isEmpty }
@@ -127,7 +127,7 @@ struct PFWorkoutStory {
                 guard let t = pair[0].double, let v = pair[1].double, t.isFinite, v.isFinite else { return nil }
                 return Point(t: t, v: v)
             }
-            if !points.isEmpty { series[key] = points }
+            if !points.isEmpty || key == "garmin_hr" { series[key] = points }
         }
         let techniqueJ = j["technique"]
         let technique = techniqueJ.exists
@@ -566,7 +566,11 @@ struct PFStoryWorkoutCard: View {
         if story.hasWorkoutCard {
             PFCard("The workout, on your heart rate", icon: "waveform.path.ecg") {
                 VStack(alignment: .leading, spacing: 14) {
-                    if story.hrPoints.count >= 3 { PFStoryHRChart(story: story) }
+                    if story.hrPoints.count >= 3 {
+                        Text("Garmin heart rate · gaps are not filled from another device")
+                            .font(.caption).foregroundStyle(StrandPalette.textSecondary)
+                        PFStoryHRChart(story: story)
+                    }
                     if !story.blocks.isEmpty { pieces }
                     if !story.readouts.isEmpty { readouts }
                     if !story.limits.isEmpty { limits }
