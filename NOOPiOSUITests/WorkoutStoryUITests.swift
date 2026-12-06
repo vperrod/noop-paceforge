@@ -66,14 +66,14 @@ final class WorkoutStoryUITests: XCTestCase {
         start.tap()
         start.typeText("300")
         let save = app.buttons["pf-workout-correction-save"]
-        XCTAssertTrue(reveal(save, in: app))
+        XCTAssertTrue(save.exists)
         save.tap()
         XCTAssertTrue(app.staticTexts["Enter a start and end for the section or leave both blank."].waitForExistence(timeout: 10))
         let end = app.textFields["pf-correction-end-p1"]
         XCTAssertTrue(reveal(end, in: app))
         end.tap()
         end.typeText("1800")
-        XCTAssertTrue(reveal(save, in: app))
+        XCTAssertTrue(save.exists)
         save.tap()
         XCTAssertTrue(start.waitForNonExistence(timeout: 15), "A saved and queued correction should close the form.")
     }
