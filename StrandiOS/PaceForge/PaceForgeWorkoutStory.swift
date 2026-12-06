@@ -104,6 +104,8 @@ struct PFWorkoutStory {
     let strengthLog: [LogLine]
     /// The written reading of the measured pieces, when the server has one.
     let reading: String?
+    let correction: PFWorkoutCorrection?
+    let sharedReview: Bool
 
     var hrPoints: [Point] { series["hr"] ?? [] }
 
@@ -162,7 +164,9 @@ struct PFWorkoutStory {
                 guard let name = row["name"].text else { return nil }
                 return LogLine(name: name, detail: row["detail"].text)
             },
-            reading: j["reading"]["text"].text)
+            reading: j["reading"]["text"].text,
+            correction: PFWorkoutCorrection(j["correction"]),
+            sharedReview: j["shared_review"].bool == true)
     }
 
     private static func parseBlock(_ block: PFJ, fallbackIndex: Int) -> Block {
@@ -302,7 +306,7 @@ struct PFCoachVerdictCard: View {
 
     private var verdict: String? { story?.review?.verdict ?? headline }
     private var sections: [PFWorkoutStory.ReviewSection] { story?.review?.sections ?? [] }
-    private var hasFullReview: Bool { !sections.isEmpty || markdown != nil }
+    private var hasFullReview: Bool { !sections.isEmpty || (story?.sharedReview != true && markdown != nil) }
 
     var body: some View {
         if verdict == nil, !hasFullReview {
@@ -370,6 +374,121 @@ struct PFCoachVerdictCard: View {
             }
         }
         .accessibilityIdentifier("pf-story-review-full")
+    }
+}
+
+// MARK: Workout correction
+
+struct PFWorkoutCorrection {
+    struct Piece: Identifiable {
+        let id: String
+        let label: String
+        var start: String
+        var end: String
+    }
+
+    let activityID: String
+    let revision: String
+    let pieces: [Piece]
+    let observations: String
+    let prescription: PFDescribeTarget529?
+
+    init?(_ json: PFJ) {
+        guard let activityID = json["activity_id"].text, let revision = json["revision"].text else { return nil }
+        self.activityID = activityID
+        self.revision = revision
+        self.pieces = json["pieces"].array.compactMap { row in
+            guard let id = row["id"].text, let label = row["label"].text else { return nil }
+            let start = row["window"][0].int.map { String($0) } ?? ""
+            let end = row["window"][1].int.map { String($0) } ?? ""
+            return Piece(id: id, label: label, start: start, end: end)
+        }
+        self.observations = json["observations"].text ?? ""
+        let edit = json["prescription"]
+        if let sessionID = edit["session_id"].text, let text = edit["text"].text {
+            self.prescription = PFDescribeTarget529(sessionID: sessionID, title: edit["name"].text ?? "",
+                                                     description: text, isEdited: edit["edited"].bool == true)
+        } else {
+            self.prescription = nil
+        }
+        guard !pieces.isEmpty else { return nil }
+    }
+}
+
+private struct PFWorkoutCorrectionSheet: View {
+    let correction: PFWorkoutCorrection
+    let onSave: () async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var pieces: [PFWorkoutCorrection.Piece]
+    @State private var observations: String
+    @State private var saving = false
+    @State private var message: String?
+
+    init(correction: PFWorkoutCorrection, onSave: @escaping () async -> Void) {
+        self.correction = correction
+        self.onSave = onSave
+        _pieces = State(initialValue: correction.pieces)
+        _observations = State(initialValue: correction.observations)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Text("Enter seconds from the start of the recording. Leave both times blank for any section you can’t place.")
+                ForEach($pieces) { $piece in
+                    Section(piece.label) {
+                        TextField("Start (seconds)", text: $piece.start).keyboardType(.numberPad)
+                            .accessibilityIdentifier("pf-correction-start-\(piece.id)")
+                        TextField("End (seconds)", text: $piece.end).keyboardType(.numberPad)
+                            .accessibilityIdentifier("pf-correction-end-\(piece.id)")
+                    }
+                }
+                Section("What you did") {
+                    TextField("Optional notes", text: $observations, axis: .vertical)
+                }
+                if let message { Text(message).foregroundStyle(StrandPalette.textSecondary) }
+                Button("Save and reassess") { Task { await save() } }
+                    .disabled(saving)
+                    .accessibilityIdentifier("pf-workout-correction-save")
+            }
+            .navigationTitle("Correct workout")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .interactiveDismissDisabled(saving)
+        }
+    }
+
+    private func save() async {
+        var windows: [String: [Int]] = [:]
+        for piece in pieces {
+            if piece.start.isEmpty && piece.end.isEmpty { continue }
+            guard let start = Int(piece.start), let end = Int(piece.end), start >= 0, end > start else {
+                message = "Enter a start and end for the section or leave both blank."
+                return
+            }
+            windows[piece.id] = [start, end]
+        }
+        saving = true
+        defer { saving = false }
+        let result = await PFJobClient.submit(.workoutCorrection, inputs: [
+            "activity_id": correction.activityID, "revision": correction.revision,
+            "windows": windows, "observations": observations
+        ])
+        switch result {
+        case .failure(let error):
+            message = error.message
+        case .success(let reply):
+            guard reply.result["saved"].bool == true else {
+                message = "Reopen the workout to check whether the correction was saved."
+                return
+            }
+            if reply.result["queued"].bool == true {
+                dismiss()
+                await onSave()
+            } else {
+                message = "Correction saved. Reopen the workout to retry reassessment."
+            }
+        }
     }
 }
 
@@ -774,6 +893,9 @@ struct PFStoryLogCard: View {
 /// one when it could not be fetched; nothing for any other state without a story (not set up, not available, no recording).
 struct PFStoryMainCards: View {
     let phase: PFStoryPhase
+    let onCorrection: (String) async -> Void
+    @State private var showingCorrection = false
+    @State private var showingPrescription = false
 
     var body: some View {
         switch phase {
@@ -793,6 +915,21 @@ struct PFStoryMainCards: View {
                     .containerIdentifier("pf-story-reading")
             }
             PFStoryWorkoutCard(story: story)
+            if let correction = story.correction {
+                Button { showingCorrection = true } label: { Label("Correct workout", systemImage: "square.and.pencil") }
+                    .accessibilityIdentifier("pf-workout-correction")
+                    .sheet(isPresented: $showingCorrection) {
+                        PFWorkoutCorrectionSheet(correction: correction) { await onCorrection(correction.activityID) }
+                    }
+                if let target = correction.prescription {
+                    Button("Edit prescribed workout") { showingPrescription = true }
+                        .sheet(isPresented: $showingPrescription) {
+                            PFSessionDescriptionSheet529(target: target) { _ in
+                                Task { await onCorrection(correction.activityID) }
+                            }
+                        }
+                }
+            }
         case .failed:
             Text("The workout analysis could not be loaded.")
                 .font(StrandFont.subhead)

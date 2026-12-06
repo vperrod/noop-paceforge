@@ -52,6 +52,10 @@ struct PFMatchControl: View {
                     .accessibilityIdentifier("pf-match-session")
                     PFWeekButton529(title: isSaving ? "Working" : "Link to this session", isProminent: true, isDisabled: isSaving,
                                     identifier: "pf-match-link") { Task { await save(selectedID) } }
+                    if others.first(where: { $0.id == selectedID })?.matchedActivityIds.isEmpty == false {
+                        PFWeekButton529(title: "Add as another part", isDisabled: isSaving,
+                                        identifier: "pf-match-append") { Task { await save(selectedID, append: true) } }
+                    }
                 } else if match == nil {
                     PFParagraph("Not counted against the plan \u{2014} no session within a week of this date.")
                 }
@@ -73,12 +77,12 @@ struct PFMatchControl: View {
     }
 
     /// Links to `sessionID`, or unmatches when it is nil.
-    @MainActor private func save(_ sessionID: String?) async {
+    @MainActor private func save(_ sessionID: String?, append: Bool = false) async {
         guard !isSaving else { return }
         isSaving = true
         defer { isSaving = false }
         note = nil
-        let isSaved = await runner.run(.matchEdit, inputs: PFJobInputs.matchEdit(activityID: activity.id, sessionID: sessionID)) != nil
+        let isSaved = await runner.run(.matchEdit, inputs: PFJobInputs.matchEdit(activityID: activity.id, sessionID: sessionID, append: append)) != nil
         // Reloaded after a failure too: a write with no answer may still have landed. A load already running may have read the plan
         // before this write, so it is followed by one more.
         let wasLoading = model.isRefreshing

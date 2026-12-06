@@ -56,6 +56,15 @@ struct PFDescribeTarget529: Equatable {
     let isCoach: Bool
     let isEdited: Bool
 
+    init(sessionID: String, title: String, description: String, isEdited: Bool) {
+        self.sessionID = sessionID
+        self.title = title
+        self.description = description
+        self.isDone = true
+        self.isCoach = true
+        self.isEdited = isEdited
+    }
+
     init(item: PFPlanWeekDoc.Item, sessionID: String) {
         self.sessionID = sessionID
         title = item.title ?? ""

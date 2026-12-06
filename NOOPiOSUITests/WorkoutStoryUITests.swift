@@ -4,13 +4,26 @@ import XCTest
 /// trace with the planned pieces, a list of those pieces, readouts, running technique and the strength log. A matched workout opened from
 /// My Day lands on it. Synthetic fixture only (`Fixtures529/zzzz-558-workout-story.json`).
 final class WorkoutStoryUITests: XCTestCase {
-    private func launch(_ extra: [String] = [], myDay: Bool = false) throws -> XCUIApplication {
+    private func launch(_ extra: [String] = [], myDay: Bool = false, correction: Bool = false) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append(contentsOf: ["--demo-seed", "-PaceForgeFixture"] + extra)
         if myDay { app.launchArguments += ["-MyDayFixture", "full", "-PaceForgeMyDayRun"] }
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "PaceForgeFixture", withExtension: "json"),
                                 "The synthetic fixture should be bundled with the UI tests.")
-        app.launchEnvironment["PF_FIXTURE_JSON"] = try Fixtures529.merged(Data(contentsOf: url))
+        let merged = try Fixtures529.merged(Data(contentsOf: url))
+        if correction {
+            var files = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(merged.utf8)) as? [String: Any])
+            let key = "api/workout-story?activity_id=9000000001"
+            var story = try XCTUnwrap(files[key] as? [String: Any])
+            story["correction"] = ["activity_id": "9000000001", "revision": "synthetic-revision",
+                                   "pieces": [["id": "p1", "label": "Main section"]], "observations": ""]
+            files[key] = story
+            files["api/app/job"] = ["ok": true, "job": "workout-correction", "id": "1001", "state": "done",
+                                    "result": ["saved": true, "queued": true]]
+            app.launchEnvironment["PF_FIXTURE_JSON"] = String(decoding: try JSONSerialization.data(withJSONObject: files), as: UTF8.self)
+        } else {
+            app.launchEnvironment["PF_FIXTURE_JSON"] = merged
+        }
         app.launch()
         dumpHierarchyOnFailure(app)
         return app
@@ -40,6 +53,29 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(reveal(row, in: app, maxSwipes: 60), "The finished session \(session) should be a row on the Week page.")
         row.tap()
         XCTAssertTrue(app.element("pf-results-sheet").waitForExistence(timeout: 30), "A done session should open its results.")
+    }
+
+    func testCorrectionRejectsAnIncompleteWindowAndSavesACompleteOne() throws {
+        let app = try launch(correction: true)
+        openResults(of: "s-mon", in: app)
+        let correct = app.element("pf-workout-correction")
+        XCTAssertTrue(reveal(correct, in: app))
+        correct.tap()
+        let start = app.textFields["pf-correction-start-p1"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+        start.typeText("300")
+        let save = app.buttons["pf-workout-correction-save"]
+        XCTAssertTrue(reveal(save, in: app))
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Enter a start and end for the section or leave both blank."].waitForExistence(timeout: 10))
+        let end = app.textFields["pf-correction-end-p1"]
+        XCTAssertTrue(reveal(end, in: app))
+        end.tap()
+        end.typeText("1800")
+        XCTAssertTrue(reveal(save, in: app))
+        save.tap()
+        XCTAssertTrue(start.waitForNonExistence(timeout: 15), "A saved and queued correction should close the form.")
     }
 
     func testARunsResultsShowACollapsedReviewTheStoryAndTechnique() throws {

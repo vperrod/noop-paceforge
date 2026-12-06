@@ -170,7 +170,7 @@ struct PFResultsSheet: View {
         // The verdict first (its review collapsed), then the one full view of the workout: what went well, the heart-rate trace with
         // every asked piece laid on it, and the summary, then running technique and the strength log.
         coachCard(results.analysis)
-        if race == nil { PFStoryMainCards(phase: storyLoader.phase) }
+        if race == nil { PFStoryMainCards(phase: storyLoader.phase) { id in await storyLoader.load(id) } }
         if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
         if race == nil { PFStoryExtraCards(phase: storyLoader.phase) }
         if let strapRow { PFStrapRecordingRow(row: strapRow) }
