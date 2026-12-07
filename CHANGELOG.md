@@ -17,6 +17,13 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 564 (PaceForge iPhone build): clearer workout views and workout alerts
+
+- Time in each zone fits in one compact bar with all five amounts and percentages. One primary HR graph leads the workout sections; duplicate HR and zone panels are removed when replacement data is available.
+- Optional empty cards stay absent. Recording limitations and unjudged details are available behind Recording details.
+- New Garmin recordings and ready workout reviews have separate alerts. Workout events bypass the unrelated generic cap and automatic mute while respecting explicit settings, sleep and an active workout. Delivery depends on iOS allowing background execution.
+- Workout views retain supplied targets and results, TrueCoach feedback, supported interval recovery and performance history from the current server assessment.
+
 ## 12.0.12 build 530 (PaceForge iPhone build): the Sunday review, Today overview and My Journal, a fuller journal, calmer alerts
 
 - Sunday review: a page for the finished week with charts and one reading line each, then the week ahead. It opens from the week's page and from a row on Today on Sunday evening and Monday morning.
