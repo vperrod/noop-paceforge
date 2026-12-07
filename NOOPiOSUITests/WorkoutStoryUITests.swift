@@ -251,6 +251,15 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertLessThan(zones.frame.height, 240, "One source's zone amounts should fit in a compact card.")
         XCTAssertTrue(app.element("pf-charts-zones-garmin").exists)
         XCTAssertFalse(app.element("pf-charts-zones-whoop").exists)
+        for _ in 0..<8 where zones.frame.maxY > app.frame.maxY - 30 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        XCTAssertLessThanOrEqual(zones.frame.maxY, app.frame.maxY - 30, "Capture the complete compact zone card.")
+        for label in ["Z1, 2:00, 30 percent", "Z2, 3:00, 45 percent", "Z3, 1:00, 15 percent", "Z4, 0:30, 8 percent", "Z5, 0:10, 3 percent"] {
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch.exists)
+        }
         attach(app, "Compact zone amounts and one device HR view, synthetic")
     }
 
