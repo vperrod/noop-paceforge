@@ -2,14 +2,10 @@ import Foundation
 import UIKit
 import UserNotifications
 
-/// Build 529 notifications: on a background contact with the server, read `data/inbox.json` and raise one local notification for each item
-/// the phone has not announced, with its kind switched on. The phone contacts the server all day because the strap keeps it awake, so
-/// the notifications arrive within minutes. No push service is involved.
-///
-/// Called from the end of the sync (`SelfHostedPushClient.pushIfEnabled`) and, as the fallback, from the background refresh
-/// (`PaceForgeBackground.deliver`). At most one check every ten minutes, whichever calls. The decisions are in `PFInboxLogic529`; when an
-/// item is raised (window, quiet hours, a workout recording, the daily cap) is `PFAlertDelivery530` (build 530), and what the phone tells
-/// the server about it is `PFInboxAck530`.
+/// Reads the server inbox after sync and background contacts, then raises each eligible event once.
+/// Delivery depends on iOS allowing the app to run; this is local notification delivery, without APNs.
+/// Successful contacts check immediately. The independent fallback retains its ten-minute throttle.
+/// Delivery rules live in `PFAlertDelivery530`; acknowledgements live in `PFInboxAck530`.
 @MainActor
 enum PFInboxNotifier529 {
     static let interval: TimeInterval = 600
@@ -23,18 +19,18 @@ enum PFInboxNotifier529 {
         guard PFAPI.isConfigured, !PFAPI.isFixture, !isRunning else { return }
         let assertion = BackgroundAssertion529(name: "paceforge.inbox-check")
         Task {
-            await checkIfDue()
+            await checkIfDue(afterServerContact: true)
             assertion.end()
         }
     }
 
-    static func checkIfDue(now: Date = Date()) async {
+    static func checkIfDue(now: Date = Date(), afterServerContact: Bool = false) async {
         guard PFAPI.isConfigured, !PFAPI.isFixture, !isRunning else { return }
         let defaults = UserDefaults.standard
-        guard PFInboxLogic529.isDue(last: defaults.object(forKey: attemptKey) as? Date, now: now, interval: interval) else { return }
+        guard afterServerContact || PFInboxLogic529.isDue(last: defaults.object(forKey: attemptKey) as? Date, now: now, interval: interval) else { return }
         isRunning = true
         defer { isRunning = false }
-        // The attempt counts even when the server does not answer, so a server that is down is not asked every few seconds.
+        // Failed attempts throttle the independent fallback; a new server contact can check again.
         defaults.set(now, forKey: attemptKey)
         guard let data = try? await PFAPI.fetch(PFDocPath529.inbox),
               let doc = try? PFPlan529Decoder.make().decode(PFInboxDoc.self, from: data) else { return }

@@ -594,20 +594,21 @@ struct PFStoryWellCard: View {
 
 struct PFStoryWorkoutCard: View {
     let story: PFWorkoutStory
+    var showsHeartRate = true
     private let hiding = PFHiding()
 
     var body: some View {
         if story.hasWorkoutCard {
-            PFCard("The workout, on your heart rate", icon: "waveform.path.ecg") {
+            PFCard(showsHeartRate ? "The workout, on your heart rate" : "Workout sections", icon: "waveform.path.ecg") {
                 VStack(alignment: .leading, spacing: 14) {
-                    if story.hrPoints.count >= 3 {
+                    if showsHeartRate, story.hrPoints.count >= 3 {
                         Text("Garmin heart rate · gaps are not filled from another device")
                             .font(.caption).foregroundStyle(StrandPalette.textSecondary)
                         PFStoryHRChart(story: story)
                     }
                     if !story.blocks.isEmpty { pieces }
                     if !story.readouts.isEmpty { readouts }
-                    if !story.limits.isEmpty { limits }
+                    if !story.limits.isEmpty { DisclosureGroup("Recording details") { limits } }
                 }
             }
             .containerIdentifier("pf-story")
@@ -826,6 +827,7 @@ struct PFStoryHRChart: View {
 
 struct PFStoryTechniqueCard: View {
     let story: PFWorkoutStory
+    var showsCharts = true
 
     private struct Tile: Identifiable {
         let label: String
@@ -847,7 +849,8 @@ struct PFStoryTechniqueCard: View {
     }
 
     private var channels: [PFStoryChannel] {
-        PFStoryChannel.all.filter { (story.series[$0.key]?.count ?? 0) >= 3 }
+        guard showsCharts else { return [] }
+        return PFStoryChannel.all.filter { (story.series[$0.key]?.count ?? 0) >= 3 }
     }
 
     var body: some View {
@@ -948,6 +951,7 @@ struct PFStoryLogCard: View {
 /// one when it could not be fetched; nothing for any other state without a story (not set up, not available, no recording).
 struct PFStoryMainCards: View {
     let phase: PFStoryPhase
+    var showsHeartRate = true
     let onCorrection: (String) async -> Void
     @State private var showingCorrection = false
     @State private var showingPrescription = false
@@ -969,7 +973,7 @@ struct PFStoryMainCards: View {
                 PFCard("Workout reading", icon: "text.alignleft") { PFParagraph(reading) }
                     .containerIdentifier("pf-story-reading")
             }
-            PFStoryWorkoutCard(story: story)
+            PFStoryWorkoutCard(story: story, showsHeartRate: showsHeartRate)
             if let correction = story.correction {
                 Button { showingCorrection = true } label: { Label("Correct workout", systemImage: "square.and.pencil") }
                     .accessibilityIdentifier("pf-workout-correction")
@@ -1000,10 +1004,11 @@ struct PFStoryMainCards: View {
 /// Items 6 and 7: running technique and the strength log, only with a story that has them.
 struct PFStoryExtraCards: View {
     let phase: PFStoryPhase
+    var showsTechniqueCharts = true
 
     var body: some View {
         if case .ready(let story) = phase {
-            PFStoryTechniqueCard(story: story)
+            PFStoryTechniqueCard(story: story, showsCharts: showsTechniqueCharts)
             PFStoryLogCard(lines: story.strengthLog)
         }
     }

@@ -116,7 +116,7 @@ struct PFAckQueue530: Codable, Equatable {
 /// Which kinds the dismiss-twice rule has silenced: a kind dismissed twice in a row (two different items, no open of that kind between) stops
 /// alerting until the athlete switches it back on. The problems and the journal questions are never silenced.
 struct PFMuteState530: Codable, Equatable {
-    static let never: Set<String> = ["problem", "journal"]
+    static let never: Set<String> = ["problem", "journal", "workout"]
     static let after = 2
 
     static func acceptsServerRevision(_ incoming: Date, after saved: Date?) -> Bool {

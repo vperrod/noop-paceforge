@@ -156,7 +156,7 @@ enum PaceForgeBackground {
         await notifyNewNeedsYou(snapshot.needsYou)
         // The inbox (build 529) is checked on every background contact with the server (the end of the sync); this refresh is the
         // fallback for when that does not run. After the two paths above, so an alert they announced is not announced again.
-        await PFInboxNotifier529.checkIfDue()
+        await PFInboxNotifier529.checkIfDue(afterServerContact: true)
         return true
     }
 

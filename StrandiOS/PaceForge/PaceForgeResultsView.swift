@@ -138,6 +138,16 @@ struct PFResultsSheet: View {
         }
     }
 
+    private var hasRunningDeviceChannels: Bool {
+        if case .ready(let charts) = chartsLoader.phase { return !charts.runChannels.isEmpty }
+        return false
+    }
+
+    private var hasDeviceCharts: Bool {
+        if case .ready = chartsLoader.phase { return true }
+        return false
+    }
+
     private var recordingSelector: some View {
         PFCard("Garmin recordings", icon: "list.bullet") {
             VStack(alignment: .leading, spacing: 8) {
@@ -178,12 +188,12 @@ struct PFResultsSheet: View {
         // piece laid on it, the device charts, then running technique and the strength log.
         if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
         coachCard(results.analysis)
-        if race == nil { PFStoryMainCards(phase: storyLoader.phase) { id in
+        if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
                 await model.refresh()
                 await reloadWorkoutEvidence(id)
             } }
         if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase) }
-        if race == nil { PFStoryExtraCards(phase: storyLoader.phase) }
+        if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
         if let strapRow { PFStrapRecordingRow(row: strapRow) }
         if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
             Button { managesManual = true } label: {
@@ -220,13 +230,15 @@ struct PFResultsSheet: View {
             PFMatchControl(activity: activity, sessions: currentSnapshot.sessions) { showMatch($0, of: activity) }
         }
         if let detail {
-            PFHeartRateCard(samples: detail.samples, splits: race == nil ? detail.splits : [], avgHr: activity?.avgHr, hrNote: race?.hrNote, isRace: race != nil)
-            if race == nil, !detail.zones.isEmpty { PFZonesCard(zones: detail.zones) }
-            if race == nil, detail.zones.contains(where: { $0.secs > 0 }) {
+            if race != nil || !hasDeviceCharts {
+                PFHeartRateCard(samples: detail.samples, splits: race == nil ? detail.splits : [], avgHr: activity?.avgHr, hrNote: race?.hrNote, isRace: race != nil)
+            }
+            if race == nil, !hasDeviceCharts, !detail.zones.isEmpty { PFZonesCard(zones: detail.zones) }
+            if race == nil, !hasDeviceCharts, detail.zones.contains(where: { $0.secs > 0 }) {
                 PFZonesUsedLine(text: "Zones used: the ones Garmin recorded with this activity. A later change to your zone sets does not alter them.")
             }
             if race == nil, let split = detail.ltSplit { PFLtSplitCard(split: split) }
-        } else {
+        } else if !hasDeviceCharts {
             PFCard("Heart rate", icon: "heart.fill") {
                 PFParagraph("Heart-rate detail for this session is not synced. PaceForge keeps it for recent sessions only.")
             }

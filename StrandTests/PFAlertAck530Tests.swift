@@ -5,6 +5,16 @@ import XCTest
 final class PFAlertAck530Tests: XCTestCase {
     // MARK: Queue
 
+    func testWorkoutNotificationsNeverAutoMuteAfterDismissal() {
+        var mute = PFMuteState530()
+        mute.dismissed(id: "synced:1", kind: "workout")
+        mute.dismissed(id: "review:1", kind: "workout")
+        XCTAssertFalse(mute.muted.contains("workout"))
+        mute.muted = ["workout", "coach"]
+        mute.merge(server: ["workout", "coach"])
+        XCTAssertEqual(mute.muted, ["coach"])
+    }
+
     func testARaisedIdWaitsInTheQueue() {
         var queue = PFAckQueue530()
         queue.addRaised("coach:a")

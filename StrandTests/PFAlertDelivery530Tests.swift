@@ -30,6 +30,18 @@ final class PFAlertDelivery530Tests: XCTestCase {
                                    calendar: calendar)
     }
 
+    func testWorkoutSyncAndReviewAlertsIgnoreDailyCapButStillDeduplicate() {
+        XCTAssertEqual(verdict(item("workout-synced:1", kind: "workout"), at: "10:00", today: 99), .deliver)
+        XCTAssertEqual(verdict(item("workout-reviewed:1", kind: "workout"), at: "10:00", today: 99), .deliver)
+        XCTAssertEqual(verdict(item("workout-reviewed:1", kind: "workout"), at: "10:00", raised: ["workout-reviewed:1"]), .drop)
+        XCTAssertEqual(verdict(item(kind: "workout"), at: "23:30", today: 99), .hold)
+        XCTAssertEqual(verdict(item(kind: "workout"), at: "10:00", kinds: []), .drop)
+    }
+
+    func testWorkoutReviewSurvivesItsOriginalNotificationWindow() {
+        XCTAssertEqual(verdict(item(kind: "workout", window: "morning"), at: "15:00"), .deliver)
+    }
+
     // MARK: The plain case
 
     func testAnItemInTheDayWithNothingAgainstItIsDelivered() {

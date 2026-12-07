@@ -203,7 +203,7 @@ final class PFInboxStore529: ObservableObject {
     // MARK: Kinds
 
     /// A kind the dismiss-twice rule silenced shows as off.
-    func isOn(_ kind: PFInboxKind529) -> Bool { !kindsOff.contains(kind.rawValue) && !mute.muted.contains(kind.rawValue) }
+    func isOn(_ kind: PFInboxKind529) -> Bool { !kindsOff.contains(kind.rawValue) && (!mute.muted.contains(kind.rawValue) || PFMuteState530.never.contains(kind.rawValue)) }
 
     func set(_ kind: PFInboxKind529, on: Bool) {
         if on {
@@ -247,7 +247,7 @@ final class PFInboxStore529: ObservableObject {
     /// The kinds a notification may be raised for: switched on here, and for the health alerts also on in the earlier alerts switch
     /// (More > PaceForge sync), which keeps working.
     var enabledKinds: Set<String> {
-        var kinds = Set(PFInboxKind529.allCases.map(\.rawValue)).subtracting(kindsOff).subtracting(mute.muted)
+        var kinds = Set(PFInboxKind529.allCases.map(\.rawValue)).subtracting(kindsOff).subtracting(mute.muted.subtracting(PFMuteState530.never))
         if !(defaults.object(forKey: PFPrefs.alertsKey) as? Bool ?? true) { kinds.remove(PFInboxKind529.health.rawValue) }
         return kinds
     }

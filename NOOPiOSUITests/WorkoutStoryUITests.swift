@@ -19,6 +19,10 @@ final class WorkoutStoryUITests: XCTestCase {
                    "whoop": ["samples": [[0, 102], [10, 112], [20, 107]], "gap_s": 30]],
             "blocks": [["id": "Synthetic-block", "label": "Synthetic original chart block", "basis": "estimated", "estimated": true,
                         "garmin": ["avg": 105, "peak": 110]]]]
+        if chartVariant == "compact-zones" {
+            charts["zones"] = ["time_in_zone": ["garmin": ["1": 120.0, "2": 180.0, "3": 60.0, "4": 30.0, "5": 10.0],
+                                                      "whoop": ["1": 100.0, "2": 200.0, "3": 50.0, "4": 30.0, "5": 20.0]]]
+        }
         if chartVariant == "early-start" {
             charts["elapsed_s"] = 4500
             charts["hr"] = ["garmin": ["samples": [[3600, 100], [4000, 110], [4499, 105]], "gap_s": 1500],
@@ -204,6 +208,20 @@ final class WorkoutStoryUITests: XCTestCase {
         attach(app, "S5 Equal training windows, synthetic")
     }
 
+    func testCompactZonesAndOneHeartRateView() throws {
+        let app = try launch(chartVariant: "compact-zones")
+        openResults(of: "s-mon", in: app)
+        XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app))
+        XCTAssertFalse(app.element("pf-story-hr-chart").exists)
+        XCTAssertFalse(app.element("pf-zones").exists)
+        let zones = app.element("pf-charts-zones")
+        XCTAssertTrue(reveal(zones, in: app))
+        XCTAssertLessThan(zones.frame.height, 240, "One source's zone amounts should fit in a compact card.")
+        XCTAssertTrue(app.element("pf-charts-zones-garmin").exists)
+        XCTAssertFalse(app.element("pf-charts-zones-whoop").exists)
+        attach(app, "Compact zone amounts and one device HR view, synthetic")
+    }
+
     func testCorrectionRejectsAnIncompleteWindowAndSavesACompleteOne() throws {
         let app = try launch(correction: true)
         openResults(of: "s-mon", in: app)
@@ -288,7 +306,7 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertFalse(app.element("pf-story-row-3").label.contains("\u{2248}"), "A piece that could not be placed shows no time.")
         XCTAssertTrue(reveal(reading, in: app), "The reading should scroll into view.")
         attach(app, "A2 Reading above the heart-rate card")
-        XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
+        XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
         attach(app, "B Run heart-rate chart with the pieces")
         XCTAssertTrue(reveal(app.element("pf-story-row-1"), in: app), "The piece rows should scroll into view.")
         attach(app, "C Run piece rows")
@@ -323,7 +341,7 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertFalse(app.element("pf-story-row-0").exists, "No pieces means no piece rows.")
         XCTAssertFalse(app.element("pf-story-readout-rest_drops").exists, "No readouts should be listed.")
         XCTAssertFalse(app.element("pf-story-technique").exists, "A strength session has no running technique.")
-        XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
+        XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
         attach(app, "F Strength heart-rate chart without pieces")
         XCTAssertTrue(reveal(app.element("pf-story-log"), in: app), "The log should scroll into view.")
         attach(app, "G Strength log")
@@ -341,7 +359,7 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "The results should list the story's pieces.")
         XCTAssertTrue(app.element("pf-story-readout-time_to_zone").exists, "The results should carry the readouts.")
         attach(app, "I Full view from My Day, top")
-        XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The chart should scroll into view.")
+        XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app), "The chart should scroll into view.")
         attach(app, "J Full view from My Day, chart")
         XCTAssertTrue(reveal(app.element("pf-story-row-3"), in: app), "The rows should scroll into view.")
         attach(app, "K Full view from My Day, rows")

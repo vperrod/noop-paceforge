@@ -95,7 +95,7 @@ struct PFWorkoutChartsContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             mainCard
-            if charts.hasZoneTimes { PFChartsZoneTimeCard(charts: charts) }
+            if charts.hasZoneTimes { PFChartsZoneTimeCard(charts: charts, devices: shownDevices) }
             if !charts.blockRows.isEmpty { PFChartsBlocksCard(charts: charts) }
             if !charts.dipRows.isEmpty { PFChartsDipsCard(charts: charts) }
             if let pace = charts.paceChannel { PFChartsPaceCard(channel: pace) }
@@ -106,7 +106,9 @@ struct PFWorkoutChartsContent: View {
             if !charts.ergChannels.isEmpty { PFChartsRunCard(charts: charts, erg: true) }
             if charts.performance != nil { PFChartsProgressCard(charts: charts) }
             if !charts.trainingWeekRows.isEmpty { PFChartsTrainingWeeksCard(charts: charts) }
-            if !charts.missingRows.isEmpty { PFChartsMissingCard(charts: charts) }
+            if !charts.missingRows.isEmpty {
+                DisclosureGroup("Recording details") { PFChartsMissingCard(charts: charts) }
+            }
         }
     }
 
@@ -291,11 +293,12 @@ struct PFChartsStackedBar: View {
 
 struct PFChartsZoneTimeCard: View {
     let charts: PFWorkoutCharts
+    var devices: [PFChartDevice] = PFChartsLook.devices
 
     var body: some View {
         PFCard("Time in each zone", icon: "chart.bar.fill") {
-            VStack(alignment: .leading, spacing: 16) {
-                ForEach(PFChartsLook.devices.filter { !charts.zoneTimes($0).isEmpty }, id: \.rawValue) { device in
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(devices.filter { !charts.zoneTimes($0).isEmpty }, id: \.rawValue) { device in
                     deviceRow(device)
                 }
             }
@@ -304,34 +307,39 @@ struct PFChartsZoneTimeCard: View {
     }
 
     private func zoneColor(_ device: PFChartDevice, _ zone: Int) -> Color {
-        PFChartsLook.color(device).opacity(0.25 + 0.15 * Double(min(max(zone, 0), 5)))
+        let colors: [Color] = [.gray, Color(hex: "#3FB6E0"), Color(hex: "#22C55E"), Color(hex: "#EAB308"), Color(hex: "#F97316"), Color(hex: "#EF4444")]
+        return colors[min(max(zone, 0), 5)]
     }
 
-    private func zoneName(_ zone: Int) -> String { zone == 0 ? "Below Z1" : "Z\(zone)" }
+    private func zoneName(_ zone: Int) -> String { zone == 0 ? "< Z1" : "Z\(zone)" }
 
     private func deviceRow(_ device: PFChartDevice) -> some View {
         let times = charts.zoneTimes(device)
         let total = times.reduce(0) { $0 + $1.seconds }
-        let parts = times.map { PFChartsStackedBar.Part(id: $0.zone, fraction: $0.seconds / total, color: zoneColor(device, $0.zone)) }
+        let zones = (times.contains { $0.zone == 0 && $0.seconds > 0 } ? [0] : []) + Array(1...5)
+        let parts = times.map { PFChartsStackedBar.Part(id: $0.zone, fraction: total > 0 ? $0.seconds / total : 0, color: zoneColor(device, $0.zone)) }
         return VStack(alignment: .leading, spacing: 6) {
             Text(charts.deviceName(device))
-                .font(StrandFont.subhead.weight(.semibold))
-                .foregroundStyle(StrandPalette.textPrimary)
+                .font(StrandFont.caption.weight(.semibold))
+                .foregroundStyle(StrandPalette.textSecondary)
             PFChartsStackedBar(parts: parts)
-            ForEach(times.filter { $0.seconds > 0 }) { time in
-                HStack(spacing: 8) {
-                    Circle().fill(zoneColor(device, time.zone)).frame(width: 8, height: 8)
-                    Text(zoneName(time.zone))
-                        .font(StrandFont.caption)
-                        .foregroundStyle(StrandPalette.textSecondary)
-                    Spacer(minLength: 8)
-                    Text(PFFormat.clock(time.seconds))
-                        .font(StrandFont.caption.weight(.semibold))
-                        .foregroundStyle(StrandPalette.textPrimary)
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(zones, id: \.self) { zone in
+                    let seconds = times.first { $0.zone == zone }?.seconds ?? 0
+                    VStack(spacing: 2) {
+                        Text(zoneName(zone)).foregroundStyle(zoneColor(device, zone))
+                        Text(PFFormat.clock(seconds)).fontWeight(.semibold)
+                        Text(total > 0 ? "\(Int((seconds / total * 100).rounded()))%" : "0%")
+                            .foregroundStyle(StrandPalette.textSecondary)
+                    }
+                    .font(StrandFont.caption)
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(zoneName(zone)), \(PFFormat.clock(seconds)), \(total > 0 ? Int((seconds / total * 100).rounded()) : 0) percent")
                 }
             }
         }
-        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("pf-charts-zones-\(device.rawValue)")
     }
 }

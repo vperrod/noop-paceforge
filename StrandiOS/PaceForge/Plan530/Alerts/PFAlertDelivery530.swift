@@ -16,7 +16,7 @@ enum PFAlertDelivery530 {
     /// At most this many alerts a day outside `capExemptKinds`. The server applies the same cap; the phone keeps it as well.
     static let dailyCap = 6
     /// The journal questions and the problems only the athlete can fix do not count toward the cap.
-    static let capExemptKinds: Set<String> = ["journal", "problem"]
+    static let capExemptKinds: Set<String> = ["journal", "problem", "workout"]
     /// What the phone assumes while the server sends no `quiet` block (fewer than seven recorded nights): the clock times of the proposal.
     static let fallbackBedtime = 23 * 60
     static let fallbackWake = 7 * 60
@@ -47,7 +47,7 @@ enum PFAlertDelivery530 {
         // Readiness, report and journal alerts are delivered at the next awake contact, even if their original
         // morning/evening window passed while iOS had not refreshed the app.
         var window = interval(of: item.window, after: reference, times: times, calendar: calendar)
-        let reportKind = PFInboxLogic529.reportKinds.contains(kind) || kind == "journal"
+        let reportKind = PFInboxLogic529.reportKinds.contains(kind) || kind == "journal" || kind == "workout"
         if let currentWindow = window, now >= currentWindow.end {
             if reportKind { window = nil } else { return .drop }
         }
