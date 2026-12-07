@@ -95,7 +95,7 @@ struct PFWorkoutChartsContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             mainCard
-            if charts.hasZoneTimes { PFChartsZoneTimeCard(charts: charts, devices: shownDevices) }
+            if shownDevices.contains(where: { !charts.zoneTimes($0).isEmpty }) { PFChartsZoneTimeCard(charts: charts, devices: shownDevices) }
             if !charts.blockRows.isEmpty { PFChartsBlocksCard(charts: charts) }
             if !charts.dipRows.isEmpty { PFChartsDipsCard(charts: charts) }
             if let pace = charts.paceChannel { PFChartsPaceCard(channel: pace) }
@@ -307,8 +307,7 @@ struct PFChartsZoneTimeCard: View {
     }
 
     private func zoneColor(_ device: PFChartDevice, _ zone: Int) -> Color {
-        let colors: [Color] = [.gray, Color(hex: "#3FB6E0"), Color(hex: "#22C55E"), Color(hex: "#EAB308"), Color(hex: "#F97316"), Color(hex: "#EF4444")]
-        return colors[min(max(zone, 0), 5)]
+        return zone == 0 ? StrandPalette.textTertiary : StrandPalette.hrZoneColor(min(max(zone, 1), 5))
     }
 
     private func zoneName(_ zone: Int) -> String { zone == 0 ? "< Z1" : "Z\(zone)" }

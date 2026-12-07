@@ -597,8 +597,15 @@ struct PFStoryWorkoutCard: View {
     var showsHeartRate = true
     private let hiding = PFHiding()
 
+    private var detailLines: [String] {
+        let lines = story.limits
+            + story.blocks.filter { $0.judgedWord == nil }.compactMap(\.why)
+            + story.readouts.filter { $0.key == "not_measurable" }.map(\.text)
+        return lines.reduce(into: []) { out, line in if !out.contains(line) { out.append(line) } }
+    }
+
     var body: some View {
-        if story.hasWorkoutCard {
+        if (showsHeartRate && story.hrPoints.count >= 3) || !story.blocks.isEmpty || !story.readouts.isEmpty || !story.limits.isEmpty {
             PFCard(showsHeartRate ? "The workout, on your heart rate" : "Workout sections", icon: "waveform.path.ecg") {
                 VStack(alignment: .leading, spacing: 14) {
                     if showsHeartRate, story.hrPoints.count >= 3 {
@@ -607,8 +614,8 @@ struct PFStoryWorkoutCard: View {
                         PFStoryHRChart(story: story)
                     }
                     if !story.blocks.isEmpty { pieces }
-                    if !story.readouts.isEmpty { readouts }
-                    if !story.limits.isEmpty { DisclosureGroup("Recording details") { limits } }
+                    if story.readouts.contains(where: { $0.key != "not_measurable" }) { readouts }
+                    if !detailLines.isEmpty { DisclosureGroup("Recording details") { limits } }
                 }
             }
             .containerIdentifier("pf-story")
@@ -626,7 +633,7 @@ struct PFStoryWorkoutCard: View {
 
     private var readouts: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(story.readouts.enumerated()), id: \.offset) { _, readout in
+            ForEach(Array(story.readouts.filter { $0.key != "not_measurable" }.enumerated()), id: \.offset) { _, readout in
                 VStack(alignment: .leading, spacing: 2) {
                     if !readout.title.isEmpty {
                         Text(hiding.text(readout.title))
@@ -645,7 +652,7 @@ struct PFStoryWorkoutCard: View {
     private var limits: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Limits").font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textTertiary)
-            ForEach(Array(story.limits.enumerated()), id: \.offset) { _, line in
+            ForEach(Array(detailLines.enumerated()), id: \.offset) { _, line in
                 Text(hiding.text(line))
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textSecondary)
@@ -676,7 +683,7 @@ struct PFStoryBlockRow: View {
                         .font(PFPlanFont543.text(15, weight: .semibold))
                         .foregroundStyle(block.judgedColor)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if let rest = block.restText {
+                } else if !block.approx, let rest = block.restText {
                     Text(hiding.text(rest))
                         .font(PFPlanFont543.text(15, weight: .semibold))
                         .foregroundStyle(NoopLook.textSecondary)
@@ -689,7 +696,7 @@ struct PFStoryBlockRow: View {
                     .foregroundStyle(NoopLook.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let why = block.why {
+            if block.judgedWord != nil, let why = block.why {
                 Text(hiding.text(why))
                     .font(PFPlanFont543.text(15, weight: .regular))
                     .foregroundStyle(NoopLook.textSecondary)
@@ -854,7 +861,7 @@ struct PFStoryTechniqueCard: View {
     }
 
     var body: some View {
-        if story.hasTechnique {
+        if !tiles.isEmpty || !channels.isEmpty {
             PFCard("Running technique", icon: "figure.run") {
                 VStack(alignment: .leading, spacing: 14) {
                     if !tiles.isEmpty {

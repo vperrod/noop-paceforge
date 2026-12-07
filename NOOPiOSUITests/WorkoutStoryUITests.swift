@@ -19,6 +19,15 @@ final class WorkoutStoryUITests: XCTestCase {
                    "whoop": ["samples": [[0, 102], [10, 112], [20, 107]], "gap_s": 30]],
             "blocks": [["id": "Synthetic-block", "label": "Synthetic original chart block", "basis": "estimated", "estimated": true,
                         "garmin": ["avg": 105, "peak": 110]]]]
+        if chartVariant == "empty-detail" {
+            charts["zones"] = ["time_in_zone": ["whoop": ["1": 100.0, "2": 200.0]]]
+            charts["run"] = ["channels": ["cadence": ["title": "Cadence", "unit": "spm", "samples": [[0, 170], [10, 172], [20, 171]], "gap_s": 30]]]
+            let key = "api/workout-story?activity_id=9000000001"
+            var story = try XCTUnwrap(files[key] as? [String: Any])
+            story["blocks"] = []; story["readouts"] = []; story["limits"] = []
+            story["technique"] = NSNull()
+            files[key] = story
+        }
         if chartVariant == "compact-zones" {
             charts["zones"] = ["time_in_zone": ["garmin": ["1": 120.0, "2": 180.0, "3": 60.0, "4": 30.0, "5": 10.0],
                                                       "whoop": ["1": 100.0, "2": 200.0, "3": 50.0, "4": 30.0, "5": 20.0]]]
@@ -206,6 +215,21 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(reveal(app.staticTexts.matching(NSPredicate(format: "label == %@", "Equal rolling 7-day windows ending with this recording. Garmin-recorded time may omit earlier work. More training time alone is not performance improvement.")).firstMatch, in: app))
         XCTAssertTrue(app.staticTexts["125.5 minutes · 4 recordings"].exists)
         attach(app, "S5 Equal training windows, synthetic")
+    }
+
+    func testMissingOptionalContentDoesNotLeaveEmptyCards() throws {
+        let app = try launch(chartVariant: "empty-detail")
+        openResults(of: "s-mon", in: app)
+        XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app))
+        XCTAssertFalse(app.element("pf-story").exists)
+        XCTAssertFalse(app.element("pf-story-technique").exists)
+        XCTAssertFalse(app.element("pf-charts-zones").exists, "WHOOP-only zones must not leave an empty Garmin card.")
+        XCTAssertTrue(app.element("pf-zones").exists, "Legacy Garmin zones remain available when only WHOOP replacement zones exist.")
+        let whoop = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "pf-charts-source", "WHOOP")).firstMatch
+        XCTAssertTrue(reveal(whoop, in: app))
+        whoop.tap()
+        XCTAssertTrue(reveal(app.element("pf-charts-zones-whoop"), in: app))
+        attach(app, "Missing optional sections stay absent, WHOOP zones available, synthetic")
     }
 
     func testCompactZonesAndOneHeartRateView() throws {

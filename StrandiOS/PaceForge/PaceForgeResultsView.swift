@@ -143,8 +143,13 @@ struct PFResultsSheet: View {
         return false
     }
 
+    private var hasGarminDeviceZones: Bool {
+        if case .ready(let charts) = chartsLoader.phase { return !charts.zoneTimes(.garmin).isEmpty }
+        return false
+    }
+
     private var hasDeviceCharts: Bool {
-        if case .ready = chartsLoader.phase { return true }
+        if case .ready(let charts) = chartsLoader.phase { return !charts.series(.garmin).isEmpty || !charts.series(.whoop).isEmpty }
         return false
     }
 
@@ -233,8 +238,8 @@ struct PFResultsSheet: View {
             if race != nil || !hasDeviceCharts {
                 PFHeartRateCard(samples: detail.samples, splits: race == nil ? detail.splits : [], avgHr: activity?.avgHr, hrNote: race?.hrNote, isRace: race != nil)
             }
-            if race == nil, !hasDeviceCharts, !detail.zones.isEmpty { PFZonesCard(zones: detail.zones) }
-            if race == nil, !hasDeviceCharts, detail.zones.contains(where: { $0.secs > 0 }) {
+            if race == nil, !hasGarminDeviceZones, !detail.zones.isEmpty { PFZonesCard(zones: detail.zones) }
+            if race == nil, !hasGarminDeviceZones, detail.zones.contains(where: { $0.secs > 0 }) {
                 PFZonesUsedLine(text: "Zones used: the ones Garmin recorded with this activity. A later change to your zone sets does not alter them.")
             }
             if race == nil, let split = detail.ltSplit { PFLtSplitCard(split: split) }
