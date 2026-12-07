@@ -192,10 +192,10 @@ final class WorkoutStoryUITests: XCTestCase {
         attach(app, "S2 Erg power full channel, synthetic")
         XCTAssertTrue(reveal(app.staticTexts["Recorded speed is shown as a 5-second average."], in: app))
         attach(app, "S3 Erg speed full channel, synthetic")
-        XCTAssertTrue(reveal(app.staticTexts["Matching written protocols and surface/incline only. These are differences, not proof of improvement: effort, conditions and recovery method still matter."], in: app))
+        XCTAssertTrue(reveal(app.staticTexts.matching(NSPredicate(format: "label == %@", "Matching written protocols and surface/incline only. These are differences, not proof of improvement: effort, conditions and recovery method still matter.")).firstMatch, in: app))
         XCTAssertTrue(app.element("pf-charts-progress-selector").exists)
         attach(app, "S4 Matching workout performance and28-day comparison, synthetic")
-        XCTAssertTrue(reveal(app.staticTexts["Equal rolling 7-day windows ending with this recording. Garmin-recorded time may omit earlier work. More training time alone is not performance improvement."], in: app))
+        XCTAssertTrue(reveal(app.staticTexts.matching(NSPredicate(format: "label == %@", "Equal rolling 7-day windows ending with this recording. Garmin-recorded time may omit earlier work. More training time alone is not performance improvement.")).firstMatch, in: app))
         XCTAssertTrue(app.staticTexts["125.5 minutes · 4 recordings"].exists)
         attach(app, "S5 Equal training windows, synthetic")
     }
@@ -215,7 +215,7 @@ final class WorkoutStoryUITests: XCTestCase {
         save.tap()
         XCTAssertTrue(app.staticTexts["Enter a start and end for the section or leave both blank."].waitForExistence(timeout: 10))
         let end = app.textFields["pf-correction-end-p1"]
-        XCTAssertTrue(reveal(end, in: app))
+        XCTAssertTrue(end.waitForExistence(timeout: 10))
         end.tap()
         end.typeText("1800")
         XCTAssertTrue(save.exists)
