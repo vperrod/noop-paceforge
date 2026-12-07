@@ -262,8 +262,38 @@ struct PFWorkoutCharts: Decodable {
         }
     }
 
+    struct Efficiency: Decodable {
+        let startS: Double?
+        let endS: Double?
+        let metresPerBeat: Double?
+        enum CodingKeys: String, CodingKey {
+            case startS = "start_s"
+            case endS = "end_s"
+            case metresPerBeat = "m_per_beat"
+        }
+    }
+
     struct Run: Decodable {
         let channels: [String: Channel?]?
+        let pace: Channel?
+        let efficiency: [Efficiency?]?
+        let efficiencyUsual: Usual?
+        enum CodingKeys: String, CodingKey {
+            case channels, pace, efficiency
+            case efficiencyUsual = "efficiency_usual"
+        }
+    }
+
+    struct Bike: Decodable {
+        let power: Channel?
+        let ftpW: Double?
+        let ftpDate: String?
+        let caveat: String?
+        enum CodingKeys: String, CodingKey {
+            case power, caveat
+            case ftpW = "ftp_w"
+            case ftpDate = "ftp_date"
+        }
     }
 
     struct Missing: Decodable {
@@ -284,10 +314,11 @@ struct PFWorkoutCharts: Decodable {
     let blocks: [Block?]?
     let dips: [Dip?]?
     let run: Run?
+    let bike: Bike?
     let missing: [Missing?]?
 
     enum CodingKeys: String, CodingKey {
-        case available, kind, devices, hr, zones, disagreement, windows, blocks, dips, run, missing, revision
+        case available, kind, devices, hr, zones, disagreement, windows, blocks, dips, run, bike, missing, revision
         case activityID = "activity_id"
         case whoopPending = "whoop_pending"
     }
@@ -368,16 +399,23 @@ struct PFWorkoutCharts: Decodable {
         return spans
     }
 
-    /// The rep windows the server placed by estimate; a rest between reps is not shaded.
-    var estimatedWindowSpans: [PFChartSpan] {
-        var spans: [PFChartSpan] = []
-        for window in windows ?? [] {
-            if let window, window.basis == "estimated", window.kind != "rest",
-               let start = window.startS, let end = window.endS, end > start {
-                spans.append(PFChartSpan(id: spans.count, startS: start, endS: end))
-            }
+    /// Work windows with their declared source; rests stay unshaded.
+    var windowSpans: [PFChartSpan] {
+        (windows ?? []).enumerated().compactMap { index, window in
+            guard let window, ["confirmed", "recorded", "estimated"].contains(window.basis ?? ""), window.kind != "rest",
+                  let start = window.startS, let end = window.endS, start.isFinite, end.isFinite, end > start else { return nil }
+            return PFChartSpan(id: index, startS: start, endS: end)
         }
-        return spans
+    }
+
+    var windowBasisCaption: String? {
+        let bases = Set((windows ?? []).compactMap { $0?.basis }).intersection(["confirmed", "recorded", "estimated"])
+        guard !bases.isEmpty else { return nil }
+        return "Shaded work blocks: " + bases.sorted().joined(separator: ", ") + " timing. Estimated timing does not confirm completion."
+    }
+
+    var estimatedWindowSpans: [PFChartSpan] {
+        windowSpans.filter { span in (windows ?? []).contains { $0?.basis == "estimated" && $0?.startS == span.startS } }
     }
 
     // MARK: Blocks, dips, missing, run
@@ -393,6 +431,27 @@ struct PFWorkoutCharts: Decodable {
     }
 
     var missingRows: [Missing] { (missing ?? []).compactMap { $0 }.filter { $0.what != nil } }
+
+    private func channel(_ data: Channel?, id: String, title: String, usual: Double? = nil) -> PFChartRunChannel? {
+        guard let data else { return nil }
+        let lines = PFChartSegments.series(prefix: id, device: nil, samples: data.samples, gap: data.gapS, recordedGaps: data.gaps ?? [])
+        guard !lines.isEmpty else { return nil }
+        return PFChartRunChannel(id: id, title: title, unit: data.unit, averagedS: data.averagedS, series: lines, usual: usual)
+    }
+
+    var paceChannel: PFChartRunChannel? { channel(run?.pace, id: "pace", title: "Recorded pace") }
+
+    var bikePowerChannel: PFChartRunChannel? {
+        let ftp = (bike?.ftpW).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        return channel(bike?.power, id: "bike-power", title: "Power against FTP", usual: ftp)
+    }
+
+    var efficiencyRows: [Efficiency] {
+        (run?.efficiency ?? []).compactMap { $0 }.filter {
+            guard let start = $0.startS, let end = $0.endS, let value = $0.metresPerBeat else { return false }
+            return start.isFinite && end.isFinite && end > start && value.isFinite && value > 0
+        }
+    }
 
     static let runChannelOrder = ["cadence", "stride_m", "gct_ms", "vo_cm", "power_w"]
 

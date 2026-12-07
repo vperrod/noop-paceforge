@@ -100,6 +100,8 @@ struct WorkoutDetailView: View {
                 unavailableEffortCard
             }
         }
+        // A drill-down owns its scroll view even when its presenting page embeds scaffolds in another scroll view.
+        .environment(\.screenScaffoldEmbedded, false)
         .toolbar {
             // A Done affordance for the sheet on both platforms (iOS gets the grabber too).
             ToolbarItem(placement: .cancellationAction) {

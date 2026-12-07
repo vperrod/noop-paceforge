@@ -46,9 +46,9 @@ enum PFRecording {
     /// Distance, time, pace and heart rate, whichever the recording has.
     static func metricsLine(_ activity: PFActivity) -> String {
         var bits: [String] = []
-        if let m = activity.distanceM, m > 0 { bits.append("\(PFFormat.oneDecimal(m / 1000)) km") }
+        if activity.paceStatus != "awaiting_athlete", let m = activity.distanceM, m > 0 { bits.append("\(PFFormat.oneDecimal(m / 1000)) km") }
         if let s = activity.durationS, s > 0 { bits.append(PFFormat.clock(s)) }
-        if activity.isRun, let pace = activity.avgPaceSecPerKm, pace > 0 { bits.append("\(PFFormat.pace(pace)) /km") }
+        if activity.isRun, activity.paceStatus != "awaiting_athlete", let pace = activity.avgPaceSecPerKm, pace > 0 { bits.append("\(PFFormat.pace(pace)) /km" + (activity.paceTrusted == false ? " (est.)" : "")) }
         if let hr = activity.avgHr, hr > 0 { bits.append("\(Safe.int(hr)) bpm") }
         return bits.joined(separator: " \u{00B7} ")
     }

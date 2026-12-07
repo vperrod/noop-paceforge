@@ -1024,6 +1024,8 @@ enum PFBuilder {
         out.avgHr = a["avg_hr"].double
         out.maxHr = a["max_hr"].double
         out.avgPaceSecPerKm = a["avg_pace_sec_per_km"].double
+        out.paceStatus = a["pace_status"].text
+        out.paceTrusted = a["pace_trusted"].bool
         out.calories = a["calories"].double
         out.teAerobic = a["training_effect_aerobic"].double
         out.teAnaerobic = a["training_effect_anaerobic"].double

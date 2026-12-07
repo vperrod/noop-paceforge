@@ -568,8 +568,8 @@ private struct PFStatTiles: View {
         func whole(_ v: Double?) -> String? { v.map { String(Safe.int($0)) } }
         func positive(_ v: Double?) -> Double? { (v ?? 0) > 0 ? v : nil }
 
-        let km = positive(a.distanceM).map { $0 / 1000 }
-        var pace = a.avgPaceSecPerKm
+        let km = a.paceStatus == "awaiting_athlete" ? nil : positive(a.distanceM).map { $0 / 1000 }
+        var pace = a.paceStatus == "awaiting_athlete" ? nil : a.avgPaceSecPerKm
         if pace == nil, a.isRun, let km, let dur = a.durationS { pace = dur / km }
 
         var all: [String: PFStatTile] = [:]
@@ -582,7 +582,7 @@ private struct PFStatTiles: View {
         } else {
             put("time", "Time", positive(a.durationS).map { PFFormat.clock($0) })
         }
-        put("pace", "Pace", positive(pace).map { PFFormat.pace($0) }, "/km")
+        put("pace", a.paceStatus == "athlete_confirmed" ? "Pace (yours)" : a.paceTrusted == false ? "Pace (est.)" : "Pace", positive(pace).map { PFFormat.pace($0) }, "/km")
         put("avgHr", a.hasCorrectedHr ? String(localized: "Avg HR (corrected)") : "Avg HR", whole(positive(a.avgHr)), "bpm")
         put("maxHr", a.hasCorrectedHr ? String(localized: "Max HR (corrected)") : "Max HR", whole(positive(a.maxHr)), "bpm")
         put("dist", "Distance", km.map { String(format: "%.2f", $0) }, "km")

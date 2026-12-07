@@ -77,10 +77,8 @@ extension XCUIApplication {
         let doneBottom = buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex.map(\.frame.maxY).max() ?? 0
         let title = staticTexts["Wednesday 13 Mar 2030"].firstMatch
         let header = descendants(matching: .any).matching(identifier: "workout-detail-header").firstMatch
-        XCTExpectFailure("Known since 558: strap detail opens ~25 pt high, title under Done") {
-            XCTAssertTrue(title.isHittable, "The screen title should be on screen.", file: file, line: line)
-            XCTAssertGreaterThanOrEqual(title.frame.minY, doneBottom, "The screen title should not be under Done.", file: file, line: line)
-            XCTAssertGreaterThan(header.frame.minY, doneBottom, "The header card should sit below Done.", file: file, line: line)
-        }
+        XCTAssertTrue(title.isHittable, "The screen title should be on screen.", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(title.frame.minY, doneBottom, "The screen title should not be under Done.", file: file, line: line)
+        XCTAssertGreaterThan(header.frame.minY, doneBottom, "The header card should sit below Done.", file: file, line: line)
     }
 }

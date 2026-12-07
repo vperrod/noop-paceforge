@@ -232,6 +232,8 @@ struct PFActivity {
     var avgHr: Double?
     var maxHr: Double?
     var avgPaceSecPerKm: Double?
+    var paceStatus: String?
+    var paceTrusted: Bool?
     var calories: Double?
     var teAerobic: Double?
     var teAnaerobic: Double?

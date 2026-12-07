@@ -4,7 +4,7 @@ import XCTest
 /// trace with the planned pieces, a list of those pieces, readouts, running technique and the strength log. A matched workout opened from
 /// My Day lands on it. Synthetic fixture only (`Fixtures529/zzzz-558-workout-story.json`).
 final class WorkoutStoryUITests: XCTestCase {
-    private func launch(_ extra: [String] = [], myDay: Bool = false, correction: Bool = false, notesOnly: Bool = false) throws -> XCUIApplication {
+    private func launch(_ extra: [String] = [], myDay: Bool = false, correction: Bool = false, notesOnly: Bool = false, chartVariant: String? = nil) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append(contentsOf: ["--demo-seed", "-PaceForgeFixture"] + extra)
         if myDay { app.launchArguments += ["-MyDayFixture", "full", "-PaceForgeMyDayRun"] }
@@ -13,12 +13,27 @@ final class WorkoutStoryUITests: XCTestCase {
         let merged = try Fixtures529.merged(Data(contentsOf: url))
         var files = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(merged.utf8)) as? [String: Any])
         let chartsKey = "api/workout-charts?activity_id=9000000001"
-        let charts: [String: Any] = ["available": true, "activity_id": "9000000001", "revision": "Synthetic-before",
+        var charts: [String: Any] = ["available": true, "activity_id": "9000000001", "revision": "Synthetic-before",
             "kind": "run", "devices": ["garmin": "Garmin", "whoop": "WHOOP"],
             "hr": ["garmin": ["samples": [[0, 100], [10, 110], [20, 105]], "gap_s": 30],
                    "whoop": ["samples": [[0, 102], [10, 112], [20, 107]], "gap_s": 30]],
             "blocks": [["id": "Synthetic-block", "label": "Synthetic original chart block", "basis": "estimated", "estimated": true,
                         "garmin": ["avg": 105, "peak": 110]]]]
+        if chartVariant == "run" {
+            charts["run"] = ["pace": ["samples": [[0, 320], [300, 300], [600, 310]], "gap_s": 900],
+                             "efficiency": [["start_s": 0, "end_s": 300, "m_per_beat": 1.2], ["start_s": 300, "end_s": 600, "m_per_beat": 1.3]]]
+        } else if chartVariant == "bike" {
+            charts["kind"] = "bike"
+            charts["bike"] = ["power": ["samples": [[0, 190], [300, 210], [600, 200]], "gap_s": 900],
+                              "ftp_w": 220, "ftp_date": "2026-01-01", "caveat": "Synthetic FTP is stale; compare with caution."]
+        }
+        if chartVariant == "pending-pace", var activities = files["data/activities.json"] as? [[String: Any]] {
+            for index in activities.indices where String(describing: activities[index]["activity_id"] ?? "") == "9000000001" {
+                activities[index]["pace_status"] = "awaiting_athlete"
+                activities[index]["pace_trusted"] = false
+            }
+            files["data/activities.json"] = activities
+        }
         files[chartsKey] = charts
         if correction {
             let key = "api/workout-story?activity_id=9000000001"
@@ -69,6 +84,36 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(app.element("pf-results-sheet").waitForExistence(timeout: 30), "A done session should open its results.")
     }
 
+    func testPendingTreadmillPaceAndDistanceAreWithheldFromTheSummary() throws {
+        let app = try launch(chartVariant: "pending-pace")
+        openResults(of: "s-mon", in: app)
+        let summary = app.element("pf-results-summary")
+        XCTAssertTrue(summary.waitForExistence(timeout: 20))
+        XCTAssertTrue(summary.staticTexts["Time"].exists)
+        XCTAssertFalse(summary.staticTexts["Pace"].exists)
+        XCTAssertFalse(summary.staticTexts["Distance"].exists)
+        attach(app, "P Pending treadmill pace withheld, synthetic")
+    }
+
+    func testRecordedRunPaceAndEfficiencyAreShown() throws {
+        let app = try launch(chartVariant: "run")
+        openResults(of: "s-mon", in: app)
+        XCTAssertTrue(app.element("pf-charts-pace").waitForExistence(timeout: 20))
+        XCTAssertTrue(app.element("pf-charts-efficiency").exists)
+        XCTAssertTrue(reveal(app.element("pf-charts-pace"), in: app))
+        attach(app, "N Recorded running pace and efficiency, synthetic")
+    }
+
+    func testCyclingPowerCarriesTheFTPReferenceAndItsCaveat() throws {
+        let app = try launch(chartVariant: "bike")
+        openResults(of: "s-mon", in: app)
+        let power = app.element("pf-charts-bike-power")
+        XCTAssertTrue(power.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Synthetic FTP is stale; compare with caution."].exists)
+        XCTAssertTrue(reveal(power, in: app))
+        attach(app, "O Cycling power and FTP, synthetic")
+    }
+
     func testCorrectionRejectsAnIncompleteWindowAndSavesACompleteOne() throws {
         let app = try launch(correction: true)
         openResults(of: "s-mon", in: app)
@@ -95,7 +140,7 @@ final class WorkoutStoryUITests: XCTestCase {
     func testCorrectionRefreshesTheDeviceChartsWithoutReopeningTheWorkout() throws {
         let app = try launch(correction: true)
         openResults(of: "s-mon", in: app)
-        let original = app.staticTexts["Synthetic original chart block"]
+        let original = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Synthetic original chart block")).firstMatch
         XCTAssertTrue(reveal(original, in: app))
         let correct = app.element("pf-workout-correction")
         XCTAssertTrue(correct.exists)
@@ -108,7 +153,7 @@ final class WorkoutStoryUITests: XCTestCase {
         app.textFields["pf-correction-end-p1"].typeText("600")
         app.buttons["pf-workout-correction-save"].tap()
         XCTAssertTrue(start.waitForNonExistence(timeout: 15))
-        let updated = app.staticTexts["Synthetic corrected chart block"]
+        let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Synthetic corrected chart block")).firstMatch
         XCTAssertTrue(updated.waitForExistence(timeout: 20), "Saving a correction must refetch the chart document for the same recording.")
         XCTAssertFalse(original.exists)
     }

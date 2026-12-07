@@ -164,8 +164,33 @@ final class PFWorkoutChartsTests: XCTestCase {
     }
 
     func testRecordedGapSurvivesAveragedPointSpacing() {
-        let segments = PFChartSegments.split(samples: points([7997, 8010]), gap: 12, recordedGaps: [[7999, 8008]])
+        let segments = PFChartSegments.split(samples: points([7998, 8009]), gap: 12, recordedGaps: [[7999, 8008]])
         XCTAssertEqual(segments.count, 2)
+    }
+
+    func testPaceEfficiencyAndBikePowerAreNotDiscarded() throws {
+        let bytes = Data(#"{"available":true,"run":{"pace":{"samples":[[0,300],[5,295]],"gap_s":15},"efficiency":[{"start_s":0,"end_s":300,"m_per_beat":1.2},{"start_s":300,"end_s":300,"m_per_beat":2}]},"bike":{"power":{"samples":[[0,200],[5,210]],"gap_s":15},"ftp_w":220,"ftp_date":"2026-01-01","caveat":"Synthetic stale test"}}"#.utf8)
+        let charts = try XCTUnwrap(PFWorkoutCharts.parse(bytes))
+        XCTAssertEqual(charts.paceChannel?.series.first?.points.map(\.v), [300, 295])
+        XCTAssertEqual(charts.efficiencyRows.count, 1)
+        XCTAssertEqual(charts.bikePowerChannel?.usual, 220)
+        XCTAssertEqual(charts.bike?.caveat, "Synthetic stale test")
+    }
+
+    func testRecordedAndConfirmedWorkWindowsRemainVisibleAfterCorrection() throws {
+        let bytes = Data(#"{"available":true,"windows":[{"kind":"work","start_s":0,"end_s":60,"basis":"recorded"},{"kind":"rest","start_s":60,"end_s":120,"basis":"confirmed"},{"kind":"work","start_s":120,"end_s":180,"basis":"confirmed"}]}"#.utf8)
+        let charts = try XCTUnwrap(PFWorkoutCharts.parse(bytes))
+        XCTAssertEqual(charts.windowSpans.count, 2)
+        XCTAssertEqual(charts.estimatedWindowSpans.count, 0)
+        XCTAssertTrue(charts.windowBasisCaption?.contains("recorded") == true)
+        XCTAssertTrue(charts.windowBasisCaption?.contains("confirmed") == true)
+    }
+
+    func testActivityDecoderRetainsTheServersPaceEvidenceStatus() throws {
+        let activity = try XCTUnwrap(PFBuilder.activity(PFJ(["activity_id": "Synthetic-id", "activity_type": "treadmill_running",
+                                                           "pace_status": "awaiting_athlete", "pace_trusted": false, "avg_pace_sec_per_km": 300])))
+        XCTAssertEqual(activity.paceStatus, "awaiting_athlete")
+        XCTAssertEqual(activity.paceTrusted, false)
     }
 
 }

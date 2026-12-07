@@ -98,7 +98,10 @@ struct PFWorkoutChartsContent: View {
             if charts.hasZoneTimes { PFChartsZoneTimeCard(charts: charts) }
             if !charts.blockRows.isEmpty { PFChartsBlocksCard(charts: charts) }
             if !charts.dipRows.isEmpty { PFChartsDipsCard(charts: charts) }
+            if let pace = charts.paceChannel { PFChartsPaceCard(channel: pace) }
+            if !charts.efficiencyRows.isEmpty { PFChartsEfficiencyCard(charts: charts) }
             if !charts.runChannels.isEmpty { PFChartsRunCard(charts: charts) }
+            if let power = charts.bikePowerChannel { PFChartsBikeCard(charts: charts, channel: power) }
             if !charts.missingRows.isEmpty { PFChartsMissingCard(charts: charts) }
         }
     }
@@ -115,14 +118,14 @@ struct PFWorkoutChartsContent: View {
         let devices = shownDevices
         let lines = devices.flatMap { charts.series($0) }
         let notes = devices.compactMap { charts.note($0) }
-        let estimated = charts.estimatedWindowSpans
+        let windows = charts.windowSpans
         PFCard("Heart rate by device", icon: "waveform.path.ecg") {
             VStack(alignment: .leading, spacing: 12) {
                 picker
                 if source == .both { legend }
                 if !lines.isEmpty {
                     PFHRByDeviceChart(series: lines, edges: charts.zoneEdges,
-                                      disagreement: source == .both ? charts.disagreementSpans : [], windows: estimated)
+                                      disagreement: source == .both ? charts.disagreementSpans : [], windows: windows)
                 }
                 ForEach(notes, id: \.self) { note in PFChartsLook.caption(note) }
                 if source == .both {
@@ -131,8 +134,8 @@ struct PFWorkoutChartsContent: View {
                         PFChartsLook.caption("Both devices have readings for \(Safe.int(coverage))% of the recording.")
                     }
                 }
-                if !estimated.isEmpty {
-                    PFChartsLook.caption("Shaded blocks: estimated timing, not recorded.")
+                if let caption = charts.windowBasisCaption {
+                    PFChartsLook.caption(caption)
                 }
             }
         }
@@ -493,6 +496,7 @@ struct PFChartsRunCard: View {
 
 struct PFChartsChannelChart: View {
     let channel: PFChartRunChannel
+    var referenceLabel: String = "Usual"
 
     private var domain: ClosedRange<Double> {
         var values = PFChartMark.flatten(channel.series).map { $0.v }
@@ -513,7 +517,7 @@ struct PFChartsChannelChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 2))
             }
             if let usual = channel.usual {
-                RuleMark(y: .value("Usual", usual))
+                RuleMark(y: .value(referenceLabel, usual))
                     .foregroundStyle(StrandPalette.textTertiary)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
@@ -527,6 +531,88 @@ struct PFChartsChannelChart: View {
             }
         }
         .frame(height: 100)
+    }
+}
+
+// MARK: Pace, running efficiency and cycling power
+
+struct PFChartsPaceCard: View {
+    let channel: PFChartRunChannel
+
+    var body: some View {
+        PFCard("Recorded pace", icon: "figure.run") {
+            Chart {
+                ForEach(PFChartMark.flatten(channel.series)) { mark in
+                    LineMark(x: .value("Minutes", mark.t / 60), y: .value("Pace", -mark.v), series: .value("Stretch", mark.series))
+                        .foregroundStyle(StrandPalette.accent)
+                        .lineStyle(StrokeStyle(lineWidth: 2))
+                }
+            }
+            .pfChartMinutesAxis()
+            .chartYAxis {
+                AxisMarks { value in
+                    AxisGridLine().foregroundStyle(StrandPalette.hairline)
+                    AxisValueLabel {
+                        if let seconds = value.as(Double.self) {
+                            let rounded = Safe.int(abs(seconds))
+                            Text("\(rounded / 60):\(String(format: "%02d", rounded % 60))/km")
+                        }
+                    }
+                }
+            }
+            .frame(height: 140)
+            PFChartsLook.caption("Faster pace is higher. Lines break where samples are missing.")
+            if let averaged = channel.averagedS {
+                PFChartsLook.caption("Shown as \(Safe.int(averaged))-second averages.")
+            }
+        }
+        .containerIdentifier("pf-charts-pace")
+    }
+}
+
+struct PFChartsEfficiencyCard: View {
+    let charts: PFWorkoutCharts
+
+    var body: some View {
+        PFCard("Efficiency: metres per heartbeat", icon: "heart.text.clipboard") {
+            Chart {
+                ForEach(Array(charts.efficiencyRows.enumerated()), id: \.offset) { _, row in
+                    if let start = row.startS, let end = row.endS, let value = row.metresPerBeat {
+                        BarMark(xStart: .value("Start", start / 60), xEnd: .value("End", end / 60), y: .value("Metres per heartbeat", value))
+                            .foregroundStyle(StrandPalette.accent)
+                    }
+                }
+                if charts.run?.efficiencyUsual?.valid == true,
+                   let usual = charts.run?.efficiencyUsual?.value, usual.isFinite {
+                    RuleMark(y: .value("Usual", usual))
+                        .foregroundStyle(StrandPalette.textTertiary)
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
+            }
+            .pfChartMinutesAxis()
+            .frame(height: 140)
+            PFChartsLook.caption("Each five minutes: recorded speed divided by Garmin heart rate. Higher means more distance per beat.")
+        }
+        .containerIdentifier("pf-charts-efficiency")
+    }
+}
+
+struct PFChartsBikeCard: View {
+    let charts: PFWorkoutCharts
+    let channel: PFChartRunChannel
+
+    var body: some View {
+        PFCard("Power against FTP", icon: "bolt.heart") {
+            PFChartsChannelChart(channel: channel, referenceLabel: "FTP")
+            if let ftp = channel.usual {
+                PFChartsLook.caption("Dashed line: FTP \(Safe.int(ftp)) W" + (charts.bike?.ftpDate.map { " (\($0))." } ?? "."))
+            }
+            if let averaged = channel.averagedS {
+                PFChartsLook.caption("Power is shown as \(Safe.int(averaged))-second averages.")
+            }
+            if let caveat = charts.bike?.caveat { PFChartsLook.caption(caveat) }
+        }
+        .containerIdentifier("pf-charts-bike-power")
     }
 }
 
