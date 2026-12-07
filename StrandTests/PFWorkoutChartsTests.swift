@@ -219,4 +219,16 @@ final class PFWorkoutChartsTests: XCTestCase {
         XCTAssertTrue(charts.ergChannels.isEmpty)
     }
 
+    func testMetricDomainsPreserveStrideAndPaceDetailWithoutInventingZero() {
+        let stride = PFChartMark.domain([1.24, 1.28, 1.33])
+        XCTAssertGreaterThan(stride.lowerBound, 1.0)
+        XCTAssertLessThan(stride.upperBound, 1.5)
+        let pace = PFChartMark.domain([-310, -295, -300])
+        XCTAssertLessThan(pace.upperBound, -290)
+        XCTAssertLessThan(pace.lowerBound, -310)
+        let power = PFChartMark.domain([0, 250, 300])
+        XCTAssertTrue(power.contains(0) && power.contains(300))
+        XCTAssertEqual(PFChartMark.domain([.nan, .infinity]), 0...1)
+    }
+
 }

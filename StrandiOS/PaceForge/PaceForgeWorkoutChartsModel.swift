@@ -29,6 +29,14 @@ struct PFChartMark: Identifiable {
     let t: Double
     let v: Double
 
+    /// Fit a line chart to its recorded metric, retaining small stride changes and negative pace coordinates.
+    static func domain(_ values: [Double]) -> ClosedRange<Double> {
+        let finite = values.filter { $0.isFinite }
+        guard let lo = finite.min(), let hi = finite.max() else { return 0...1 }
+        let pad = max(max((hi - lo) * 0.1, abs(lo) * 0.01), 0.01)
+        return (lo - pad)...(hi + pad)
+    }
+
     static func flatten(_ series: [PFChartSeries]) -> [PFChartMark] {
         var marks: [PFChartMark] = []
         for line in series {

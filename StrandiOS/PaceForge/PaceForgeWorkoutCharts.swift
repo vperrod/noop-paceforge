@@ -508,10 +508,7 @@ struct PFChartsChannelChart: View {
     private var domain: ClosedRange<Double> {
         var values = PFChartMark.flatten(channel.series).map { $0.v }
         if let usual = channel.usual { values.append(usual) }
-        let lo = values.min() ?? 0
-        let hi = values.max() ?? 1
-        let pad = max((hi - lo) * 0.1, 0.5)
-        return (lo - pad)...(hi + pad)
+        return PFChartMark.domain(values)
     }
 
     var body: some View {
@@ -556,6 +553,7 @@ struct PFChartsPaceCard: View {
                         .lineStyle(StrokeStyle(lineWidth: 2))
                 }
             }
+            .chartYScale(domain: PFChartMark.domain(PFChartMark.flatten(channel.series).map { -$0.v }))
             .pfChartMinutesAxis()
             .chartYAxis {
                 AxisMarks { value in
@@ -693,6 +691,7 @@ struct PFChartsProgressCard: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
         }
+        .chartYScale(domain: PFChartMark.domain(metric.points.map { $0.v } + (metric.baseline.map { [$0] } ?? [])))
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { _ in
                 AxisGridLine()

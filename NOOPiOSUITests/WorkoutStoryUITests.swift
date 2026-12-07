@@ -147,6 +147,7 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(app.element("pf-charts-pace").waitForExistence(timeout: 20))
         XCTAssertTrue(app.element("pf-charts-efficiency").exists)
         XCTAssertTrue(reveal(app.staticTexts["Faster pace is higher. Lines break where samples are missing."], in: app))
+        XCTAssertFalse(app.staticTexts["0:00/km"].exists)
         attach(app, "N1 Recorded running pace, full card, synthetic")
         XCTAssertTrue(reveal(app.staticTexts["Each five minutes: recorded speed divided by Garmin heart rate. Higher means more distance per beat."], in: app))
         attach(app, "N2 Running efficiency, full card, synthetic")
