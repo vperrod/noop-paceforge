@@ -125,7 +125,7 @@ struct PFWorkoutChartsContent: View {
                 if source == .both { legend }
                 if !lines.isEmpty {
                     PFHRByDeviceChart(series: lines, edges: charts.zoneEdges,
-                                      disagreement: source == .both ? charts.disagreementSpans : [], windows: windows)
+                                      disagreement: source == .both ? charts.disagreementSpans : [], windows: windows, elapsedS: charts.elapsedS)
                 }
                 ForEach(notes, id: \.self) { note in PFChartsLook.caption(note) }
                 if source == .both {
@@ -177,6 +177,7 @@ struct PFHRByDeviceChart: View {
     let edges: [PFChartZoneEdge]
     let disagreement: [PFChartSpan]
     let windows: [PFChartSpan]
+    var elapsedS: Double? = nil
 
     var body: some View {
         let marks = PFChartMark.flatten(series)
@@ -214,6 +215,7 @@ struct PFHRByDeviceChart: View {
             }
         }
         .chartYScale(domain: lo...hi)
+        .chartXScale(domain: 0...max(((elapsedS.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }) ?? marks.map(\.t).max() ?? 60) / 60, 1))
         .pfChartMinutesAxis()
         .chartYAxis {
             AxisMarks(position: .leading) { _ in

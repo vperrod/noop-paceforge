@@ -303,6 +303,7 @@ struct PFWorkoutCharts: Decodable {
 
     let available: Bool?
     let activityID: String?
+    let elapsedS: Double?
     let revision: String?
     let kind: String?
     let devices: Devices?
@@ -320,6 +321,7 @@ struct PFWorkoutCharts: Decodable {
     enum CodingKeys: String, CodingKey {
         case available, kind, devices, hr, zones, disagreement, windows, blocks, dips, run, bike, missing, revision
         case activityID = "activity_id"
+        case elapsedS = "elapsed_s"
         case whoopPending = "whoop_pending"
     }
 

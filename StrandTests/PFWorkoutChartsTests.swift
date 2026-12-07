@@ -193,4 +193,12 @@ final class PFWorkoutChartsTests: XCTestCase {
         XCTAssertEqual(activity.paceTrusted, false)
     }
 
+    func testReportedSessionWindowRetainsTheLateGarminAndEarlierWhoopClocks() throws {
+        let bytes = Data(#"{"available":true,"elapsed_s":4500,"hr":{"garmin":{"samples":[[3600,100],[4499,120]],"gap_s":1000},"whoop":{"samples":[[0,90],[4499,120]],"gap_s":5000}}}"#.utf8)
+        let charts = try XCTUnwrap(PFWorkoutCharts.parse(bytes))
+        XCTAssertEqual(charts.elapsedS, 4500)
+        XCTAssertEqual(charts.series(.garmin).first?.points.first?.t, 3600)
+        XCTAssertEqual(charts.series(.whoop).first?.points.first?.t, 0)
+    }
+
 }

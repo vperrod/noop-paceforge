@@ -395,6 +395,7 @@ struct PFWorkoutCorrection {
     let revision: String
     let pieces: [Piece]
     let observations: String
+    let minutesBeforeRecording: Int
     let prescription: PFDescribeTarget529?
 
     init?(_ json: PFJ) {
@@ -408,6 +409,7 @@ struct PFWorkoutCorrection {
             return Piece(id: id, label: label, start: start, end: end)
         }
         self.observations = json["observations"].text ?? ""
+        self.minutesBeforeRecording = json["minutes_before_recording"].int ?? 0
         let edit = json["prescription"]
         if let sessionID = edit["session_id"].text, let text = edit["text"].text {
             self.prescription = PFDescribeTarget529(sessionID: sessionID, title: edit["name"].text ?? "",
@@ -424,6 +426,7 @@ private struct PFWorkoutCorrectionSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var pieces: [PFWorkoutCorrection.Piece]
     @State private var observations: String
+    @State private var minutesBeforeRecording: String
     @State private var saving = false
     @State private var message: String?
 
@@ -432,12 +435,18 @@ private struct PFWorkoutCorrectionSheet: View {
         self.onSave = onSave
         _pieces = State(initialValue: correction.pieces)
         _observations = State(initialValue: correction.observations)
+        _minutesBeforeRecording = State(initialValue: String(correction.minutesBeforeRecording))
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Text(pieces.isEmpty ? "Correct what you did in your notes. No section times are assumed." : "Enter seconds from the start of the recording. Leave both times blank for any section you can’t place.")
+                Text(pieces.isEmpty ? "Correct what you did in your notes. No section times are assumed." : "Enter seconds from the start of the Garmin recording. Leave both times blank for any section you can’t place.")
+                TextField("Minutes before Garmin started", text: $minutesBeforeRecording)
+                    .keyboardType(.numberPad)
+                    .accessibilityIdentifier("pf-correction-minutes-before")
+                Text("Use this if you started before the watch. Earlier WHOOP samples are shown where available; Garmin’s original recording is preserved. Section times remain relative to Garmin’s start.")
+                    .font(StrandFont.caption)
                 ForEach($pieces) { $piece in
                     Section(piece.label) {
                         TextField("Start (seconds)", text: $piece.start).keyboardType(.numberPad)
@@ -463,6 +472,7 @@ private struct PFWorkoutCorrectionSheet: View {
                 Button("Reset correction") {
                     pieces = pieces.map { .init(id: $0.id, label: $0.label, start: "", end: "") }
                     observations = ""
+                    minutesBeforeRecording = "0"
                     message = nil
                 }
                 .disabled(saving)
@@ -480,6 +490,10 @@ private struct PFWorkoutCorrectionSheet: View {
     }
 
     private func save() async {
+        guard let before = Int(minutesBeforeRecording.isEmpty ? "0" : minutesBeforeRecording), (0...360).contains(before) else {
+            message = "Minutes before Garmin must be a whole number from 0 to 360."
+            return
+        }
         var windows: [String: [Int]] = [:]
         for piece in pieces {
             if piece.start.isEmpty && piece.end.isEmpty { continue }
@@ -493,7 +507,7 @@ private struct PFWorkoutCorrectionSheet: View {
         defer { saving = false }
         let result = await PFJobClient.submit(.workoutCorrection, inputs: [
             "activity_id": correction.activityID, "revision": correction.revision,
-            "windows": windows, "observations": observations
+            "windows": windows, "observations": observations, "minutes_before_recording": before
         ])
         switch result {
         case .failure(let error):

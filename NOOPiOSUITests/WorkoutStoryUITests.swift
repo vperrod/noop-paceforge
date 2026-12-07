@@ -84,6 +84,26 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(app.element("pf-results-sheet").waitForExistence(timeout: 30), "A done session should open its results.")
     }
 
+    func testEarlierSessionStartRejectsInvalidMinutesAndCanResetAndSave() throws {
+        let app = try launch(correction: true, notesOnly: true)
+        openResults(of: "s-mon", in: app)
+        let correct = app.element("pf-workout-correction")
+        XCTAssertTrue(reveal(correct, in: app))
+        correct.tap()
+        let minutes = app.textFields["pf-correction-minutes-before"]
+        XCTAssertTrue(minutes.waitForExistence(timeout: 10))
+        minutes.tap()
+        minutes.typeText("999")
+        app.buttons["pf-workout-correction-save"].tap()
+        XCTAssertTrue(app.staticTexts["Minutes before Garmin must be a whole number from 0 to 360."].waitForExistence(timeout: 10))
+        app.buttons["Reset correction"].tap()
+        XCTAssertEqual(minutes.value as? String, "0")
+        minutes.tap()
+        minutes.typeText("60")
+        app.buttons["pf-workout-correction-save"].tap()
+        XCTAssertTrue(minutes.waitForNonExistence(timeout: 15))
+    }
+
     func testPendingTreadmillPaceAndDistanceAreWithheldFromTheSummary() throws {
         let app = try launch(chartVariant: "pending-pace")
         openResults(of: "s-mon", in: app)
