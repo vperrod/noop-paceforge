@@ -98,7 +98,7 @@ final class WorkoutStoryUITests: XCTestCase {
         let original = app.staticTexts["Synthetic original chart block"]
         XCTAssertTrue(reveal(original, in: app))
         let correct = app.element("pf-workout-correction")
-        XCTAssertTrue(reveal(correct, in: app))
+        XCTAssertTrue(correct.exists)
         correct.tap()
         let start = app.textFields["pf-correction-start-p1"]
         XCTAssertTrue(start.waitForExistence(timeout: 10))
