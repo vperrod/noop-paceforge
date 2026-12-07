@@ -351,7 +351,8 @@ struct PFPlanWeekDoc: Codable, Equatable {
         var title: String?
         var max: Double?
         var values: [Double?]?
-        var bands: [String]?
+        /// A night with no reading has a null band; a `[String]` here made the whole week fail to load (W39 to W42).
+        var bands: [String?]?
         /// Build 530: the device's own usual for these nights (the dashed line).
         var usual: Double?
     }

@@ -44,6 +44,7 @@ struct PFResultsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var results: PFSessionResults?
     @StateObject private var storyLoader = PFWorkoutStoryLoader()
+    @StateObject private var chartsLoader = PFWorkoutChartsLoader()
     @State private var selectedActivityID: String?
     @State private var commentDraft = ""
     @State private var commentSending = false
@@ -93,6 +94,10 @@ struct PFResultsSheet: View {
                 .padding(.vertical, 12)
                 .containerIdentifier("pf-results-sheet")
             }
+            .refreshable {
+                await model.refresh()
+                if let id = activeActivityID { await reloadWorkoutEvidence(id) }
+            }
             .background(StrandPalette.surfaceBase.ignoresSafeArea())
             .navigationTitle(workout.name ?? "Session")
             .navigationBarTitleDisplayMode(.inline)
@@ -106,7 +111,7 @@ struct PFResultsSheet: View {
         .sheet(isPresented: $managesManual, onDismiss: {
             Task {
                 await model.refresh()
-                if let id = activeActivityID { results = await model.results(for: id) }
+                if let id = activeActivityID { await reloadWorkoutEvidence(id) }
             }
         }) {
             if let id = activeActivityID {
@@ -118,6 +123,7 @@ struct PFResultsSheet: View {
             await model.refresh()
         }
         .task(id: activeActivityID) { await storyLoader.load(activeActivityID) }
+        .task(id: activeActivityID) { await chartsLoader.load(activeActivityID) }
         .task(id: activeActivityID) {
             results = nil
             if let id = activeActivityID {
@@ -167,11 +173,16 @@ struct PFResultsSheet: View {
             PFRaceLossesCard(race: race)
             PFRaceSegmentsCard(race: race)
         }
-        // The verdict first (its review collapsed), then the one full view of the workout: what went well, the heart-rate trace with
-        // every asked piece laid on it, and the summary, then running technique and the strength log.
-        coachCard(results.analysis)
-        if race == nil { PFStoryMainCards(phase: storyLoader.phase) { id in await storyLoader.load(id) } }
+        // The key numbers lead (Victor 2026-12-07): time, heart rate, calories and training effect before any text or chart. Then the
+        // verdict (its review collapsed) and the one full view of the workout: what went well, the heart-rate trace with every asked
+        // piece laid on it, the device charts, then running technique and the strength log.
         if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
+        coachCard(results.analysis)
+        if race == nil { PFStoryMainCards(phase: storyLoader.phase) { id in
+                await model.refresh()
+                await reloadWorkoutEvidence(id)
+            } }
+        if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase) }
         if race == nil { PFStoryExtraCards(phase: storyLoader.phase) }
         if let strapRow { PFStrapRecordingRow(row: strapRow) }
         if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
@@ -200,7 +211,10 @@ struct PFResultsSheet: View {
         }
         if race == nil, let activity, PFActivityEditRules.recordingID(activity.id) != nil {
             PFActivityEditEntry(activityID: activity.id, name: activity.name ?? workout.name ?? "Recording", type: activity.type,
-                                durationS: activity.durationS, others: PFEditCandidate.others(for: activity, in: currentSnapshot))
+                                durationS: activity.durationS, others: PFEditCandidate.others(for: activity, in: currentSnapshot)) {
+                await model.refresh()
+                await reloadWorkoutEvidence(activity.id)
+            }
         }
         if let activity, PFActivityEditRules.recordingID(activity.id) != nil {
             PFMatchControl(activity: activity, sessions: currentSnapshot.sessions) { showMatch($0, of: activity) }
@@ -265,6 +279,16 @@ struct PFResultsSheet: View {
             UserDefaults.standard.set(draft, forKey: draftKey)
             UserDefaults.standard.removeObject(forKey: oldDraftKey)
         }
+    }
+
+    @MainActor private func reloadWorkoutEvidence(_ id: String) async {
+        guard id == activeActivityID else { return }
+        async let story: Void = storyLoader.load(id)
+        async let charts: Void = chartsLoader.load(id)
+        async let fetched = model.results(for: id)
+        let (_, _, updated) = await (story, charts, fetched)
+        guard id == activeActivityID else { return }
+        results = updated
     }
 
     private var workoutDiscussion: some View {
@@ -344,8 +368,8 @@ struct PFResultsSheet: View {
                         return
                     }
                     if job.state == .done {
-                        if let id = recordedID, id == activeActivityID { results = await model.results(for: id) }
                         await model.refresh()
+                        if let id = recordedID { await reloadWorkoutEvidence(id) }
                         commentStatus = results?.analysis != previousAnalysis && results?.analysis != nil
                             ? "Coach reassessed the workout. The analysis above has been refreshed."
                             : "Reassessment finished without a changed analysis being available here. Your comment remains with this workout."

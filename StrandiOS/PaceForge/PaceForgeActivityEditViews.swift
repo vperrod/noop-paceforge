@@ -66,6 +66,7 @@ struct PFActivityEditEntry: View {
     /// The recording's length, only to tell the athlete what the trim and split times run up to.
     let durationS: Double?
     let others: [PFEditCandidate]
+    var onDismiss: (() async -> Void)? = nil
 
     @State private var isOpen = false
     @State private var waiting = 0
@@ -84,7 +85,7 @@ struct PFActivityEditEntry: View {
             }
         }
         .containerIdentifier("pf-activity-edit-entry")
-        .sheet(isPresented: $isOpen, onDismiss: { Task { await countWaiting() } }) {
+        .sheet(isPresented: $isOpen, onDismiss: { Task { await countWaiting(); await onDismiss?() } }) {
             PFActivityEditSheet(activityID: activityID, name: name, type: type, durationS: durationS, others: others)
         }
         .task(id: activityID) { await countWaiting() }

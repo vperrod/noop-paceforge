@@ -11,19 +11,32 @@ final class WorkoutStoryUITests: XCTestCase {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "PaceForgeFixture", withExtension: "json"),
                                 "The synthetic fixture should be bundled with the UI tests.")
         let merged = try Fixtures529.merged(Data(contentsOf: url))
+        var files = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(merged.utf8)) as? [String: Any])
+        let chartsKey = "api/workout-charts?activity_id=9000000001"
+        let charts: [String: Any] = ["available": true, "activity_id": "9000000001", "revision": "Synthetic-before",
+            "kind": "run", "devices": ["garmin": "Garmin", "whoop": "WHOOP"],
+            "hr": ["garmin": ["samples": [[0, 100], [10, 110], [20, 105]], "gap_s": 30],
+                   "whoop": ["samples": [[0, 102], [10, 112], [20, 107]], "gap_s": 30]],
+            "blocks": [["id": "Synthetic-block", "label": "Synthetic original chart block", "basis": "estimated", "estimated": true,
+                        "garmin": ["avg": 105, "peak": 110]]]]
+        files[chartsKey] = charts
         if correction {
-            var files = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(merged.utf8)) as? [String: Any])
             let key = "api/workout-story?activity_id=9000000001"
             var story = try XCTUnwrap(files[key] as? [String: Any])
             let pieces: [[String: String]] = notesOnly ? [] : [["id": "p1", "label": "Main section"]]
             story["correction"] = ["activity_id": "9000000001", "revision": "synthetic-revision",
                                    "pieces": pieces, "observations": ""]
             files[key] = story
+            var updatedCharts = charts
+            updatedCharts["revision"] = "Synthetic-after"
+            updatedCharts["blocks"] = [["id": "Synthetic-block", "label": "Synthetic corrected chart block", "basis": "confirmed",
+                                        "garmin": ["avg": 108, "peak": 115]]]
+            files[chartsKey + ".after-correction"] = updatedCharts
             files["api/app/job"] = ["ok": true, "job": "workout-correction", "id": "1001", "state": "done",
                                     "result": ["saved": true, "queued": true]]
             app.launchEnvironment["PF_FIXTURE_JSON"] = String(decoding: try JSONSerialization.data(withJSONObject: files), as: UTF8.self)
         } else {
-            app.launchEnvironment["PF_FIXTURE_JSON"] = merged
+            app.launchEnvironment["PF_FIXTURE_JSON"] = String(decoding: try JSONSerialization.data(withJSONObject: files), as: UTF8.self)
         }
         app.launch()
         dumpHierarchyOnFailure(app)
@@ -77,6 +90,27 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(save.exists)
         save.tap()
         XCTAssertTrue(start.waitForNonExistence(timeout: 15), "A saved and queued correction should close the form.")
+    }
+
+    func testCorrectionRefreshesTheDeviceChartsWithoutReopeningTheWorkout() throws {
+        let app = try launch(correction: true)
+        openResults(of: "s-mon", in: app)
+        let original = app.staticTexts["Synthetic original chart block"]
+        XCTAssertTrue(reveal(original, in: app))
+        let correct = app.element("pf-workout-correction")
+        XCTAssertTrue(reveal(correct, in: app))
+        correct.tap()
+        let start = app.textFields["pf-correction-start-p1"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+        start.typeText("300")
+        app.textFields["pf-correction-end-p1"].tap()
+        app.textFields["pf-correction-end-p1"].typeText("600")
+        app.buttons["pf-workout-correction-save"].tap()
+        XCTAssertTrue(start.waitForNonExistence(timeout: 15))
+        let updated = app.staticTexts["Synthetic corrected chart block"]
+        XCTAssertTrue(updated.waitForExistence(timeout: 20), "Saving a correction must refetch the chart document for the same recording.")
+        XCTAssertFalse(original.exists)
     }
 
     func testANotesOnlyCorrectionCanResetAndSaveWithoutSectionTimes() throws {

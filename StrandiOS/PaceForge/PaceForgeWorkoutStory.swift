@@ -268,6 +268,7 @@ enum PFStoryPhase {
 @MainActor
 final class PFWorkoutStoryLoader: ObservableObject {
     @Published private(set) var phase: PFStoryPhase = .loading
+    private var requestGeneration = 0
 
     var story: PFWorkoutStory? {
         if case .ready(let story) = phase { return story }
@@ -275,6 +276,8 @@ final class PFWorkoutStoryLoader: ObservableObject {
     }
 
     func load(_ activityID: String?) async {
+        requestGeneration += 1
+        let generation = requestGeneration
         guard PFAPI.isConfigured else { phase = .notConfigured; return }
         // Ids follow /session-execution, so they are not only digits; the query keeps whatever the server named.
         guard let id = activityID?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
@@ -282,7 +285,8 @@ final class PFWorkoutStoryLoader: ObservableObject {
         phase = .loading
         let fetched = await PFAPI.fetchDoc("api/workout-story?activity_id=\(query)")
         // A cancelled fetch belongs to an id that is already stale; the newer one sets the state.
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, generation == requestGeneration else { return }
+        guard !fetched.failed else { phase = .failed; return }
         if let story = PFWorkoutStory.parse(fetched.data) {
             phase = .ready(story)
         } else {

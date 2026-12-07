@@ -1,0 +1,558 @@
+import SwiftUI
+import Charts
+import StrandDesign
+
+// Heart rate by device under the heart-rate chart of a finished workout: Garmin | WHOOP | Both, the time in each zone, the heart rate in
+// each block, how far it fell between blocks and what the recording did not carry. Everything comes from `GET api/workout-charts?activity_id=`;
+// the document model and the line splitting are in PaceForgeWorkoutChartsModel.swift.
+
+/// Fetches one recording's charts. Every state ends: only `loading` ever shows anything, and it always resolves to one of the others.
+@MainActor
+final class PFWorkoutChartsLoader: ObservableObject {
+    @Published private(set) var phase: PFChartsPhase = .loading
+    private var requestGeneration = 0
+
+    func load(_ activityID: String?) async {
+        requestGeneration += 1
+        let generation = requestGeneration
+        guard PFAPI.isConfigured else { phase = .notConfigured; return }
+        guard let id = activityID?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
+              let query = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { phase = .idle; return }
+        phase = .loading
+        let fetched = await PFAPI.fetchDoc("api/workout-charts?activity_id=\(query)")
+        // A cancelled fetch belongs to an id that is already stale; the newer one sets the state.
+        guard !Task.isCancelled, generation == requestGeneration else { return }
+        phase = PFChartsPhase.resolve(fetched.data, failed: fetched.failed, activityID: id)
+    }
+}
+
+private enum PFChartsLook {
+    /// Garmin keeps the colour of the heart-rate trace above it; WHOOP takes the rest blue.
+    static func color(_ device: PFChartDevice?) -> Color {
+        switch device {
+        case .garmin?: return StrandPalette.statusCritical
+        case .whoop?: return StrandPalette.restColor
+        case nil: return StrandPalette.accent
+        }
+    }
+
+    static func caption(_ text: String) -> some View {
+        Text(text)
+            .font(StrandFont.caption)
+            .foregroundStyle(StrandPalette.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    static let devices: [PFChartDevice] = [.garmin, .whoop]
+}
+
+private extension View {
+    /// Minutes along the bottom, as on the story's heart-rate chart.
+    func pfChartMinutesAxis() -> some View {
+        chartXAxis {
+            AxisMarks { value in
+                AxisGridLine().foregroundStyle(StrandPalette.hairline)
+                AxisValueLabel {
+                    if let m = value.as(Double.self) { Text("\(Safe.int(m, .towardZero)) min") }
+                }
+                .foregroundStyle(StrandPalette.textTertiary)
+            }
+        }
+    }
+}
+
+enum PFChartSource: Hashable {
+    case garmin
+    case whoop
+    case both
+}
+
+// MARK: Card
+
+struct PFWorkoutChartsCard: View {
+    let phase: PFChartsPhase
+
+    var body: some View {
+        switch phase {
+        case .ready(let charts):
+            PFWorkoutChartsContent(charts: charts)
+        case .failed:
+            // `.unavailable` (strength, manual) draws nothing: no empty rows or notes on a workout with no charts.
+            Text("Charts unavailable")
+                .font(StrandFont.subhead)
+                .foregroundStyle(StrandPalette.textSecondary)
+                .accessibilityIdentifier("pf-charts-unavailable")
+        default:
+            EmptyView()
+        }
+    }
+}
+
+struct PFWorkoutChartsContent: View {
+    let charts: PFWorkoutCharts
+    @State private var source: PFChartSource = .garmin
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            mainCard
+            if charts.hasZoneTimes { PFChartsZoneTimeCard(charts: charts) }
+            if !charts.blockRows.isEmpty { PFChartsBlocksCard(charts: charts) }
+            if !charts.dipRows.isEmpty { PFChartsDipsCard(charts: charts) }
+            if !charts.runChannels.isEmpty { PFChartsRunCard(charts: charts) }
+            if !charts.missingRows.isEmpty { PFChartsMissingCard(charts: charts) }
+        }
+    }
+
+    private var shownDevices: [PFChartDevice] {
+        switch source {
+        case .garmin: return [.garmin]
+        case .whoop: return [.whoop]
+        case .both: return [.garmin, .whoop]
+        }
+    }
+
+    @ViewBuilder private var mainCard: some View {
+        let devices = shownDevices
+        let lines = devices.flatMap { charts.series($0) }
+        let notes = devices.compactMap { charts.note($0) }
+        let estimated = charts.estimatedWindowSpans
+        PFCard("Heart rate by device", icon: "waveform.path.ecg") {
+            VStack(alignment: .leading, spacing: 12) {
+                picker
+                if source == .both { legend }
+                if !lines.isEmpty {
+                    PFHRByDeviceChart(series: lines, edges: charts.zoneEdges,
+                                      disagreement: source == .both ? charts.disagreementSpans : [], windows: estimated)
+                }
+                ForEach(notes, id: \.self) { note in PFChartsLook.caption(note) }
+                if source == .both {
+                    PFChartsLook.caption("A gap between the two is a disagreement, not proof either device is wrong.")
+                    if let coverage = charts.disagreement?.comparedPct, coverage.isFinite {
+                        PFChartsLook.caption("Both devices have readings for \(Safe.int(coverage))% of the recording.")
+                    }
+                }
+                if !estimated.isEmpty {
+                    PFChartsLook.caption("Shaded blocks: estimated timing, not recorded.")
+                }
+            }
+        }
+        .containerIdentifier("pf-charts-card")
+    }
+
+    private var picker: some View {
+        SegmentedPillControl([PFChartSource.garmin, .whoop, .both], selection: $source,
+                             adaptsToAvailableWidth: true, fillsAvailableWidth: true) { value in
+            switch value {
+            case .garmin: return charts.deviceName(.garmin)
+            case .whoop: return charts.deviceName(.whoop)
+            case .both: return "Both"
+            }
+        }
+        .accessibilityIdentifier("pf-charts-source")
+    }
+
+    private var legend: some View {
+        HStack(spacing: 14) {
+            ForEach(PFChartsLook.devices, id: \.rawValue) { device in
+                HStack(spacing: 6) {
+                    Circle().fill(PFChartsLook.color(device)).frame(width: 8, height: 8)
+                    Text(charts.deviceName(device))
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                }
+            }
+        }
+    }
+}
+
+// MARK: Chart
+
+/// One line per unbroken stretch of each device, the zone floors as dashed rules labelled in the right margin, and light bands where
+/// the two devices disagree or where the timing of a rep is only estimated.
+struct PFHRByDeviceChart: View {
+    let series: [PFChartSeries]
+    let edges: [PFChartZoneEdge]
+    let disagreement: [PFChartSpan]
+    let windows: [PFChartSpan]
+
+    var body: some View {
+        let marks = PFChartMark.flatten(series)
+        let values = marks.map { $0.v }
+        let lo = ((values.min() ?? 60) - 6).rounded(.down)
+        let hi = ((values.max() ?? 180) + 8).rounded(.up)
+        let floors = edges.filter { $0.low >= lo && $0.low <= hi }
+        Chart {
+            ForEach(windows) { span in
+                RectangleMark(xStart: .value("Start", span.startS / 60), xEnd: .value("End", span.endS / 60),
+                              yStart: .value("Low", lo), yEnd: .value("High", hi))
+                    .foregroundStyle(StrandPalette.textTertiary.opacity(0.2))
+            }
+            ForEach(disagreement) { span in
+                RectangleMark(xStart: .value("From", span.startS / 60), xEnd: .value("To", span.endS / 60),
+                              yStart: .value("Low", lo), yEnd: .value("High", hi))
+                    .foregroundStyle(StrandPalette.statusWarning.opacity(0.16))
+            }
+            ForEach(marks) { mark in
+                LineMark(x: .value("Minutes", mark.t / 60), y: .value("Heart rate", mark.v), series: .value("Stretch", mark.series))
+                    .foregroundStyle(PFChartsLook.color(mark.device))
+                    .interpolationMethod(.monotone)
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+            }
+            // A stretch with one reading has no line to draw; show it as a dot so the reading is not lost.
+            ForEach(marks.filter { lone in marks.filter { $0.series == lone.series }.count == 1 }) { mark in
+                PointMark(x: .value("Minutes", mark.t / 60), y: .value("Heart rate", mark.v))
+                    .foregroundStyle(PFChartsLook.color(mark.device))
+                    .symbolSize(18)
+            }
+            ForEach(floors) { edge in
+                RuleMark(y: .value("Zone", edge.low))
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+        }
+        .chartYScale(domain: lo...hi)
+        .pfChartMinutesAxis()
+        .chartYAxis {
+            AxisMarks(position: .leading) { _ in
+                AxisGridLine().foregroundStyle(StrandPalette.hairline)
+                AxisValueLabel().foregroundStyle(StrandPalette.textTertiary)
+            }
+            AxisMarks(position: .trailing, values: floors.map { $0.low }) { value in
+                AxisValueLabel {
+                    if let y = value.as(Double.self), let edge = floors.first(where: { $0.low == y }) {
+                        Text("Z\(edge.zone)").font(.caption2.weight(.semibold))
+                    }
+                }
+                .foregroundStyle(StrandPalette.textTertiary)
+            }
+        }
+        .frame(height: 210)
+        .accessibilityIdentifier("pf-charts-hr-chart")
+    }
+}
+
+// MARK: Bars
+
+/// A light bar for the peak with a solid one for the average on top of it; both are fractions of the full width.
+struct PFChartsBar: View {
+    let outer: Double?
+    let inner: Double?
+    let color: Color
+
+    private func width(_ fraction: Double?, _ full: CGFloat) -> CGFloat {
+        guard let fraction, fraction.isFinite else { return 0 }
+        return full * CGFloat(min(max(fraction, 0), 1))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(color.opacity(0.28)).frame(width: width(outer, geo.size.width))
+                Capsule().fill(color).frame(width: width(inner, geo.size.width))
+            }
+        }
+        .frame(height: 10)
+    }
+}
+
+/// One bar made of consecutive parts, each a fraction of the full width.
+struct PFChartsStackedBar: View {
+    struct Part: Identifiable {
+        let id: Int
+        let fraction: Double
+        let color: Color
+    }
+
+    let parts: [Part]
+
+    var body: some View {
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                ForEach(parts) { part in
+                    Rectangle().fill(part.color).frame(width: geo.size.width * CGFloat(part.fraction))
+                }
+            }
+        }
+        .frame(height: 14)
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+    }
+}
+
+// MARK: Time in each zone
+
+struct PFChartsZoneTimeCard: View {
+    let charts: PFWorkoutCharts
+
+    var body: some View {
+        PFCard("Time in each zone", icon: "chart.bar.fill") {
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(PFChartsLook.devices.filter { !charts.zoneTimes($0).isEmpty }, id: \.rawValue) { device in
+                    deviceRow(device)
+                }
+            }
+        }
+        .containerIdentifier("pf-charts-zones")
+    }
+
+    private func zoneColor(_ device: PFChartDevice, _ zone: Int) -> Color {
+        PFChartsLook.color(device).opacity(0.25 + 0.15 * Double(min(max(zone, 0), 5)))
+    }
+
+    private func zoneName(_ zone: Int) -> String { zone == 0 ? "Below Z1" : "Z\(zone)" }
+
+    private func deviceRow(_ device: PFChartDevice) -> some View {
+        let times = charts.zoneTimes(device)
+        let total = times.reduce(0) { $0 + $1.seconds }
+        let parts = times.map { PFChartsStackedBar.Part(id: $0.zone, fraction: $0.seconds / total, color: zoneColor(device, $0.zone)) }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(charts.deviceName(device))
+                .font(StrandFont.subhead.weight(.semibold))
+                .foregroundStyle(StrandPalette.textPrimary)
+            PFChartsStackedBar(parts: parts)
+            ForEach(times.filter { $0.seconds > 0 }) { time in
+                HStack(spacing: 8) {
+                    Circle().fill(zoneColor(device, time.zone)).frame(width: 8, height: 8)
+                    Text(zoneName(time.zone))
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                    Spacer(minLength: 8)
+                    Text(PFFormat.clock(time.seconds))
+                        .font(StrandFont.caption.weight(.semibold))
+                        .foregroundStyle(StrandPalette.textPrimary)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("pf-charts-zones-\(device.rawValue)")
+    }
+}
+
+// MARK: Heart rate in each block
+
+struct PFChartsBlocksCard: View {
+    let charts: PFWorkoutCharts
+    private let hiding = PFHiding()
+
+    /// The longest bar: the highest peak (or average) of any block, so the bars compare across blocks and devices.
+    private var scale: Double {
+        var highest = 1.0
+        for block in charts.blockRows {
+            for device in PFChartsLook.devices {
+                if let hr = block.heartRate(device) { highest = max(highest, hr.peak ?? hr.avg ?? 0) }
+            }
+        }
+        return highest
+    }
+
+    var body: some View {
+        let rows = charts.blockRows
+        let full = scale
+        PFCard("Heart rate in each block", icon: "chart.bar.fill") {
+            VStack(alignment: .leading, spacing: 14) {
+                PFChartsLook.caption("Solid bar: average. Light bar: peak.")
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, block in
+                    blockRow(block, full: full)
+                }
+                if rows.contains(where: { $0.isEstimated }) {
+                    PFChartsLook.caption("* Estimated timing, not recorded.")
+                }
+            }
+        }
+        .containerIdentifier("pf-charts-blocks")
+    }
+
+    private func numbers(_ hr: PFWorkoutCharts.BlockHeartRate) -> String {
+        var parts: [String] = []
+        if let avg = hr.avg { parts.append("avg \(Safe.int(avg))") }
+        if let peak = hr.peak { parts.append("peak \(Safe.int(peak))") }
+        return parts.joined(separator: " \u{00B7} ")
+    }
+
+    private func blockRow(_ block: PFWorkoutCharts.Block, full: Double) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(block.title + (block.isEstimated ? " *" : ""))
+                .font(StrandFont.subhead.weight(.semibold))
+                .foregroundStyle(StrandPalette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(PFChartsLook.devices, id: \.rawValue) { device in
+                if let hr = block.heartRate(device), hr.avg != nil || hr.peak != nil {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(charts.deviceName(device))
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                            Spacer(minLength: 8)
+                            Text(hiding.text(numbers(hr)))
+                                .font(StrandFont.caption.weight(.semibold))
+                                .foregroundStyle(StrandPalette.textPrimary)
+                        }
+                        PFChartsBar(outer: (hr.peak ?? hr.avg).map { $0 / full }, inner: hr.avg.map { $0 / full },
+                                    color: PFChartsLook.color(device))
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Heart rate between blocks
+
+struct PFChartsDipsCard: View {
+    let charts: PFWorkoutCharts
+    private let hiding = PFHiding()
+
+    var body: some View {
+        let rows = charts.dipRows
+        PFCard("How far heart rate fell between blocks", icon: "arrow.down.right") {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, dip in
+                    dipRow(dip)
+                }
+                if rows.contains(where: { $0.isEstimated }) {
+                    PFChartsLook.caption("* Estimated timing, not recorded.")
+                }
+            }
+        }
+        .containerIdentifier("pf-charts-dips")
+    }
+
+    private func title(_ dip: PFWorkoutCharts.Dip) -> String {
+        var text = "Between blocks"
+        if let after = charts.blockTitle(dip.after), let before = charts.blockTitle(dip.before) {
+            text = "Between \(after) and \(before)"
+        }
+        return dip.isEstimated ? text + " *" : text
+    }
+
+    private func line(_ device: PFChartDevice, _ hr: PFWorkoutCharts.DipHeartRate) -> String? {
+        var parts: [String] = []
+        if let from = hr.from, let low = hr.low { parts.append("\(Safe.int(from)) to \(Safe.int(low)) bpm") }
+        if let dip = hr.dip { parts.append("down \(Safe.int(dip))") }
+        if parts.isEmpty { return nil }
+        return "\(charts.deviceName(device)): " + parts.joined(separator: ", ")
+    }
+
+    private func dipRow(_ dip: PFWorkoutCharts.Dip) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title(dip))
+                .font(StrandFont.subhead.weight(.semibold))
+                .foregroundStyle(StrandPalette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(PFChartsLook.devices, id: \.rawValue) { device in
+                if let hr = dip.heartRate(device), let text = line(device, hr) {
+                    Text(hiding.text(text))
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Running form
+
+struct PFChartsRunCard: View {
+    let charts: PFWorkoutCharts
+
+    var body: some View {
+        PFCard("Running form", icon: "figure.run") {
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(charts.runChannels) { channel in
+                    channelRow(channel)
+                }
+            }
+        }
+        .containerIdentifier("pf-charts-run")
+    }
+
+    private func valueText(_ value: Double) -> String {
+        String(format: value >= 100 ? "%.0f" : "%.1f", value)
+    }
+
+    private func channelRow(_ channel: PFChartRunChannel) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(channel.unit.map { "\(channel.title) (\($0))" } ?? channel.title)
+                .font(StrandFont.subhead.weight(.semibold))
+                .foregroundStyle(StrandPalette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            PFChartsChannelChart(channel: channel)
+            if let averaged = channel.averagedS {
+                PFChartsLook.caption("\(channel.title) is shown as a \(Safe.int(averaged))-second average.")
+            }
+            if let usual = channel.usual {
+                PFChartsLook.caption("Dashed line: your usual, \(valueText(usual)).")
+            }
+        }
+        .accessibilityIdentifier("pf-charts-run-\(channel.id)")
+    }
+}
+
+struct PFChartsChannelChart: View {
+    let channel: PFChartRunChannel
+
+    private var domain: ClosedRange<Double> {
+        var values = PFChartMark.flatten(channel.series).map { $0.v }
+        if let usual = channel.usual { values.append(usual) }
+        let lo = values.min() ?? 0
+        let hi = values.max() ?? 1
+        let pad = max((hi - lo) * 0.1, 0.5)
+        return (lo - pad)...(hi + pad)
+    }
+
+    var body: some View {
+        let marks = PFChartMark.flatten(channel.series)
+        Chart {
+            ForEach(marks) { mark in
+                LineMark(x: .value("Minutes", mark.t / 60), y: .value("Value", mark.v), series: .value("Stretch", mark.series))
+                    .foregroundStyle(StrandPalette.accent)
+                    .interpolationMethod(.monotone)
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+            }
+            if let usual = channel.usual {
+                RuleMark(y: .value("Usual", usual))
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+        }
+        .chartYScale(domain: domain)
+        .pfChartMinutesAxis()
+        .chartYAxis {
+            AxisMarks { _ in
+                AxisGridLine().foregroundStyle(StrandPalette.hairline)
+                AxisValueLabel().foregroundStyle(StrandPalette.textTertiary)
+            }
+        }
+        .frame(height: 100)
+    }
+}
+
+// MARK: Not in this recording
+
+struct PFChartsMissingCard: View {
+    let charts: PFWorkoutCharts
+
+    var body: some View {
+        PFCard("Not in this recording", icon: "info.circle") {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(charts.missingRows.enumerated()), id: \.offset) { _, item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let what = item.what {
+                            Text(what)
+                                .font(StrandFont.subhead.weight(.semibold))
+                                .foregroundStyle(StrandPalette.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let why = item.why { PFChartsLook.caption(why) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .containerIdentifier("pf-charts-missing")
+    }
+}

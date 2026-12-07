@@ -3,6 +3,9 @@ import SwiftUI
 /// Fetches PaceForge's JSON with the sync client's endpoint and Keychain token.
 /// UI tests run without a server: `-PaceForgeFixture` serves the files from `PF_FIXTURE_JSON` instead.
 enum PFAPI {
+    #if DEBUG
+    @MainActor private static var fixtureCorrectionApplied = false
+    #endif
     /// Path (relative to the PaceForge root) -> JSON value or markdown text, for the UI-test fixture.
     static let fixture: [String: Any]? = {
         #if DEBUG
@@ -111,7 +114,11 @@ enum PFAPI {
             // Offline: every request fails, so the tab keeps showing what it read from the phone.
             if ProcessInfo.processInfo.arguments.contains("-PaceForgeFetchFails") { throw URLError(.notConnectedToInternet) }
             #endif
-            guard let value = files[fixtureKey(path)] else { throw CocoaError(.fileNoSuchFile) }
+            var key = fixtureKey(path)
+            #if DEBUG
+            if await fixtureCorrectionApplied, files[key + ".after-correction"] != nil { key += ".after-correction" }
+            #endif
+            guard let value = files[key] else { throw CocoaError(.fileNoSuchFile) }
             if let text = value as? String { return Data(text.utf8) }
             return try JSONSerialization.data(withJSONObject: value)
         }
@@ -232,6 +239,11 @@ enum PFAPI {
         if let files = fixture {
             if ProcessInfo.processInfo.arguments.contains("-PaceForgeJobFails") { throw URLError(.notConnectedToInternet) }
             guard let reply = files["api/app/job"] else { throw CocoaError(.fileNoSuchFile) }
+            #if DEBUG
+            if body["job"] as? String == "workout-correction" {
+                await MainActor.run { fixtureCorrectionApplied = true }
+            }
+            #endif
             return (200, try JSONSerialization.data(withJSONObject: reply), nil)
         }
         return try await SelfHostedPushClient.paceForgeJobRequest("POST", "api/app/job", body: body, timeout: timeout)

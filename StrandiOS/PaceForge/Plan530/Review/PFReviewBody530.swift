@@ -29,7 +29,7 @@ struct PFReviewBody530: View {
         let source = series.source ?? ""
         let key = source.lowercased().isEmpty ? "device" : source.lowercased()
         let values = series.values ?? []
-        let bands = series.bands ?? []
+        let bands: [String?] = series.bands ?? []
         let bars = values.indices.map { index -> PFDayBar530 in
             let day = index < labels.count ? String(labels[index].prefix(1)) : ""
             let text = values[index].map { hiding.shown(String(Int($0.rounded())), .scores) } ?? "\u{00B7}"
