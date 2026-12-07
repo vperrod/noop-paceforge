@@ -296,6 +296,54 @@ struct PFWorkoutCharts: Decodable {
         }
     }
 
+    struct Erg: Decodable {
+        let channels: [String: Channel?]?
+        let note: String?
+    }
+
+    struct ProgressMetric: Decodable {
+        let id: String?
+        let title: String?
+        let unit: String?
+        let samples: [[Double?]?]?
+        let current: Double?
+        let scope: String?
+        let scopeNote: String?
+        let previous: Double?
+        let baseline: Double?
+        let delta: Double?
+        let n: Int?
+        let recent: Double?
+        let prior: Double?
+        let recentN: Int?
+        let priorN: Int?
+        enum CodingKeys: String, CodingKey {
+            case id, title, unit, samples, current, scope, previous, baseline, delta, n, recent, prior
+            case scopeNote = "scope_note"
+            case recentN = "recent_n"
+            case priorN = "prior_n"
+        }
+        var points: [PFChartPoint] {
+            PFChartSegments.points(samples).filter { $0.t >= 0 && $0.t <= 4_102_444_800 }.sorted { $0.t < $1.t }
+        }
+    }
+
+    struct RecordedWeek: Decodable {
+        let from: String?
+        let through: String?
+        let recordings: Int?
+        let recordedMinutes: Double?
+        enum CodingKeys: String, CodingKey {
+            case from, through, recordings
+            case recordedMinutes = "recorded_minutes"
+        }
+    }
+
+    struct Performance: Decodable {
+        let series: [ProgressMetric?]?
+        let weeks: [RecordedWeek?]?
+    }
+
     struct Missing: Decodable {
         let what: String?
         let why: String?
@@ -316,10 +364,12 @@ struct PFWorkoutCharts: Decodable {
     let dips: [Dip?]?
     let run: Run?
     let bike: Bike?
+    let erg: Erg?
+    let performance: Performance?
     let missing: [Missing?]?
 
     enum CodingKeys: String, CodingKey {
-        case available, kind, devices, hr, zones, disagreement, windows, blocks, dips, run, bike, missing, revision
+        case available, kind, devices, hr, zones, disagreement, windows, blocks, dips, run, bike, erg, performance, missing, revision
         case activityID = "activity_id"
         case elapsedS = "elapsed_s"
         case whoopPending = "whoop_pending"
@@ -443,6 +493,30 @@ struct PFWorkoutCharts: Decodable {
 
     var paceChannel: PFChartRunChannel? { channel(run?.pace, id: "pace", title: "Recorded pace") }
 
+    var ergPaceChannel: PFChartRunChannel? { channel(erg?.channels?["pace_500m_s"] ?? nil, id: "erg-pace", title: "Erg pace") }
+
+    var ergChannels: [PFChartRunChannel] {
+        ["power_w", "speed_m_s", "stroke_rate"].compactMap { key in
+            guard key != "power_w" || bikePowerChannel == nil,
+                  let slot = erg?.channels?[key], let data = slot else { return nil }
+            return channel(data, id: "erg-\(key)", title: data.title ?? key)
+        }
+    }
+
+    var progressRows: [ProgressMetric] {
+        (performance?.series ?? []).compactMap { $0 }.filter {
+            guard let id = $0.id, !id.isEmpty, let current = $0.current, current.isFinite else { return false }
+            return !$0.points.isEmpty
+        }
+    }
+
+    var trainingWeekRows: [RecordedWeek] {
+        (performance?.weeks ?? []).compactMap { $0 }.filter {
+            guard let minutes = $0.recordedMinutes, minutes.isFinite, minutes >= 0 else { return false }
+            return ($0.recordings ?? -1) >= 0
+        }
+    }
+
     var bikePowerChannel: PFChartRunChannel? {
         let ftp = (bike?.ftpW).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         return channel(bike?.power, id: "bike-power", title: "Power against FTP", usual: ftp)
@@ -455,7 +529,7 @@ struct PFWorkoutCharts: Decodable {
         }
     }
 
-    static let runChannelOrder = ["cadence", "stride_m", "gct_ms", "vo_cm", "power_w"]
+    static let runChannelOrder = ["cadence", "stride_m", "gct_ms", "vo_cm", "vr_pct", "power_w"]
 
     var runChannels: [PFChartRunChannel] {
         guard let channels = run?.channels else { return [] }

@@ -76,8 +76,11 @@ jobs:
           if [ "$OPTIMIZED" = "true" ]; then
             flags+=(SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule GCC_OPTIMIZATION_LEVEL=s)
           fi
+          # Finish simulator first-boot setup before the UI bundle's first launch.
+          simulator_id=$(xcrun simctl list devices available -j | python3 -c 'import json,os,re,sys; devices=json.load(sys.stdin)["devices"]; print(max((tuple(map(int,re.findall(r"\d+",runtime))),d["udid"]) for runtime,rows in devices.items() for d in rows if d["name"]==os.environ["DEVICE"])[1])')
+          xcrun simctl bootstatus "$simulator_id" -b
           xcodebuild -scheme NOOPiOS -configuration Debug \
-            -destination "platform=iOS Simulator,name=$DEVICE,OS=latest" \
+            -destination "platform=iOS Simulator,id=$simulator_id" \
             -derivedDataPath build/derivedData \
             -resultBundlePath build/NOOPiOS.xcresult \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \

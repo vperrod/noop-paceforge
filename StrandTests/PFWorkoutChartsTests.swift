@@ -201,4 +201,22 @@ final class PFWorkoutChartsTests: XCTestCase {
         XCTAssertEqual(charts.series(.whoop).first?.points.first?.t, 0)
     }
 
+    func testErgUnitsAndPerformanceHistoryRetainDatesBaselinesAndTrainingMinutes() throws {
+        let bytes = Data(#"{"available":true,"erg":{"channels":{"power_w":{"title":"Power","unit":"W","samples":[[0,250],[10,270]],"gap_s":30},"pace_500m_s":{"title":"Pace","unit":"s/500m","samples":[[0,120],[10,110]],"gap_s":30}}},"performance":{"series":[{"id":"power_w","title":"Power","unit":"W","current":270,"baseline":250,"n":3,"samples":[[1735689600,250],[1736294400,270]]}],"weeks":[{"recordings":4,"recorded_minutes":125.5}]}}"#.utf8)
+        let charts = try XCTUnwrap(PFWorkoutCharts.parse(bytes))
+        XCTAssertEqual(charts.ergChannels.first?.unit, "W")
+        XCTAssertEqual(charts.ergPaceChannel?.unit, "s/500m")
+        XCTAssertEqual(charts.progressRows.first?.points.first?.t, 1_735_689_600)
+        XCTAssertEqual(charts.progressRows.first?.baseline, 250)
+        XCTAssertEqual(charts.trainingWeekRows.first?.recordedMinutes, 125.5)
+    }
+
+    func testMissingAndInvalidPerformanceRowsDoNotHideTheRestOfTheDocument() throws {
+        let bytes = Data(#"{"available":true,"performance":{"series":[null,{"id":"missing-current","samples":[[1735689600,250]]},{"id":"bad-date","current":100,"samples":[[1e99,250]]}],"weeks":[null,{"recorded_minutes":-1,"recordings":2}]}}"#.utf8)
+        let charts = try XCTUnwrap(PFWorkoutCharts.parse(bytes))
+        XCTAssertTrue(charts.progressRows.isEmpty)
+        XCTAssertTrue(charts.trainingWeekRows.isEmpty)
+        XCTAssertTrue(charts.ergChannels.isEmpty)
+    }
+
 }

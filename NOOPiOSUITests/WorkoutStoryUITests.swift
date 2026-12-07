@@ -33,6 +33,25 @@ final class WorkoutStoryUITests: XCTestCase {
             charts["bike"] = ["power": ["samples": [[0, 190], [300, 210], [600, 200]], "gap_s": 900],
                               "ftp_w": 220, "ftp_date": "2026-01-01", "caveat": "Synthetic FTP is stale; compare with caution."]
         }
+        if chartVariant == "erg-progress" {
+            charts["kind"] = "ski"
+            charts["erg"] = ["channels": [
+                "power_w": ["title": "Recorded power", "unit": "W", "averaged_s": 5, "samples": [[0, 250], [300, 270], [600, 290]], "gap_s": 900],
+                "speed_m_s": ["title": "Recorded speed", "unit": "m/s", "averaged_s": 5, "samples": [[0, 4], [300, 4.5], [600, 4.2]], "gap_s": 900],
+                "pace_500m_s": ["title": "Pace per 500 m", "unit": "s/500m", "samples": [[0, 125], [300, 111], [600, 119]], "gap_s": 900]]]
+            charts["performance"] = ["series": [
+                ["id": "power_w", "title": "Power", "unit": "W", "current": 270, "baseline": 250, "n": 5,
+                 "recent": 260, "prior": 250, "recent_n": 3, "prior_n": 3,
+                 "samples": [[1735689600, 240], [1736294400, 250], [1736899200, 260], [1738368000, 250], [1738972800, 260], [1739577600, 270]]]],
+                "weeks": [["from": "2025-02-08T10:00", "through": "2025-02-15T10:00", "recordings": 4, "recorded_minutes": 125.5],
+                          ["from": "2025-02-01T10:00", "through": "2025-02-08T10:00", "recordings": 3, "recorded_minutes": 110]]]
+            let key = "api/workout-story?activity_id=9000000001"
+            var story = try XCTUnwrap(files[key] as? [String: Any])
+            story["review"] = ["verdict": "Synthetic erg component evaluation", "sections": [
+                ["heading": "TrueCoach feedback", "text": "Your coach (synthetic): focus on steady stroke rate."],
+                ["heading": "Heart-rate recovery", "text": "Synthetic Garmin 2-minute recovery is separate from interval rebound."]]]
+            files[key] = story
+        }
         if chartVariant == "pending-pace", var activities = files["data/activities.json"] as? [[String: Any]] {
             for index in activities.indices where String(describing: activities[index]["activity_id"] ?? "") == "9000000001" {
                 activities[index]["pace_status"] = "awaiting_athlete"
@@ -149,10 +168,35 @@ final class WorkoutStoryUITests: XCTestCase {
         let source = app.element("pf-charts-source")
         XCTAssertTrue(source.waitForExistence(timeout: 20))
         XCTAssertTrue(reveal(source, in: app))
-        source.buttons["Both"].tap()
+        let both = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "pf-charts-source", "Both")).firstMatch
+        XCTAssertTrue(both.waitForExistence(timeout: 10))
+        XCTAssertTrue(reveal(both, in: app))
+        both.tap()
         let note = app.staticTexts["A gap between the two is a disagreement, not proof either device is wrong."]
         XCTAssertTrue(reveal(note, in: app))
         attach(app, "R Full75-minute window, WHOOP from start and Garmin from60, synthetic")
+    }
+
+    func testErgPowerPaceFeedbackAndPerformanceHistoryAreVisible() throws {
+        let app = try launch(chartVariant: "erg-progress")
+        openResults(of: "s-mon", in: app)
+        let toggle = app.element("pf-story-review-toggle")
+        XCTAssertTrue(reveal(toggle, in: app))
+        toggle.tap()
+        XCTAssertTrue(app.staticTexts["TrueCoach feedback"].exists)
+        XCTAssertTrue(app.staticTexts["Heart-rate recovery"].exists)
+        XCTAssertTrue(reveal(app.staticTexts["Faster pace is higher. Lines break where samples are missing."], in: app))
+        attach(app, "S1 Erg pace per500m, synthetic")
+        XCTAssertTrue(reveal(app.staticTexts["Recorded power is shown as a 5-second average."], in: app))
+        attach(app, "S2 Erg power full channel, synthetic")
+        XCTAssertTrue(reveal(app.staticTexts["Recorded speed is shown as a 5-second average."], in: app))
+        attach(app, "S3 Erg speed full channel, synthetic")
+        XCTAssertTrue(reveal(app.staticTexts["Matching written protocols and surface/incline only. These are differences, not proof of improvement: effort, conditions and recovery method still matter."], in: app))
+        XCTAssertTrue(app.element("pf-charts-progress-selector").exists)
+        attach(app, "S4 Matching workout performance and28-day comparison, synthetic")
+        XCTAssertTrue(reveal(app.staticTexts["Equal rolling 7-day windows ending with this recording. Garmin-recorded time may omit earlier work. More training time alone is not performance improvement."], in: app))
+        XCTAssertTrue(app.staticTexts["125.5 minutes · 4 recordings"].exists)
+        attach(app, "S5 Equal training windows, synthetic")
     }
 
     func testCorrectionRejectsAnIncompleteWindowAndSavesACompleteOne() throws {

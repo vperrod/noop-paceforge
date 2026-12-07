@@ -102,6 +102,10 @@ struct PFWorkoutChartsContent: View {
             if !charts.efficiencyRows.isEmpty { PFChartsEfficiencyCard(charts: charts) }
             if !charts.runChannels.isEmpty { PFChartsRunCard(charts: charts) }
             if let power = charts.bikePowerChannel { PFChartsBikeCard(charts: charts, channel: power) }
+            if let pace = charts.ergPaceChannel { PFChartsPaceCard(channel: pace, per500m: true) }
+            if !charts.ergChannels.isEmpty { PFChartsRunCard(charts: charts, erg: true) }
+            if charts.performance != nil { PFChartsProgressCard(charts: charts) }
+            if !charts.trainingWeekRows.isEmpty { PFChartsTrainingWeeksCard(charts: charts) }
             if !charts.missingRows.isEmpty { PFChartsMissingCard(charts: charts) }
         }
     }
@@ -462,16 +466,17 @@ struct PFChartsDipsCard: View {
 
 struct PFChartsRunCard: View {
     let charts: PFWorkoutCharts
+    var erg = false
 
     var body: some View {
-        PFCard("Running form", icon: "figure.run") {
+        PFCard(erg ? "Erg power and speed" : "Running form", icon: erg ? "figure.rower" : "figure.run") {
             VStack(alignment: .leading, spacing: 16) {
-                ForEach(charts.runChannels) { channel in
+                ForEach(erg ? charts.ergChannels : charts.runChannels) { channel in
                     channelRow(channel)
                 }
             }
         }
-        .containerIdentifier("pf-charts-run")
+        .containerIdentifier(erg ? "pf-charts-erg" : "pf-charts-run")
     }
 
     private func valueText(_ value: Double) -> String {
@@ -492,7 +497,7 @@ struct PFChartsRunCard: View {
                 PFChartsLook.caption("Dashed line: your usual, \(valueText(usual)).")
             }
         }
-        .accessibilityIdentifier("pf-charts-run-\(channel.id)")
+        .accessibilityIdentifier("pf-charts-\(erg ? "erg" : "run")-\(channel.id)")
     }
 }
 
@@ -540,9 +545,10 @@ struct PFChartsChannelChart: View {
 
 struct PFChartsPaceCard: View {
     let channel: PFChartRunChannel
+    var per500m = false
 
     var body: some View {
-        PFCard("Recorded pace", icon: "figure.run") {
+        PFCard(per500m ? "Erg pace" : "Recorded pace", icon: per500m ? "figure.rower" : "figure.run") {
             Chart {
                 ForEach(PFChartMark.flatten(channel.series)) { mark in
                     LineMark(x: .value("Minutes", mark.t / 60), y: .value("Pace", -mark.v), series: .value("Stretch", mark.series))
@@ -557,7 +563,7 @@ struct PFChartsPaceCard: View {
                     AxisValueLabel {
                         if let seconds = value.as(Double.self) {
                             let rounded = Safe.int(abs(seconds))
-                            Text("\(rounded / 60):\(String(format: "%02d", rounded % 60))/km")
+                            Text("\(rounded / 60):\(String(format: "%02d", rounded % 60))\(per500m ? "/500m" : "/km")")
                         }
                     }
                 }
@@ -568,7 +574,7 @@ struct PFChartsPaceCard: View {
                 PFChartsLook.caption("Shown as \(Safe.int(averaged))-second averages.")
             }
         }
-        .containerIdentifier("pf-charts-pace")
+        .containerIdentifier(per500m ? "pf-charts-erg-pace" : "pf-charts-pace")
     }
 }
 
@@ -615,6 +621,113 @@ struct PFChartsBikeCard: View {
             if let caveat = charts.bike?.caveat { PFChartsLook.caption(caveat) }
         }
         .containerIdentifier("pf-charts-bike-power")
+    }
+}
+
+struct PFChartsProgressCard: View {
+    let charts: PFWorkoutCharts
+    @State private var selectedID = ""
+
+    private var metric: PFWorkoutCharts.ProgressMetric? {
+        charts.progressRows.first { $0.id == selectedID } ?? charts.progressRows.first
+    }
+
+    private func value(_ number: Double, unit: String) -> String {
+        if unit.hasPrefix("s/") {
+            let seconds = Safe.int(number.rounded())
+            return "\(seconds / 60):\(String(format: "%02d", seconds % 60))\(unit.dropFirst())"
+        }
+        return "\(number.formatted(.number.precision(.fractionLength(0...2)))) \(unit)"
+    }
+
+    var body: some View {
+        PFCard("Workout history and progress", icon: "chart.xyaxis.line") {
+            if let metric {
+                Picker("Performance metric", selection: Binding(get: { metric.id ?? "" }, set: { selectedID = $0 })) {
+                    ForEach(charts.progressRows, id: \.id) { row in
+                        Text(row.title ?? row.id ?? "Metric").tag(row.id ?? "")
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("pf-charts-progress-selector")
+                if let current = metric.current {
+                    Text(value(current, unit: metric.unit ?? ""))
+                        .font(StrandFont.subhead.weight(.semibold))
+                }
+                if let previous = metric.previous, previous.isFinite {
+                    PFChartsLook.caption("Previous reading: \(value(previous, unit: metric.unit ?? "")). A single comparison is not a trend.")
+                }
+                progressChart(metric)
+                if metric.scope == "modality" {
+                    PFChartsLook.caption("\(metric.n ?? 0) earlier same-modality readings; varied workouts are not used as a like-for-like baseline.")
+                } else if let baseline = metric.baseline, baseline.isFinite, (metric.n ?? 0) >= 3 {
+                    PFChartsLook.caption("Previous median: \(value(baseline, unit: metric.unit ?? "")) from \(metric.n ?? 0) matching readings.")
+                } else {
+                    PFChartsLook.caption("\(metric.n ?? 0) earlier readings; at least 3 are needed for a baseline.")
+                }
+                if let recent = metric.recent, recent.isFinite, let prior = metric.prior, prior.isFinite,
+                   (metric.recentN ?? 0) >= 3, (metric.priorN ?? 0) >= 3 {
+                    PFChartsLook.caption("Last 28 days: \(value(recent, unit: metric.unit ?? "")); previous 28: \(value(prior, unit: metric.unit ?? "")) (\(metric.recentN ?? 0) and \(metric.priorN ?? 0) readings).")
+                } else {
+                    PFChartsLook.caption("Not enough matching readings for a four-week performance trend.")
+                }
+                PFChartsLook.caption(metric.scopeNote ?? "Matching written protocols and surface/incline only. These are differences, not proof of improvement: effort, conditions and recovery method still matter.")
+            } else {
+                PFChartsLook.caption("No matching performance series can be drawn from the available evidence. Recovery values and their method are listed in the review.")
+            }
+        }
+        .containerIdentifier("pf-charts-progress")
+    }
+
+    private func progressChart(_ metric: PFWorkoutCharts.ProgressMetric) -> some View {
+        Chart {
+            ForEach(Array(metric.points.enumerated()), id: \.offset) { _, point in
+                LineMark(x: .value("Workout date", Date(timeIntervalSince1970: point.t)), y: .value("Reading", point.v))
+                    .foregroundStyle(StrandPalette.accent)
+                PointMark(x: .value("Workout date", Date(timeIntervalSince1970: point.t)), y: .value("Reading", point.v))
+                    .foregroundStyle(StrandPalette.accent)
+            }
+            if let baseline = metric.baseline, baseline.isFinite, (metric.n ?? 0) >= 3 {
+                RuleMark(y: .value("Previous median", baseline))
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 3)) { _ in
+                AxisGridLine()
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+            }
+        }
+        .chartYAxis {
+            AxisMarks { tick in
+                AxisGridLine()
+                AxisValueLabel {
+                    if let number = tick.as(Double.self) { Text(value(number, unit: metric.unit ?? "")) }
+                }
+            }
+        }
+        .frame(height: 150)
+    }
+}
+
+struct PFChartsTrainingWeeksCard: View {
+    let charts: PFWorkoutCharts
+
+    var body: some View {
+        PFCard("Recorded training time", icon: "calendar") {
+            ForEach(Array(charts.trainingWeekRows.enumerated()), id: \.offset) { index, week in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(index == 0 ? "Last 7 days" : "Previous 7 days")
+                        .font(StrandFont.subhead.weight(.semibold))
+                    Text("\((week.recordedMinutes ?? 0).formatted(.number.precision(.fractionLength(0...1)))) minutes · \(week.recordings ?? 0) recordings")
+                        .font(StrandFont.subhead)
+                    PFChartsLook.caption("\(week.from ?? "") – \(week.through ?? "")")
+                }
+            }
+            PFChartsLook.caption("Equal rolling 7-day windows ending with this recording. Garmin-recorded time may omit earlier work. More training time alone is not performance improvement.")
+        }
+        .containerIdentifier("pf-charts-training-weeks")
     }
 }
 

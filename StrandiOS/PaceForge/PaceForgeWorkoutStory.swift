@@ -476,15 +476,31 @@ private struct PFWorkoutCorrectionSheet: View {
                     message = nil
                 }
                 .disabled(saving)
-                if let message { Text(message).foregroundStyle(StrandPalette.textSecondary) }
-                Button("Save and reassess") { Task { await save() } }
-                    .disabled(saving)
-                    .accessibilityIdentifier("pf-workout-correction-save")
+
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Correct workout")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .accessibilityLabel("Save and reassess")
+                        .disabled(saving)
+                        .accessibilityIdentifier("pf-workout-correction-save")
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let message {
+                    Text(message)
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial)
+                }
+            }
             .interactiveDismissDisabled(saving)
         }
     }
