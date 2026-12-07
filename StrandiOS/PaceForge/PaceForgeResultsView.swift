@@ -193,11 +193,12 @@ struct PFResultsSheet: View {
         // piece laid on it, the device charts, then running technique and the strength log.
         if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
         coachCard(results.analysis)
+        if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .primary) }
         if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
                 await model.refresh()
                 await reloadWorkoutEvidence(id)
             } }
-        if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase) }
+        if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .details) }
         if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
         if let strapRow { PFStrapRecordingRow(row: strapRow) }
         if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {

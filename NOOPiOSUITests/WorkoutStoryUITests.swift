@@ -20,6 +20,7 @@ final class WorkoutStoryUITests: XCTestCase {
             "blocks": [["id": "Synthetic-block", "label": "Synthetic original chart block", "basis": "estimated", "estimated": true,
                         "garmin": ["avg": 105, "peak": 110]]]]
         if chartVariant == "empty-detail" {
+            charts["performance"] = ["series": [], "weeks": []]
             charts["zones"] = ["time_in_zone": ["whoop": ["1": 100.0, "2": 200.0]]]
             charts["run"] = ["channels": ["cadence": ["title": "Cadence", "unit": "spm", "samples": [[0, 170], [10, 172], [20, 171]], "gap_s": 30]]]
             let key = "api/workout-story?activity_id=9000000001"
@@ -228,6 +229,7 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app))
         XCTAssertFalse(app.element("pf-story").exists)
         XCTAssertFalse(app.element("pf-story-technique").exists)
+        XCTAssertFalse(app.element("pf-charts-progress").exists, "Empty history must not leave a placeholder card.")
         XCTAssertFalse(app.element("pf-charts-zones").exists, "WHOOP-only zones must not leave an empty Garmin card.")
         XCTAssertTrue(app.element("pf-zones").exists, "Legacy Garmin zones remain available when only WHOOP replacement zones exist.")
         let whoop = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "pf-charts-source", "WHOOP")).firstMatch
@@ -241,6 +243,7 @@ final class WorkoutStoryUITests: XCTestCase {
         let app = try launch(chartVariant: "compact-zones")
         openResults(of: "s-mon", in: app)
         XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app))
+        XCTAssertLessThan(app.element("pf-charts-card").frame.minY, app.element("pf-story").frame.minY, "The primary HR chart leads the section list, matching the web view.")
         XCTAssertFalse(app.element("pf-story-hr-chart").exists)
         XCTAssertFalse(app.element("pf-zones").exists)
         let zones = app.element("pf-charts-zones")

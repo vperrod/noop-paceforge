@@ -69,19 +69,24 @@ enum PFChartSource: Hashable {
 
 // MARK: Card
 
+enum PFWorkoutChartsSection: Equatable { case all, primary, details }
+
 struct PFWorkoutChartsCard: View {
     let phase: PFChartsPhase
+    var section: PFWorkoutChartsSection = .all
 
     var body: some View {
         switch phase {
         case .ready(let charts):
-            PFWorkoutChartsContent(charts: charts)
+            PFWorkoutChartsContent(charts: charts, section: section)
         case .failed:
             // `.unavailable` (strength, manual) draws nothing: no empty rows or notes on a workout with no charts.
-            Text("Charts unavailable")
-                .font(StrandFont.subhead)
-                .foregroundStyle(StrandPalette.textSecondary)
-                .accessibilityIdentifier("pf-charts-unavailable")
+            if section != .details {
+                Text("Charts unavailable")
+                    .font(StrandFont.subhead)
+                    .foregroundStyle(StrandPalette.textSecondary)
+                    .accessibilityIdentifier("pf-charts-unavailable")
+            }
         default:
             EmptyView()
         }
@@ -90,24 +95,29 @@ struct PFWorkoutChartsCard: View {
 
 struct PFWorkoutChartsContent: View {
     let charts: PFWorkoutCharts
+    var section: PFWorkoutChartsSection = .all
     @State private var source: PFChartSource = .garmin
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            mainCard
-            if shownDevices.contains(where: { !charts.zoneTimes($0).isEmpty }) { PFChartsZoneTimeCard(charts: charts, devices: shownDevices) }
-            if !charts.blockRows.isEmpty { PFChartsBlocksCard(charts: charts) }
-            if !charts.dipRows.isEmpty { PFChartsDipsCard(charts: charts) }
-            if let pace = charts.paceChannel { PFChartsPaceCard(channel: pace) }
-            if !charts.efficiencyRows.isEmpty { PFChartsEfficiencyCard(charts: charts) }
-            if !charts.runChannels.isEmpty { PFChartsRunCard(charts: charts) }
-            if let power = charts.bikePowerChannel { PFChartsBikeCard(charts: charts, channel: power) }
-            if let pace = charts.ergPaceChannel { PFChartsPaceCard(channel: pace, per500m: true) }
-            if !charts.ergChannels.isEmpty { PFChartsRunCard(charts: charts, erg: true) }
-            if charts.performance != nil { PFChartsProgressCard(charts: charts) }
-            if !charts.trainingWeekRows.isEmpty { PFChartsTrainingWeeksCard(charts: charts) }
-            if !charts.missingRows.isEmpty {
-                DisclosureGroup("Recording details") { PFChartsMissingCard(charts: charts) }
+            if section != .details {
+                if !charts.series(.garmin).isEmpty || !charts.series(.whoop).isEmpty { mainCard }
+                if shownDevices.contains(where: { !charts.zoneTimes($0).isEmpty }) { PFChartsZoneTimeCard(charts: charts, devices: shownDevices) }
+            }
+            if section != .primary {
+                if !charts.blockRows.isEmpty { PFChartsBlocksCard(charts: charts) }
+                if !charts.dipRows.isEmpty { PFChartsDipsCard(charts: charts) }
+                if let pace = charts.paceChannel { PFChartsPaceCard(channel: pace) }
+                if !charts.efficiencyRows.isEmpty { PFChartsEfficiencyCard(charts: charts) }
+                if !charts.runChannels.isEmpty { PFChartsRunCard(charts: charts) }
+                if let power = charts.bikePowerChannel { PFChartsBikeCard(charts: charts, channel: power) }
+                if let pace = charts.ergPaceChannel { PFChartsPaceCard(channel: pace, per500m: true) }
+                if !charts.ergChannels.isEmpty { PFChartsRunCard(charts: charts, erg: true) }
+                if !charts.progressRows.isEmpty { PFChartsProgressCard(charts: charts) }
+                if !charts.trainingWeekRows.isEmpty { PFChartsTrainingWeeksCard(charts: charts) }
+                if !charts.missingRows.isEmpty {
+                    DisclosureGroup("Recording details") { PFChartsMissingCard(charts: charts) }
+                }
             }
         }
     }
