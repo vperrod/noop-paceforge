@@ -19,6 +19,12 @@ final class WorkoutStoryUITests: XCTestCase {
                    "whoop": ["samples": [[0, 102], [10, 112], [20, 107]], "gap_s": 30]],
             "blocks": [["id": "Synthetic-block", "label": "Synthetic original chart block", "basis": "estimated", "estimated": true,
                         "garmin": ["avg": 105, "peak": 110]]]]
+        if chartVariant == "early-start" {
+            charts["elapsed_s"] = 4500
+            charts["hr"] = ["garmin": ["samples": [[3600, 100], [4000, 110], [4499, 105]], "gap_s": 1500],
+                            "whoop": ["samples": [[0, 90], [900, 110], [1800, 100], [2700, 115], [3600, 102], [4499, 107]], "gap_s": 3000]]
+            charts["blocks"] = []
+        }
         if chartVariant == "run" {
             charts["run"] = ["pace": ["samples": [[0, 320], [300, 300], [600, 310]], "gap_s": 900],
                              "efficiency": [["start_s": 0, "end_s": 300, "m_per_beat": 1.2], ["start_s": 300, "end_s": 600, "m_per_beat": 1.3]]]
@@ -98,6 +104,7 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Minutes before Garmin must be a whole number from 0 to 360."].waitForExistence(timeout: 10))
         app.buttons["Reset correction"].tap()
         XCTAssertEqual(minutes.value as? String, "0")
+        attach(app, "Q Earlier-start correction after reset, synthetic")
         minutes.tap()
         minutes.typeText("60")
         app.buttons["pf-workout-correction-save"].tap()
@@ -120,8 +127,10 @@ final class WorkoutStoryUITests: XCTestCase {
         openResults(of: "s-mon", in: app)
         XCTAssertTrue(app.element("pf-charts-pace").waitForExistence(timeout: 20))
         XCTAssertTrue(app.element("pf-charts-efficiency").exists)
-        XCTAssertTrue(reveal(app.element("pf-charts-pace"), in: app))
-        attach(app, "N Recorded running pace and efficiency, synthetic")
+        XCTAssertTrue(reveal(app.staticTexts["Faster pace is higher. Lines break where samples are missing."], in: app))
+        attach(app, "N1 Recorded running pace, full card, synthetic")
+        XCTAssertTrue(reveal(app.staticTexts["Each five minutes: recorded speed divided by Garmin heart rate. Higher means more distance per beat."], in: app))
+        attach(app, "N2 Running efficiency, full card, synthetic")
     }
 
     func testCyclingPowerCarriesTheFTPReferenceAndItsCaveat() throws {
@@ -130,8 +139,20 @@ final class WorkoutStoryUITests: XCTestCase {
         let power = app.element("pf-charts-bike-power")
         XCTAssertTrue(power.waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["Synthetic FTP is stale; compare with caution."].exists)
-        XCTAssertTrue(reveal(power, in: app))
-        attach(app, "O Cycling power and FTP, synthetic")
+        XCTAssertTrue(reveal(app.staticTexts["Synthetic FTP is stale; compare with caution."], in: app))
+        attach(app, "O Cycling power, FTP and caveat, full card, synthetic")
+    }
+
+    func testReportedWindowShowsTheEarlierWhoopAndLateGarminTogether() throws {
+        let app = try launch(chartVariant: "early-start")
+        openResults(of: "s-mon", in: app)
+        let source = app.element("pf-charts-source")
+        XCTAssertTrue(source.waitForExistence(timeout: 20))
+        XCTAssertTrue(reveal(source, in: app))
+        source.buttons["Both"].tap()
+        let note = app.staticTexts["A gap between the two is a disagreement, not proof either device is wrong."]
+        XCTAssertTrue(reveal(note, in: app))
+        attach(app, "R Full75-minute window, WHOOP from start and Garmin from60, synthetic")
     }
 
     func testCorrectionRejectsAnIncompleteWindowAndSavesACompleteOne() throws {
