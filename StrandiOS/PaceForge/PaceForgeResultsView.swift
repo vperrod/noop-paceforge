@@ -44,6 +44,7 @@ struct PFResultsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var results: PFSessionResults?
     @StateObject private var storyLoader = PFWorkoutStoryLoader()
+    @StateObject private var chartsLoader = PFWorkoutChartsLoader()
     @State private var selectedActivityID: String?
     @State private var commentDraft = ""
     @State private var commentSending = false
@@ -118,6 +119,7 @@ struct PFResultsSheet: View {
             await model.refresh()
         }
         .task(id: activeActivityID) { await storyLoader.load(activeActivityID) }
+        .task(id: activeActivityID) { await chartsLoader.load(activeActivityID) }
         .task(id: activeActivityID) {
             results = nil
             if let id = activeActivityID {
@@ -167,11 +169,13 @@ struct PFResultsSheet: View {
             PFRaceLossesCard(race: race)
             PFRaceSegmentsCard(race: race)
         }
-        // The verdict first (its review collapsed), then the one full view of the workout: what went well, the heart-rate trace with
-        // every asked piece laid on it, and the summary, then running technique and the strength log.
+        // The key numbers lead (Victor 2026-12-07): time, heart rate, calories and training effect before any text or chart. Then the
+        // verdict (its review collapsed) and the one full view of the workout: what went well, the heart-rate trace with every asked
+        // piece laid on it, the device charts, then running technique and the strength log.
+        if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
         coachCard(results.analysis)
         if race == nil { PFStoryMainCards(phase: storyLoader.phase) { id in await storyLoader.load(id) } }
-        if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
+        if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase) }
         if race == nil { PFStoryExtraCards(phase: storyLoader.phase) }
         if let strapRow { PFStrapRecordingRow(row: strapRow) }
         if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {

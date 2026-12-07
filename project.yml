@@ -21,7 +21,7 @@ settings:
     # iOS build number (CFBundleVersion). GLOBAL so the iOS app AND its widget extension inherit the
     # SAME value — they must match or iOS warns "extension version must match parent app" (#416).
     # macOS sets its own CFBundleVersion on the Strand target and is unaffected by this.
-    CURRENT_PROJECT_VERSION: "561"
+    CURRENT_PROJECT_VERSION: "562"
     SWIFT_VERSION: "5.0"
     # Emit localizable strings so Xcode auto-extracts every LocalizedStringKey into the
     # String Catalog on build (the English (US) base entries).
@@ -235,6 +235,8 @@ targets:
       - StrandiOS/PaceForge/PaceForgeCoachNumbers.swift
       # Bike rides: ride-metrics.json, the stream file, 600-point downsampling and the ride formats.
       - StrandiOS/PaceForge/PaceForgeRide.swift
+      # Heart rate by device: api/workout-charts parsing, the line splitting at a recording gap and the unavailable state.
+      - StrandiOS/PaceForge/PaceForgeWorkoutChartsModel.swift
       # Hiding a card: the FNV-1a hash, hide-until-it-changes / snooze rules and the storage helpers.
       - StrandiOS/PaceForge/PaceForgeDismiss.swift
       # Logging a measurement from the app (phrase building, checks, how the answer reads) and the Today card order.

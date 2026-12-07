@@ -303,7 +303,7 @@ struct PFWeekNights529: View {
 
     private let hiding = PFHiding()
     private var values: [Double?] { series.values ?? [] }
-    private var bands: [String] { series.bands ?? [] }
+    private var bands: [String] { (series.bands ?? []).map { $0 ?? "" } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
