@@ -52,6 +52,9 @@ struct PFChartSpan: Identifiable {
     let id: Int
     let startS: Double
     let endS: Double
+    let kind: String?
+    let label: String?
+    let basis: String?
 }
 
 struct PFChartZoneEdge: Identifiable {
@@ -453,7 +456,7 @@ struct PFWorkoutCharts: Decodable {
         var spans: [PFChartSpan] = []
         for region in disagreement?.regions ?? [] {
             if let region, let start = region.startS, let end = region.endS, end > start {
-                spans.append(PFChartSpan(id: spans.count, startS: start, endS: end))
+                spans.append(PFChartSpan(id: spans.count, startS: start, endS: end, kind: nil, label: nil, basis: nil))
             }
         }
         return spans
@@ -464,7 +467,7 @@ struct PFWorkoutCharts: Decodable {
         (windows ?? []).enumerated().compactMap { index, window in
             guard let window, ["confirmed", "recorded", "estimated"].contains(window.basis ?? ""), window.kind != "rest",
                   let start = window.startS, let end = window.endS, start.isFinite, end.isFinite, end > start else { return nil }
-            return PFChartSpan(id: index, startS: start, endS: end)
+            return PFChartSpan(id: index, startS: start, endS: end, kind: window.kind, label: window.label, basis: window.basis)
         }
     }
 

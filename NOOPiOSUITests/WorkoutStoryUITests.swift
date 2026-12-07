@@ -29,6 +29,11 @@ final class WorkoutStoryUITests: XCTestCase {
             files[key] = story
         }
         if chartVariant == "compact-zones" {
+            charts["elapsed_s"] = 400
+            charts["windows"] = [["kind": "warmup", "label": "Warm-up", "start_s": 0, "end_s": 120, "basis": "recorded"],
+                                 ["kind": "work", "label": "Work1", "start_s": 120, "end_s": 240, "basis": "recorded"],
+                                 ["kind": "rest", "label": "Rest1", "start_s": 240, "end_s": 330, "basis": "recorded"],
+                                 ["kind": "work", "label": "Work2", "start_s": 330, "end_s": 400, "basis": "estimated"]]
             charts["zones"] = ["time_in_zone": ["garmin": ["1": 120.0, "2": 180.0, "3": 60.0, "4": 30.0, "5": 10.0],
                                                       "whoop": ["1": 100.0, "2": 200.0, "3": 50.0, "4": 30.0, "5": 20.0]]]
         }

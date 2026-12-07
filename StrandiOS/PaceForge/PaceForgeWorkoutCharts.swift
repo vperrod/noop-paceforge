@@ -185,6 +185,15 @@ struct PFHRByDeviceChart: View {
     let windows: [PFChartSpan]
     var elapsedS: Double? = nil
 
+    private func sectionColor(_ span: PFChartSpan) -> Color {
+        switch span.kind {
+        case "work", "test": return PFWeekColor529.teal
+        case "warmup", "cooldown": return PFWeekColor529.blue
+        case "round", "strength_set": return PFWeekColor529.amber
+        default: return StrandPalette.textTertiary
+        }
+    }
+
     var body: some View {
         let marks = PFChartMark.flatten(series)
         let values = marks.map { $0.v }
@@ -195,7 +204,24 @@ struct PFHRByDeviceChart: View {
             ForEach(windows) { span in
                 RectangleMark(xStart: .value("Start", span.startS / 60), xEnd: .value("End", span.endS / 60),
                               yStart: .value("Low", lo), yEnd: .value("High", hi))
-                    .foregroundStyle(StrandPalette.textTertiary.opacity(0.2))
+                    .foregroundStyle(sectionColor(span).opacity(span.basis == "estimated" ? 0.1 : 0.2))
+                    .accessibilityLabel(span.label ?? span.kind ?? "Workout section")
+                    .accessibilityValue(span.basis == "estimated" ? "Estimated timing" : span.basis == "confirmed" ? "Athlete-confirmed timing" : "Recorded timing")
+                    .annotation(position: .overlay, alignment: .top, spacing: 2) {
+                        if (span.endS - span.startS) / max(max(elapsedS ?? 0, marks.map(\.t).max() ?? 1), 1) >= 0.04,
+                           let label = span.label {
+                            Text((span.basis == "estimated" ? "≈ " : "") + label)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(StrandPalette.textPrimary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                    }
+                if span.basis == "estimated" {
+                    RuleMark(x: .value("Estimated start", span.startS / 60))
+                        .foregroundStyle(sectionColor(span).opacity(0.5))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                }
             }
             ForEach(disagreement) { span in
                 RectangleMark(xStart: .value("From", span.startS / 60), xEnd: .value("To", span.endS / 60),

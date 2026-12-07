@@ -186,6 +186,15 @@ final class PFWorkoutChartsTests: XCTestCase {
         XCTAssertTrue(charts.windowBasisCaption?.contains("confirmed") == true)
     }
 
+    func testPrimaryChartRetainsWorkloadLabelsKindsAndTimingBasis() throws {
+        let bytes = Data(#"{"available":true,"windows":[{"kind":"warmup","label":"Warm-up","start_s":0,"end_s":120,"basis":"recorded"},{"kind":"work","label":"Rep1","start_s":120,"end_s":240,"basis":"estimated"},{"kind":"rest","label":"Rest1","start_s":240,"end_s":330,"basis":"estimated"}]}"#.utf8)
+        let charts = try XCTUnwrap(PFWorkoutCharts.parse(bytes))
+        XCTAssertEqual(charts.windowSpans.map(\.kind), ["warmup", "work"])
+        XCTAssertEqual(charts.windowSpans.map(\.label), ["Warm-up", "Rep1"])
+        XCTAssertEqual(charts.windowSpans.map(\.basis), ["recorded", "estimated"])
+        XCTAssertEqual(charts.estimatedWindowSpans.count, 1)
+    }
+
     func testActivityDecoderRetainsTheServersPaceEvidenceStatus() throws {
         let activity = try XCTUnwrap(PFBuilder.activity(PFJ(["activity_id": "Synthetic-id", "activity_type": "treadmill_running",
                                                            "pace_status": "awaiting_athlete", "pace_trusted": false, "avg_pace_sec_per_km": 300])))
