@@ -104,8 +104,17 @@ struct PFWorkoutStory {
     let strengthLog: [LogLine]
     /// The written reading of the measured pieces, when the server has one.
     let reading: String?
+    var coaching: PFWorkoutCoachAssessment? = nil
+    var coachingStatus: String? = nil
+    var hasStructuredCoaching = false
     let correction: PFWorkoutCorrection?
     let sharedReview: Bool
+
+    var coachingPending: Bool {
+        (coachingStatus.map { $0 != "ready" } ?? false)
+            || ((hasStructuredCoaching || coachingStatus == "ready") && coaching == nil)
+    }
+    var readyCoaching: PFWorkoutCoachAssessment? { coachingPending ? nil : coaching }
 
     var hrPoints: [Point] { series["garmin_hr"] ?? series["hr"] ?? [] }
 
@@ -143,6 +152,15 @@ struct PFWorkoutStory {
                          return ReviewSection(heading: section["heading"].text ?? "", text: text)
                      })
             : nil
+        var names: [String: String] = [:]
+        for unit in j["coaching_units"].array {
+            if let id = unit["id"].text, let name = unit["name"].text { names[id] = name }
+        }
+        if names.isEmpty {
+            for (index, line) in j["strength_log"].array.enumerated() {
+                if let name = line["name"].text { names[String(index)] = name }
+            }
+        }
         return PFWorkoutStory(
             kind: j["kind"].text ?? "other",
             elapsedS: j["elapsed_s"].double,
@@ -165,6 +183,9 @@ struct PFWorkoutStory {
                 return LogLine(name: name, detail: row["detail"].text)
             },
             reading: j["reading"]["text"].text,
+            coaching: PFWorkoutCoachAssessment(j["reading"]["structured"], names: names),
+            coachingStatus: j["coaching_status"].text,
+            hasStructuredCoaching: j["reading"]["structured"].exists,
             correction: PFWorkoutCorrection(j["correction"]),
             sharedReview: j["shared_review"].bool == true)
     }
@@ -313,7 +334,30 @@ struct PFCoachVerdictCard: View {
     private var hasFullReview: Bool { !sections.isEmpty || (story?.sharedReview != true && markdown != nil) }
 
     var body: some View {
-        if verdict == nil, !hasFullReview {
+        if story?.coachingPending == true {
+            PFCard("AI coach review", icon: "sparkles") {
+                VStack(alignment: .leading, spacing: 10) {
+                    PFParagraph(pendingText)
+                        .accessibilityIdentifier("pf-coach-pending")
+                    if hasFullReview {
+                        toggle
+                        if isOpen { fullReview }
+                    }
+                }
+            }
+            .containerIdentifier("pf-coach-analysis")
+        } else if let coaching = story?.readyCoaching {
+            PFCard("AI coach review", icon: "sparkles") {
+                VStack(alignment: .leading, spacing: 12) {
+                    PFStructuredCoachAssessment(review: coaching, strength: story?.kind == "strength")
+                    if hasFullReview {
+                        toggle
+                        if isOpen { fullReview }
+                    }
+                }
+            }
+            .containerIdentifier("pf-coach-analysis")
+        } else if verdict == nil, !hasFullReview {
             PFCoachReviewCard(markdown: nil, headline: nil, completionAnalysis: completionAnalysis, status: status)
         } else {
             PFCard("Coach analysis", icon: "sparkles") {
@@ -339,12 +383,21 @@ struct PFCoachVerdictCard: View {
         }
     }
 
+    private var pendingText: String {
+        switch story?.coachingStatus {
+        case "reviewing": return "Coach is reviewing this workout."
+        case "accepted": return "Your coach review is being published."
+        case "rejected": return "Coach review needs reassessment."
+        default: return "Coach review is pending."
+        }
+    }
+
     private var toggle: some View {
         Button {
             isOpen.toggle()
         } label: {
             HStack {
-                Text("Full coach review")
+                Text(story?.coaching != nil || story?.coachingPending == true ? "Workout evidence" : "Full coach review")
                     .font(StrandFont.subhead.weight(.semibold))
                 Spacer(minLength: 8)
                 Image(systemName: isOpen ? "chevron.up" : "chevron.down")
@@ -539,6 +592,92 @@ private struct PFWorkoutCorrectionSheet: View {
             } else {
                 message = "Correction saved. Reopen the workout to retry reassessment."
             }
+        }
+    }
+}
+
+struct PFStructuredCoachAssessment: View {
+    let review: PFWorkoutCoachAssessment
+    let strength: Bool
+    private let hiding = PFHiding()
+    @State private var showsReasoning = false
+    @State private var showsUnits = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(hiding.text(review.summary))
+                .font(StrandFont.body.weight(.semibold))
+                .foregroundStyle(StrandPalette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("pf-coach-summary")
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 14) { feedback }
+                VStack(alignment: .leading, spacing: 14) { actions }
+            } else {
+                HStack(alignment: .top, spacing: 14) { feedback }
+                HStack(alignment: .top, spacing: 14) { actions }
+            }
+            DisclosureGroup("Why the coach reads it this way", isExpanded: $showsReasoning) {
+                VStack(alignment: .leading, spacing: 10) {
+                    PFParagraph(review.reasoning)
+                    PFParagraph(review.comparison)
+                }
+            }
+            DisclosureGroup(strength ? "Exercise review" : "Interval and section review", isExpanded: $showsUnits) {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(review.units) { unit in
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(hiding.text(unit.name)).font(StrandFont.subhead.weight(.semibold))
+                                Spacer(minLength: 8)
+                                Text(verdictLabel(unit.verdict)).font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(verdictColor(unit.verdict))
+                            }
+                            PFParagraph(unit.assessment)
+                        }
+                        .accessibilityIdentifier("pf-coach-unit-\(unit.id)")
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("pf-coach-assessment")
+    }
+
+    @ViewBuilder private var feedback: some View {
+        section("What went well", review.wentWell, color: StrandPalette.statusPositive)
+        section("What needs work", review.workOn, color: StrandPalette.statusWarning)
+    }
+
+    @ViewBuilder private var actions: some View {
+        section("Next time", review.nextTime)
+        section("How to improve", [review.improve])
+    }
+
+    @ViewBuilder private func section(_ title: String, _ lines: [String], color: Color = StrandPalette.textPrimary) -> some View {
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(StrandFont.subhead.weight(.semibold)).foregroundStyle(color)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in PFParagraph(line) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func verdictLabel(_ value: String) -> String {
+        switch value {
+        case "improved": return "Improved"
+        case "maintained": return "Maintained"
+        case "mixed": return "Mixed"
+        default: return "Unclear"
+        }
+    }
+
+    private func verdictColor(_ value: String) -> Color {
+        switch value {
+        case "improved": return StrandPalette.statusPositive
+        case "mixed": return StrandPalette.statusWarning
+        default: return StrandPalette.textSecondary
         }
     }
 }
@@ -975,8 +1114,8 @@ struct PFStoryMainCards: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("pf-story-loading")
         case .ready(let story):
-            if let review = story.review { PFStoryWellCard(review: review) }
-            if let reading = story.reading {
+            if story.coaching == nil, !story.coachingPending, let review = story.review { PFStoryWellCard(review: review) }
+            if story.coaching == nil, !story.coachingPending, let reading = story.reading {
                 PFCard("Workout reading", icon: "text.alignleft") { PFParagraph(reading) }
                     .containerIdentifier("pf-story-reading")
             }

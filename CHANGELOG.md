@@ -17,6 +17,12 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## Unreleased — complete workout coaching review
+
+- Show accepted coaching with its full exercise/interval coverage, interpretation, next-session guidance and expandable evidence. Pending or incomplete structured reviews cannot appear as accepted flattened text.
+- Refresh the workout story when its published assessment changes, including replacements with the same headline.
+- Source candidate only: compilation, native tests and release acceptance remain pending. Build564 remains the installed version.
+
 ## 12.0.13 build 564 (PaceForge iPhone build): clearer workout views and workout alerts
 
 - Time in each zone fits in one compact bar with all five amounts and percentages. One primary HR graph leads the workout sections; duplicate HR and zone panels are removed when replacement data is available.

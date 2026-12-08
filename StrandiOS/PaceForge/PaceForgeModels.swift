@@ -293,6 +293,7 @@ struct PFDetail {
 /// One row of `/data/analyses/index.json`: the coach's verdict plus the scored insights.
 struct PFAnalysisRow {
     var id: String
+    var modifiedAt: Double?
     var headline: String?
     var strain: Double?
     var strainBand: String?

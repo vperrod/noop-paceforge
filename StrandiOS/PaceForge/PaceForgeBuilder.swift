@@ -1092,6 +1092,7 @@ enum PFBuilder {
     static func analysisRow(_ r: PFJ) -> PFAnalysisRow? {
         guard let id = r["id"].idString else { return nil }
         var out = PFAnalysisRow(id: id)
+        out.modifiedAt = r["mtime"].double
         out.headline = r["headline"].text
         let insights = r["insights"]
         let strain = insights["strain"]

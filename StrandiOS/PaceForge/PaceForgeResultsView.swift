@@ -61,6 +61,11 @@ struct PFResultsSheet: View {
     private var activeActivityID: String? { selectedActivityID ?? workout.activityId }
     private var activity: PFActivity? { activeActivityID.flatMap { currentSnapshot.activities[$0] } }
     private var analysis: PFAnalysisRow? { activeActivityID.flatMap { currentSnapshot.analyses[$0] } }
+    private var storyRefreshKey: String? {
+        activeActivityID.map { id in
+            "\(id):\(analysis?.modifiedAt ?? 0):\(currentSnapshot.analysisStatuses[id]?.status ?? "")"
+        }
+    }
     private var trimp: Double? { activeActivityID.flatMap { currentSnapshot.trimp[$0] } }
     private var rpe: Double? { activeActivityID.flatMap { currentSnapshot.rpe[$0] } ?? workout.userRpe }
     private var activeWorkout: PFWorkout {
@@ -122,7 +127,7 @@ struct PFResultsSheet: View {
             commentDraft = UserDefaults.standard.string(forKey: draftKey) ?? ""
             await model.refresh()
         }
-        .task(id: activeActivityID) { await storyLoader.load(activeActivityID) }
+        .task(id: storyRefreshKey) { await storyLoader.load(activeActivityID) }
         .task(id: activeActivityID) { await chartsLoader.load(activeActivityID) }
         .task(id: activeActivityID) {
             results = nil

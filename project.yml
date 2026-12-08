@@ -237,6 +237,7 @@ targets:
       - StrandiOS/PaceForge/PaceForgeRide.swift
       # Heart rate by device: api/workout-charts parsing, the line splitting at a recording gap and the unavailable state.
       - StrandiOS/PaceForge/PaceForgeWorkoutChartsModel.swift
+      - StrandiOS/PaceForge/PaceForgeCoachAssessment.swift
       # Hiding a card: the FNV-1a hash, hide-until-it-changes / snooze rules and the storage helpers.
       - StrandiOS/PaceForge/PaceForgeDismiss.swift
       # Logging a measurement from the app (phrase building, checks, how the answer reads) and the Today card order.
