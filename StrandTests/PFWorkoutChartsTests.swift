@@ -195,6 +195,32 @@ final class PFWorkoutChartsTests: XCTestCase {
         XCTAssertEqual(charts.estimatedWindowSpans.count, 1)
     }
 
+    func testPlannedReferencesAreVisibleWithoutBecomingActualTiming() throws {
+        let bytes = Data(#"{"available":true,"windows":[],"reference_windows":[{"kind":"work","label":"SkiErg 1","start_s":0,"end_s":90,"basis":"planned"},{"kind":"rest","start_s":90,"end_s":180,"basis":"planned"}]}"#.utf8)
+        let charts = try XCTUnwrap(PFWorkoutCharts.parse(bytes))
+        XCTAssertEqual(charts.windowSpans.map(\.label), ["SkiErg 1"])
+        XCTAssertEqual(charts.windowSpans.map(\.basis), ["planned"])
+        XCTAssertTrue(charts.estimatedWindowSpans.isEmpty)
+        XCTAssertTrue(charts.blockRows.isEmpty)
+        XCTAssertEqual(charts.windowBasisCaption, "Dashed bands show prescribed positions from an assumed start, not detected execution.")
+    }
+
+    func testPlannedReferencesClipToTheRecordingWithoutChangingThePlan() throws {
+        let bytes = Data(#"{"available":true,"elapsed_s":50,"reference_windows":[{"kind":"work","start_s":-10,"end_s":90,"basis":"planned"},{"kind":"work","start_s":180,"end_s":270,"basis":"planned"}]}"#.utf8)
+        let charts = try XCTUnwrap(PFWorkoutCharts.parse(bytes))
+        XCTAssertEqual(charts.windowSpans.count, 1)
+        XCTAssertEqual(charts.windowSpans.first?.startS, 0)
+        XCTAssertEqual(charts.windowSpans.first?.endS, 50)
+        XCTAssertEqual(charts.referenceWindows?.compactMap { $0 }.first?.endS, 90)
+    }
+
+    func testActualWindowsTakePrecedenceOverPlannedReferences() throws {
+        let bytes = Data(#"{"available":true,"windows":[{"kind":"work","label":"Actual","start_s":20,"end_s":110,"basis":"confirmed"}],"reference_windows":[{"kind":"work","label":"Plan","start_s":0,"end_s":90,"basis":"planned"}]}"#.utf8)
+        let charts = try XCTUnwrap(PFWorkoutCharts.parse(bytes))
+        XCTAssertEqual(charts.windowSpans.map(\.label), ["Actual"])
+        XCTAssertFalse(charts.windowBasisCaption?.contains("assumed") == true)
+    }
+
     func testActivityDecoderRetainsTheServersPaceEvidenceStatus() throws {
         let activity = try XCTUnwrap(PFBuilder.activity(PFJ(["activity_id": "Synthetic-id", "activity_type": "treadmill_running",
                                                            "pace_status": "awaiting_athlete", "pace_trusted": false, "avg_pace_sec_per_km": 300])))

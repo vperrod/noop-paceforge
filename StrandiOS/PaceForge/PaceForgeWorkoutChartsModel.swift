@@ -371,6 +371,7 @@ struct PFWorkoutCharts: Decodable {
     let zones: Zones?
     let disagreement: Disagreement?
     let windows: [Window?]?
+    let referenceWindows: [Window?]?
     let blocks: [Block?]?
     let dips: [Dip?]?
     let run: Run?
@@ -382,6 +383,7 @@ struct PFWorkoutCharts: Decodable {
     enum CodingKeys: String, CodingKey {
         case available, kind, devices, hr, zones, disagreement, windows, blocks, dips, run, bike, erg, performance, missing, revision
         case activityID = "activity_id"
+        case referenceWindows = "reference_windows"
         case elapsedS = "elapsed_s"
         case whoopPending = "whoop_pending"
     }
@@ -462,17 +464,29 @@ struct PFWorkoutCharts: Decodable {
         return spans
     }
 
+    private var displayedWindows: [Window?] {
+        if let windows, !windows.isEmpty { return windows }
+        return referenceWindows ?? []
+    }
+
+    /// Planned reference timing is a fallback, never evidence of performed work.
     /// Work windows with their declared source; rests stay unshaded.
     var windowSpans: [PFChartSpan] {
-        (windows ?? []).enumerated().compactMap { index, window in
-            guard let window, ["confirmed", "recorded", "estimated"].contains(window.basis ?? ""), window.kind != "rest",
+        displayedWindows.enumerated().compactMap { index, window in
+            guard let window, ["confirmed", "recorded", "estimated", "planned"].contains(window.basis ?? ""), window.kind != "rest",
                   let start = window.startS, let end = window.endS, start.isFinite, end.isFinite, end > start else { return nil }
-            return PFChartSpan(id: index, startS: start, endS: end, kind: window.kind, label: window.label, basis: window.basis)
+            let clippedStart = max(0, start)
+            let clippedEnd = elapsedS.flatMap { $0.isFinite && $0 > 0 ? min(end, $0) : nil } ?? end
+            guard clippedEnd > clippedStart else { return nil }
+            return PFChartSpan(id: index, startS: clippedStart, endS: clippedEnd, kind: window.kind, label: window.label, basis: window.basis)
         }
     }
 
     var windowBasisCaption: String? {
-        let bases = Set((windows ?? []).compactMap { $0?.basis }).intersection(["confirmed", "recorded", "estimated"])
+        if windowSpans.contains(where: { $0.basis == "planned" }) {
+            return "Dashed bands show prescribed positions from an assumed start, not detected execution."
+        }
+        let bases = Set(displayedWindows.compactMap { $0?.basis }).intersection(["confirmed", "recorded", "estimated"])
         guard !bases.isEmpty else { return nil }
         return "Shaded work blocks: " + bases.sorted().joined(separator: ", ") + " timing. Estimated timing does not confirm completion."
     }

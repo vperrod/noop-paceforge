@@ -214,20 +214,20 @@ struct PFHRByDeviceChart: View {
             ForEach(windows) { span in
                 RectangleMark(xStart: .value("Start", span.startS / 60), xEnd: .value("End", span.endS / 60),
                               yStart: .value("Low", lo), yEnd: .value("High", hi))
-                    .foregroundStyle(sectionColor(span).opacity(span.basis == "estimated" ? 0.1 : 0.2))
+                    .foregroundStyle(sectionColor(span).opacity(["estimated", "planned"].contains(span.basis ?? "") ? 0.1 : 0.2))
                     .accessibilityLabel(span.label ?? span.kind ?? "Workout section")
-                    .accessibilityValue(span.basis == "estimated" ? "Estimated timing" : span.basis == "confirmed" ? "Athlete-confirmed timing" : "Recorded timing")
+                    .accessibilityValue(span.basis == "planned" ? "Planned timing; start unconfirmed" : span.basis == "estimated" ? "Estimated timing" : span.basis == "confirmed" ? "Athlete-confirmed timing" : "Recorded timing")
                     .annotation(position: .overlay, alignment: .top, spacing: 2) {
                         if (span.endS - span.startS) / max(max(elapsedS ?? 0, marks.map(\.t).max() ?? 1), 1) >= 0.04,
                            let label = span.label {
-                            Text((span.basis == "estimated" ? "≈ " : "") + label)
+                            Text((["estimated", "planned"].contains(span.basis ?? "") ? "≈ " : "") + label)
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(StrandPalette.textPrimary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                         }
                     }
-                if span.basis == "estimated" {
+                if ["estimated", "planned"].contains(span.basis ?? "") {
                     RuleMark(x: .value("Estimated start", span.startS / 60))
                         .foregroundStyle(sectionColor(span).opacity(0.5))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 2]))
@@ -699,7 +699,9 @@ struct PFChartsProgressCard: View {
                     PFChartsLook.caption("Previous reading: \(value(previous, unit: metric.unit ?? "")). A single comparison is not a trend.")
                 }
                 progressChart(metric)
-                if metric.scope == "modality" {
+                if metric.scope == "device_estimate" {
+                    EmptyView()
+                } else if metric.scope == "modality" {
                     PFChartsLook.caption("\(metric.n ?? 0) earlier same-modality readings; varied workouts are not used as a like-for-like baseline.")
                 } else if let baseline = metric.baseline, baseline.isFinite, (metric.n ?? 0) >= 3 {
                     PFChartsLook.caption("Previous median: \(value(baseline, unit: metric.unit ?? "")) from \(metric.n ?? 0) matching readings.")
@@ -709,7 +711,7 @@ struct PFChartsProgressCard: View {
                 if let recent = metric.recent, recent.isFinite, let prior = metric.prior, prior.isFinite,
                    (metric.recentN ?? 0) >= 3, (metric.priorN ?? 0) >= 3 {
                     PFChartsLook.caption("Last 28 days: \(value(recent, unit: metric.unit ?? "")); previous 28: \(value(prior, unit: metric.unit ?? "")) (\(metric.recentN ?? 0) and \(metric.priorN ?? 0) readings).")
-                } else {
+                } else if metric.scope != "device_estimate" {
                     PFChartsLook.caption("Not enough matching readings for a four-week performance trend.")
                 }
                 PFChartsLook.caption(metric.scopeNote ?? "Matching written protocols and surface/incline only. These are differences, not proof of improvement: effort, conditions and recovery method still matter.")
@@ -723,9 +725,9 @@ struct PFChartsProgressCard: View {
     private func progressChart(_ metric: PFWorkoutCharts.ProgressMetric) -> some View {
         Chart {
             ForEach(Array(metric.points.enumerated()), id: \.offset) { _, point in
-                LineMark(x: .value("Workout date", Date(timeIntervalSince1970: point.t)), y: .value("Reading", point.v))
+                LineMark(x: .value(metric.scope == "device_estimate" ? "Measurement date" : "Workout date", Date(timeIntervalSince1970: point.t)), y: .value("Reading", point.v))
                     .foregroundStyle(StrandPalette.accent)
-                PointMark(x: .value("Workout date", Date(timeIntervalSince1970: point.t)), y: .value("Reading", point.v))
+                PointMark(x: .value(metric.scope == "device_estimate" ? "Measurement date" : "Workout date", Date(timeIntervalSince1970: point.t)), y: .value("Reading", point.v))
                     .foregroundStyle(StrandPalette.accent)
             }
             if let baseline = metric.baseline, baseline.isFinite, (metric.n ?? 0) >= 3 {
