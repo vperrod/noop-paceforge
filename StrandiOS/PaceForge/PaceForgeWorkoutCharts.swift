@@ -767,7 +767,7 @@ struct PFChartsTrainingWeeksCard: View {
                     PFChartsLook.caption("\(week.from ?? "") – \(week.through ?? "")")
                 }
             }
-            PFChartsLook.caption("Equal rolling 7-day windows ending with this recording. Garmin-recorded time may omit earlier work. More training time alone is not performance improvement.")
+            PFChartsLook.caption("Equal rolling 7-day windows ending with this activity record. Recorded or reported time may omit earlier work. More training time alone is not performance improvement.")
         }
         .containerIdentifier("pf-charts-training-weeks")
     }
