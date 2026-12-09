@@ -78,6 +78,27 @@ final class WorkoutStoryUITests: XCTestCase {
             }
             files["data/activities.json"] = activities
         }
+        if chartVariant == "pacing-review" || chartVariant == "pending-evidence" {
+            let key = "api/workout-story?activity_id=9000000001"
+            var story = try XCTUnwrap(files[key] as? [String: Any])
+            story["shared_review"] = true
+            if chartVariant == "pending-evidence" {
+                story["coaching_status"] = "waiting"
+                story["pending_evidence"] = "You reported higher loading on the trap bar."
+            } else {
+                story["coaching_status"] = "ready"
+                story["coaching_units"] = [["id": "p1", "name": "Work interval"]]
+                story["reading"] = ["assessment_kind": "recorded_pacing", "structured": [
+                    "summary": "The pace review compares supported work paces with the written range.",
+                    "wentWell": ["Athlete-reported pace stayed in range."], "workOn": [String](),
+                    "nextTime": ["Follow the written pace."], "improve": "Finish with the written reserve.",
+                    "reasoning": "Pace and interval timing carry separate evidence.",
+                    "comparison": "Consider this a reference for a comparable run.",
+                    "exercise_assessments": [["id": "p1", "verdict": "maintained",
+                                              "assessment": "Athlete-reported pace was in range."]]]]
+            }
+            files[key] = story
+        }
         files[chartsKey] = charts
         if correction {
             let key = "api/workout-story?activity_id=9000000001"
@@ -126,6 +147,22 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(reveal(row, in: app, maxSwipes: 60), "The finished session \(session) should be a row on the Week page.")
         row.tap()
         XCTAssertTrue(app.element("pf-results-sheet").waitForExistence(timeout: 30), "A done session should open its results.")
+    }
+
+    func testWorkoutPacingIsIdentifiedAsEvidenceReview() throws {
+        let app = try launch(chartVariant: "pacing-review")
+        openResults(of: "s-mon", in: app)
+        XCTAssertTrue(reveal(app.staticTexts["Workout pacing"], in: app))
+        XCTAssertTrue(app.element("pf-coach-assessment").exists)
+        XCTAssertFalse(app.element("pf-coach-pending").exists)
+    }
+
+    func testPendingCoachShowsSourceEvidenceWithoutReadyAssessment() throws {
+        let app = try launch(chartVariant: "pending-evidence")
+        openResults(of: "s-mon", in: app)
+        XCTAssertTrue(reveal(app.element("pf-coach-pending"), in: app))
+        XCTAssertTrue(reveal(app.staticTexts["You reported higher loading on the trap bar."], in: app))
+        XCTAssertFalse(app.element("pf-coach-assessment").exists)
     }
 
     func testEarlierSessionStartRejectsInvalidMinutesAndCanResetAndSave() throws {

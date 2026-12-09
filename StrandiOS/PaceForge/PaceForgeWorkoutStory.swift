@@ -107,6 +107,8 @@ struct PFWorkoutStory {
     var coaching: PFWorkoutCoachAssessment? = nil
     var coachingStatus: String? = nil
     var hasStructuredCoaching = false
+    var assessmentKind: String? = nil
+    var pendingEvidence: String? = nil
     let correction: PFWorkoutCorrection?
     let sharedReview: Bool
 
@@ -186,6 +188,8 @@ struct PFWorkoutStory {
             coaching: PFWorkoutCoachAssessment(j["reading"]["structured"], names: names),
             coachingStatus: j["coaching_status"].text,
             hasStructuredCoaching: j["reading"]["structured"].exists,
+            assessmentKind: j["reading"]["assessment_kind"].text,
+            pendingEvidence: j["pending_evidence"].text,
             correction: PFWorkoutCorrection(j["correction"]),
             sharedReview: j["shared_review"].bool == true)
     }
@@ -339,6 +343,9 @@ struct PFCoachVerdictCard: View {
                 VStack(alignment: .leading, spacing: 10) {
                     PFParagraph(pendingText)
                         .accessibilityIdentifier("pf-coach-pending")
+                    if let evidence = story?.pendingEvidence {
+                        PFParagraph(evidence)
+                    }
                     if hasFullReview {
                         toggle
                         if isOpen { fullReview }
@@ -347,7 +354,7 @@ struct PFCoachVerdictCard: View {
             }
             .containerIdentifier("pf-coach-analysis")
         } else if let coaching = story?.readyCoaching {
-            PFCard("AI coach review", icon: "sparkles") {
+            PFCard(reviewTitle, icon: "sparkles") {
                 VStack(alignment: .leading, spacing: 12) {
                     PFStructuredCoachAssessment(review: coaching, strength: story?.kind == "strength")
                     if hasFullReview {
@@ -380,6 +387,16 @@ struct PFCoachVerdictCard: View {
                 }
             }
             .containerIdentifier("pf-coach-analysis")
+        }
+    }
+
+    private var reviewTitle: String {
+        switch story?.assessmentKind {
+        case "prescription_only": return "Workout practice"
+        case "recording_only": return "Workout record"
+        case "recorded_pacing": return "Workout pacing"
+        case "athlete_report": return "Reported workout"
+        default: return "AI coach review"
         }
     }
 
@@ -618,7 +635,7 @@ struct PFStructuredCoachAssessment: View {
                 HStack(alignment: .top, spacing: 14) { feedback }
                 HStack(alignment: .top, spacing: 14) { actions }
             }
-            DisclosureGroup("Why the coach reads it this way", isExpanded: $showsReasoning) {
+            DisclosureGroup("Evidence and interpretation", isExpanded: $showsReasoning) {
                 VStack(alignment: .leading, spacing: 10) {
                     PFParagraph(review.reasoning)
                     PFParagraph(review.comparison)
