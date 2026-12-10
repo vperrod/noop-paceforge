@@ -449,8 +449,11 @@ struct PFMuscleFatigueOverviewCard: View {
         Group {
             if let map = store.muscleMap, !map.muscles.isEmpty {
                 let sorted = map.muscles.values.sorted { ($0.fatiguePct ?? 0) > ($1.fatiguePct ?? 0) }
+                let intensities = Dictionary(uniqueKeysWithValues: map.muscles.map { ($0.key, $0.value.fatiguePct ?? 0) })
                 PFCard("14-muscle fatigue & recovery", icon: "figure.stand") {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        PFAnatomicalBodyFigureView(intensities: intensities)
+                        Divider().overlay(StrandPalette.hairline)
                         ForEach(sorted.prefix(8)) { m in
                             let fat = m.fatiguePct ?? 0
                             let col: Color = fat >= 70 ? PFColor.critical : (fat >= 40 ? PFColor.warning : PFColor.positive)

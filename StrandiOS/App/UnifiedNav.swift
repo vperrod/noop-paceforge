@@ -21,6 +21,7 @@ enum UnifiedNav {
     static let planTab = 1
     static let trainTab = 2
     static let healthTab = 3
+    static let journalTab = 4
 
     /// Called from the app's init. The tabs keep their chips between launches, so there is nothing to reset: only the keys of the two
     /// switches that are gone are removed, so a stored value does not outlive the code that read it.
@@ -37,6 +38,7 @@ enum UnifiedNav {
         LookTabItem(id: "plan", title: "Plan", symbol: "calendar"),
         LookTabItem(id: "train", title: "Train", symbol: "figure.run"),
         LookTabItem(id: "health", title: "Health", symbol: "heart.text.square"),
+        LookTabItem(id: "journal", title: "Journal", symbol: "book.pages"),
     ]
 
     /// Where an old PaceForge link (widget, notification, `noop://paceforge/...`, the Home Screen menu) lands.

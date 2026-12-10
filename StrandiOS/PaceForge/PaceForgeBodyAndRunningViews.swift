@@ -1,0 +1,500 @@
+#if os(iOS)
+import SwiftUI
+import StrandDesign
+
+// MARK: - Top-Level Journal Tab Host (M01 + M02)
+
+struct PFJournalTabHostView: View {
+    var body: some View {
+        ScreenScaffold(title: "Journal",
+                       onRefresh: {
+            await PFDynamicJournalStore.shared.refresh()
+            await PFUnified.model.refresh()
+        }, lazy: true, topBackground: liquidScaffoldSky()) {
+            HealthJournalChip()
+                .environment(\.screenScaffoldEmbedded, true)
+        }
+        .containerIdentifier("journal-tab-host")
+    }
+}
+
+// MARK: - M04: Sculpted Front + Back 14-Muscle Anatomical Body Figure
+
+struct PFAnatomicalBodyFigureView: View {
+    /// Map of canonical muscle id (e.g. "quads", "glutes", "lats", "chest", "shoulders", "biceps", "triceps",
+    /// "forearms", "core", "lower_back", "hamstrings", "calves", "hip_flexors", "traps") -> 0...100 intensity.
+    let intensities: [String: Double]
+    var caption: String = "Front & Back Body Impact"
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                figurePanel(title: "FRONT", isFront: true)
+                figurePanel(title: "BACK", isFront: false)
+            }
+            HStack(spacing: 12) {
+                legendDot("Fresh", color: Color(white: 0.25))
+                legendDot("Light", color: PFColor.sky)
+                legendDot("Moderate", color: PFColor.warning)
+                legendDot("High", color: PFColor.critical)
+            }
+            .font(StrandFont.caption)
+            .foregroundStyle(StrandPalette.textTertiary)
+        }
+    }
+
+    private func legendDot(_ label: String, color: Color) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(label)
+        }
+    }
+
+    private func heatColor(_ id: String) -> Color {
+        let v = intensities[id] ?? 0
+        if v >= 70 { return PFColor.critical.opacity(0.92) }
+        if v >= 40 { return PFColor.warning.opacity(0.88) }
+        if v >= 15 { return PFColor.sky.opacity(0.82) }
+        return Color.white.opacity(0.14)
+    }
+
+    private func figurePanel(title: String, isFront: Bool) -> some View {
+        VStack(spacing: 4) {
+            Text(title)
+                .font(StrandFont.caption.weight(.bold))
+                .foregroundStyle(StrandPalette.textTertiary)
+            Canvas { ctx, size in
+                let w = size.width
+                let h = size.height
+                let cx = w * 0.5
+
+                func drawOval(_ x: CGFloat, _ y: CGFloat, _ rw: CGFloat, _ rh: CGFloat, _ color: Color) {
+                    let rect = CGRect(x: x - rw / 2, y: y - rh / 2, width: rw, height: rh)
+                    ctx.fill(Path(ellipseIn: rect), with: .color(color))
+                }
+                func drawPill(_ x: CGFloat, _ y: CGFloat, _ rw: CGFloat, _ rh: CGFloat, _ color: Color) {
+                    let rect = CGRect(x: x - rw / 2, y: y - rh / 2, width: rw, height: rh)
+                    ctx.fill(Path(roundedRect: rect, cornerRadius: min(rw, rh) * 0.45), with: .color(color))
+                }
+
+                // Base silhouette: head & neck
+                let baseCol = Color.white.opacity(0.10)
+                drawOval(cx, h * 0.08, w * 0.16, h * 0.10, baseCol)
+                drawPill(cx, h * 0.145, w * 0.09, h * 0.04, baseCol)
+
+                if isFront {
+                    // Shoulders (delts)
+                    drawOval(cx - w * 0.21, h * 0.21, w * 0.13, h * 0.08, heatColor("shoulders"))
+                    drawOval(cx + w * 0.21, h * 0.21, w * 0.13, h * 0.08, heatColor("shoulders"))
+                    // Chest (pecs)
+                    drawPill(cx - w * 0.09, h * 0.24, w * 0.15, h * 0.09, heatColor("chest"))
+                    drawPill(cx + w * 0.09, h * 0.24, w * 0.15, h * 0.09, heatColor("chest"))
+                    // Biceps
+                    drawPill(cx - w * 0.25, h * 0.31, w * 0.08, h * 0.12, heatColor("biceps"))
+                    drawPill(cx + w * 0.25, h * 0.31, w * 0.08, h * 0.12, heatColor("biceps"))
+                    // Forearms
+                    drawPill(cx - w * 0.28, h * 0.44, w * 0.07, h * 0.13, heatColor("forearms"))
+                    drawPill(cx + w * 0.28, h * 0.44, w * 0.07, h * 0.13, heatColor("forearms"))
+                    // Core / Abs
+                    drawPill(cx, h * 0.36, w * 0.18, h * 0.16, heatColor("core"))
+                    // Hip flexors
+                    drawPill(cx - w * 0.09, h * 0.48, w * 0.11, h * 0.07, heatColor("hip_flexors"))
+                    drawPill(cx + w * 0.09, h * 0.48, w * 0.11, h * 0.07, heatColor("hip_flexors"))
+                    // Quads
+                    drawPill(cx - w * 0.11, h * 0.62, w * 0.13, h * 0.21, heatColor("quads"))
+                    drawPill(cx + w * 0.11, h * 0.62, w * 0.13, h * 0.21, heatColor("quads"))
+                    // Calves / shins
+                    drawPill(cx - w * 0.11, h * 0.84, w * 0.09, h * 0.19, heatColor("calves"))
+                    drawPill(cx + w * 0.11, h * 0.84, w * 0.09, h * 0.19, heatColor("calves"))
+                } else {
+                    // Traps / Upper back
+                    drawPill(cx, h * 0.19, w * 0.22, h * 0.08, heatColor("traps"))
+                    // Rear delts / shoulders
+                    drawOval(cx - w * 0.21, h * 0.21, w * 0.12, h * 0.08, heatColor("shoulders"))
+                    drawOval(cx + w * 0.21, h * 0.21, w * 0.12, h * 0.08, heatColor("shoulders"))
+                    // Lats
+                    drawPill(cx - w * 0.10, h * 0.29, w * 0.14, h * 0.13, heatColor("lats"))
+                    drawPill(cx + w * 0.10, h * 0.29, w * 0.14, h * 0.13, heatColor("lats"))
+                    // Triceps
+                    drawPill(cx - w * 0.25, h * 0.31, w * 0.08, h * 0.12, heatColor("triceps"))
+                    drawPill(cx + w * 0.25, h * 0.31, w * 0.08, h * 0.12, heatColor("triceps"))
+                    // Forearms
+                    drawPill(cx - w * 0.28, h * 0.44, w * 0.07, h * 0.13, heatColor("forearms"))
+                    drawPill(cx + w * 0.28, h * 0.44, w * 0.07, h * 0.13, heatColor("forearms"))
+                    // Lower back
+                    drawPill(cx, h * 0.40, w * 0.17, h * 0.10, heatColor("lower_back"))
+                    // Glutes
+                    drawOval(cx - w * 0.10, h * 0.51, w * 0.14, h * 0.11, heatColor("glutes"))
+                    drawOval(cx + w * 0.10, h * 0.51, w * 0.14, h * 0.11, heatColor("glutes"))
+                    // Hamstrings
+                    drawPill(cx - w * 0.11, h * 0.65, w * 0.12, h * 0.19, heatColor("hamstrings"))
+                    drawPill(cx + w * 0.11, h * 0.65, w * 0.12, h * 0.19, heatColor("hamstrings"))
+                    // Calves
+                    drawPill(cx - w * 0.11, h * 0.85, w * 0.10, h * 0.18, heatColor("calves"))
+                    drawPill(cx + w * 0.11, h * 0.85, w * 0.10, h * 0.18, heatColor("calves"))
+                }
+            }
+            .frame(height: 188)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(StrandPalette.hairline.opacity(0.22)))
+        }
+    }
+}
+
+// MARK: - M04: Per-Activity Body Impact Card on Completed Workouts
+
+struct PFWorkoutMusclesDoc: Decodable {
+    struct ImpactItem: Decodable, Identifiable {
+        var id: String { muscleId ?? label ?? UUID().uuidString }
+        let muscleId: String?
+        let label: String?
+        let sets: Double?
+        let level: String?
+        let impactPct: Double?
+        let fatigueAfterPct: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case muscleId = "id"
+            case label, sets, level
+            case impactPct = "impact_pct"
+            case fatigueAfterPct = "fatigue_after_pct"
+        }
+    }
+
+    let available: Bool
+    let source: String?
+    let totalSets: Double?
+    let impact: [ImpactItem]
+
+    enum CodingKeys: String, CodingKey {
+        case available, source, impact
+        case totalSets = "total_sets"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        available = (try? c.decode(Bool.self, forKey: .available)) ?? false
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+        totalSets = try c.decodeIfPresent(Double.self, forKey: .totalSets)
+        impact = (try? c.decode([ImpactItem].self, forKey: .impact)) ?? []
+    }
+}
+
+struct PFWorkoutBodyImpactCard: View {
+    let activityID: String
+    @State private var doc: PFWorkoutMusclesDoc?
+
+    var body: some View {
+        Group {
+            if let doc, doc.available, !doc.impact.isEmpty {
+                let intensities = Dictionary(uniqueKeysWithValues: doc.impact.compactMap { item -> (String, Double)? in
+                    guard let mid = item.muscleId else { return nil }
+                    let val = item.impactPct ?? (item.level == "HIGH" ? 85 : (item.level == "MODERATE" ? 55 : 25))
+                    return (mid, val)
+                })
+                PFCard("Body impact & muscle load", icon: "figure.stand") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        PFAnatomicalBodyFigureView(intensities: intensities)
+                        Divider().overlay(StrandPalette.hairline)
+                        ForEach(doc.impact.prefix(8)) { item in
+                            let lvl = (item.level ?? "").uppercased()
+                            let col: Color = lvl == "HIGH" ? PFColor.critical : (lvl == "MODERATE" ? PFColor.warning : PFColor.sky)
+                            HStack {
+                                Text(item.label ?? item.id)
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                Spacer()
+                                if let sets = item.sets {
+                                    Text(String(format: "%.1f sets", sets))
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textTertiary)
+                                }
+                                Text(lvl.isEmpty ? "ACTIVE" : lvl)
+                                    .font(StrandFont.caption.weight(.bold))
+                                    .foregroundStyle(col)
+                                    .frame(width: 72, alignment: .trailing)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-workout-body-impact")
+            }
+        }
+        .task(id: activityID) {
+            let q = activityID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? activityID
+            let res = await PFAPI.fetchDoc("api/workout-muscles?activity_id=\(q)")
+            if let data = res.data {
+                doc = try? JSONDecoder().decode(PFWorkoutMusclesDoc.self, from: data)
+            }
+        }
+    }
+}
+
+// MARK: - M05: Running Analytics (Pa:Hr, GAP, Rep EF, Best Segments) & Exclude Toggle
+
+struct PFWorkoutRunningAnalyticsDoc: Decodable {
+    struct SteadyBlock: Decodable {
+        let paHrPct: Double?
+        let ef: Double?
+        let grade: String?
+        let excludedNote: String?
+
+        enum CodingKeys: String, CodingKey {
+            case ef, grade
+            case paHrPct = "pa_hr_pct"
+            case excludedNote = "excluded_note"
+        }
+    }
+    struct GapSummary: Decodable {
+        let avgGapSecPerKm: Double?
+        let avgRawSecPerKm: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case avgGapSecPerKm = "avg_gap_sec_per_km"
+            case avgRawSecPerKm = "avg_raw_sec_per_km"
+        }
+    }
+    struct BestSeg: Decodable, Identifiable {
+        var id: String { label }
+        let label: String
+        let paceSecPerKm: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case label
+            case paceSecPerKm = "pace_sec_per_km"
+        }
+    }
+    struct AnalyticsBlock: Decodable {
+        let steadyBlock: SteadyBlock?
+        let gap: GapSummary?
+        let bestSegments: [BestSeg]
+
+        enum CodingKeys: String, CodingKey {
+            case gap
+            case steadyBlock = "steady_block"
+            case bestSegments = "best_segments"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            steadyBlock = try c.decodeIfPresent(SteadyBlock.self, forKey: .steadyBlock)
+            gap = try c.decodeIfPresent(GapSummary.self, forKey: .gap)
+            bestSegments = (try? c.decode([BestSeg].self, forKey: .bestSegments)) ?? []
+        }
+    }
+    let analytics: AnalyticsBlock?
+    let excluded: Bool?
+}
+
+struct PFWorkoutRunningAnalyticsCard: View {
+    let activityID: String
+    @State private var doc: PFWorkoutRunningAnalyticsDoc?
+    @State private var isExcluded = false
+    @State private var isToggling = false
+
+    var body: some View {
+        Group {
+            if let a = doc?.analytics, (a.steadyBlock != nil || a.gap != nil || !a.bestSegments.isEmpty) {
+                PFCard("Running analytics & trend control", icon: "waveform.path.ecg") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let sb = a.steadyBlock {
+                            HStack(spacing: 12) {
+                                if let pahr = sb.paHrPct {
+                                    metricPill("Steady Pa:Hr", value: String(format: "%.1f%%", pahr), color: pahr <= 5 ? PFColor.positive : PFColor.warning)
+                                }
+                                if let ef = sb.ef {
+                                    metricPill("Efficiency (EF)", value: String(format: "%.2f", ef), color: PFColor.sky)
+                                }
+                            }
+                            if let note = sb.excludedNote, !note.isEmpty {
+                                Text(note).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                            }
+                        }
+
+                        if let gap = a.gap, let gSec = gap.avgGapSecPerKm {
+                            HStack {
+                                Text("Grade-Adjusted Pace (GAP)").font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                                Spacer()
+                                Text(fmtPaceSec(gSec)).font(StrandFont.caption.weight(.bold)).foregroundStyle(PFColor.positive)
+                            }
+                        }
+
+                        if !a.bestSegments.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(a.bestSegments) { seg in
+                                        if let p = seg.paceSecPerKm {
+                                            VStack(spacing: 2) {
+                                                Text(seg.label).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                                                Text(fmtPaceSec(p)).font(StrandFont.caption.weight(.bold)).foregroundStyle(StrandPalette.textPrimary)
+                                            }
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.35)))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Divider().overlay(StrandPalette.hairline)
+
+                        Toggle(isOn: Binding(
+                            get: { isExcluded },
+                            set: { newVal in
+                                isExcluded = newVal
+                                Task { await toggleExclude(newVal) }
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Exclude from fitness trend").font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textPrimary)
+                                Text("Keeps noisy/compromised sessions out of aerobic trend curves").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                            }
+                        }
+                        .disabled(isToggling)
+                    }
+                }
+                .accessibilityIdentifier("pf-workout-running-analytics")
+            }
+        }
+        .task(id: activityID) {
+            let q = activityID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? activityID
+            let res = await PFAPI.fetchDoc("api/workout-charts?activity_id=\(q)")
+            if let data = res.data, let parsed = try? JSONDecoder().decode(PFWorkoutRunningAnalyticsDoc.self, from: data) {
+                doc = parsed
+                isExcluded = parsed.excluded ?? false
+            }
+        }
+    }
+
+    private func toggleExclude(_ excluded: Bool) async {
+        isToggling = true
+        defer { isToggling = false }
+        _ = try? await SelfHostedPushClient.paceForgePostReturningStatus(
+            "api/workout-exclude",
+            body: ["activity_id": activityID, "excluded": excluded]
+        )
+    }
+
+    private func fmtPaceSec(_ sec: Double) -> String {
+        let s = max(0, Int(sec.rounded()))
+        return String(format: "%d:%02d/km", s / 60, s % 60)
+    }
+
+    private func metricPill(_ title: String, value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+            Text(value).font(StrandFont.headline).foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.35)))
+    }
+}
+
+// MARK: - M05: Shoe & Gear Rotation (GET/POST api/gear)
+
+struct PFGearDoc: Decodable {
+    struct Shoe: Decodable, Identifiable {
+        let id: String
+        let name: String
+        let role: String?
+        let km: Double?
+        let totalKm: Double?
+        let maxKm: Double?
+        let autoRunKm: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case id, name, role, km
+            case totalKm = "total_km"
+            case maxKm = "max_km"
+            case autoRunKm = "auto_run_km"
+        }
+    }
+    let shoes: [Shoe]
+}
+
+struct PFGearRotationCard: View {
+    @State private var shoes: [PFGearDoc.Shoe] = []
+    @State private var newName = ""
+    @State private var newKm = ""
+    @State private var isSaving = false
+
+    var body: some View {
+        PFCard("Shoe & gear rotation", icon: "shoeprints.fill") {
+            VStack(alignment: .leading, spacing: 10) {
+                if shoes.isEmpty {
+                    Text("No shoes tracked yet — add your daily trainer or race shoe below.")
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                } else {
+                    ForEach(shoes) { shoe in
+                        let km = shoe.totalKm ?? shoe.km ?? 0
+                        let maxKm = shoe.maxKm ?? 600
+                        let pct = min(1.0, max(0.0, km / max(1, maxKm)))
+                        let col: Color = pct >= 0.85 ? PFColor.critical : (pct >= 0.65 ? PFColor.warning : PFColor.positive)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(shoe.name).font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textPrimary)
+                                Spacer()
+                                Text("\(Int(km.rounded()))/\(Int(maxKm.rounded())) km")
+                                    .font(StrandFont.caption.weight(.bold))
+                                    .foregroundStyle(col)
+                                Button("+10k") {
+                                    Task { await postGear(["action": "add_km", "id": shoe.id, "delta_km": 10]) }
+                                }
+                                .font(StrandFont.caption.weight(.semibold))
+                                .buttonStyle(.bordered)
+                            }
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(StrandPalette.hairline)
+                                    Capsule().fill(col).frame(width: max(4, geo.size.width * CGFloat(pct)))
+                                }
+                            }
+                            .frame(height: 6)
+                        }
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    TextField("Add shoe (e.g. Alphafly 3)", text: $newName)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("km", text: $newKm)
+                        .keyboardType(.decimalPad)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 64)
+                    Button("Add") {
+                        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !name.isEmpty else { return }
+                        let km = Double(newKm) ?? 0
+                        Task {
+                            await postGear(["action": "add", "name": name, "km": km])
+                            newName = ""
+                            newKm = ""
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isSaving)
+                }
+            }
+        }
+        .accessibilityIdentifier("pf-gear-rotation-card")
+        .task { await loadGear() }
+    }
+
+    private func loadGear() async {
+        let res = await PFAPI.fetchDoc("api/gear")
+        if let data = res.data, let parsed = try? JSONDecoder().decode(PFGearDoc.self, from: data) {
+            shoes = parsed.shoes
+        }
+    }
+
+    private func postGear(_ body: [String: Any]) async {
+        isSaving = true
+        defer { isSaving = false }
+        _ = try? await SelfHostedPushClient.paceForgePostReturningStatus("api/gear", body: body)
+        await loadGear()
+    }
+}
+#endif

@@ -204,6 +204,10 @@ struct PFResultsSheet: View {
                 await reloadWorkoutEvidence(id)
             } }
         if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .details) }
+        if let id = activeActivityID {
+            PFWorkoutBodyImpactCard(activityID: id)
+            if race == nil { PFWorkoutRunningAnalyticsCard(activityID: id) }
+        }
         if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
         if let strapRow { PFStrapRecordingRow(row: strapRow) }
         if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
