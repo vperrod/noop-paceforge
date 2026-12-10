@@ -169,8 +169,11 @@ private struct CoachReadChip: View {
 
 private struct CoachAskChip: View {
     var body: some View {
-        PFSnapshotHost(content: { snapshot in AnyView(PFCoachComposer(snapshot: snapshot)) })
-            .containerIdentifier("coach-chip-content-ask")
+        VStack(alignment: .leading, spacing: 14) {
+            PFEquipmentWorkoutBuilderCard()
+            PFSnapshotHost(content: { snapshot in AnyView(PFCoachComposer(snapshot: snapshot)) })
+        }
+        .containerIdentifier("coach-chip-content-ask")
     }
 }
 

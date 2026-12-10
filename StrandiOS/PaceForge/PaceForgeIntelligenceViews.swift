@@ -1,0 +1,742 @@
+#if os(iOS)
+import SwiftUI
+import StrandDesign
+
+// MARK: - Formatting Helpers
+
+private func pfFmtClock(_ sec: Int?) -> String {
+    guard let sec else { return "—" }
+    let s = max(0, sec)
+    return String(format: "%d:%02d", s / 60, s % 60)
+}
+
+private func pfFmtHms(_ sec: Int?) -> String {
+    guard let sec else { return "—" }
+    let s = max(0, sec)
+    let h = s / 3600
+    let m = (s % 3600) / 60
+    let r = s % 60
+    return h > 0 ? String(format: "%d:%02d:%02d", h, m, r) : String(format: "%d:%02d", m, r)
+}
+
+private func pfFmtPace(_ secPerKm: Double) -> String {
+    let s = max(0, Int(secPerKm.rounded()))
+    return String(format: "%d:%02d/km", s / 60, s % 60)
+}
+
+// MARK: - 1. Today: Calm Symptom Radar + Bilateral Fatigue (M03, M08)
+
+struct PFSymptomAndBilateralCard: View {
+    @ObservedObject private var store = PFIntelligenceStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let radar = store.doc?.symptomRadar, radar.available {
+                let status = radar.status ?? "normal"
+                let tint: Color = status == "alert" ? PFColor.critical : (status == "watch" ? PFColor.warning : PFColor.positive)
+                let badge = status == "normal" ? "Symptom Radar · Clear" : (status == "watch" ? "Symptom Radar · Watch" : "Symptom Radar · Alert")
+                HStack(alignment: .top, spacing: 10) {
+                    Circle().fill(tint).frame(width: 9, height: 9).padding(.top, 5)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(badge)
+                            .font(StrandFont.caption.weight(.semibold))
+                            .foregroundStyle(tint)
+                        if let headline = radar.headline, !headline.isEmpty {
+                            Text(headline)
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    if let inR = radar.inRangeCount, let tot = radar.totalCount {
+                        Text("\(inR)/\(tot)")
+                            .font(StrandFont.caption.weight(.semibold))
+                            .foregroundStyle(StrandPalette.textTertiary)
+                    }
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+                .accessibilityIdentifier("pf-symptom-radar")
+            }
+
+            if let bilat = store.doc?.bilateralFatigue {
+                PFCard("Bilateral readiness", icon: "figure.strengthtraining.traditional") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !bilat.systemic.isEmpty {
+                            HStack(spacing: 8) {
+                                ForEach(bilat.systemic) { item in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.source)
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textTertiary)
+                                        Text(item.value)
+                                            .font(StrandFont.headline)
+                                            .foregroundStyle(StrandPalette.textPrimary)
+                                        if let lbl = item.label {
+                                            Text(lbl)
+                                                .font(StrandFont.caption)
+                                                .foregroundStyle(StrandPalette.textSecondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(10)
+                                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.35)))
+                                }
+                            }
+                        }
+                        if let local = bilat.local {
+                            HStack(spacing: 8) {
+                                muscleRecoveryTile("Lower Body", pct: local.lowerBodyRecoveryPct)
+                                muscleRecoveryTile("Upper Body", pct: local.upperBodyRecoveryPct)
+                            }
+                            if !local.mostFatigued.isEmpty {
+                                Text("Most fatigued: " + local.mostFatigued.map { "\($0.label) \(Int($0.fatiguePct.rounded()))%" }.joined(separator: " · "))
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(PFColor.warning)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-bilateral-fatigue")
+            }
+        }
+        .task {
+            if store.doc == nil { await store.refresh() }
+        }
+    }
+
+    private func muscleRecoveryTile(_ title: String, pct: Double?) -> some View {
+        let val = pct ?? 100
+        let col: Color = val < 40 ? PFColor.critical : (val < 70 ? PFColor.warning : PFColor.positive)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(StrandFont.caption)
+                .foregroundStyle(StrandPalette.textTertiary)
+            Text(pct != nil ? "\(Int(val.rounded()))% rec" : "—")
+                .font(StrandFont.headline)
+                .foregroundStyle(col)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.35)))
+    }
+}
+
+// MARK: - 2. Plan: Concurrent Training Conflict Warnings (M03)
+
+struct PFPlanConflictsBanner: View {
+    @ObservedObject private var store = PFIntelligenceStore.shared
+
+    var body: some View {
+        Group {
+            if let conflicts = store.doc?.conflicts, !conflicts.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(conflicts) { c in
+                        let isHigh = c.severity == "high"
+                        let tint = isHigh ? PFColor.critical : PFColor.warning
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(tint)
+                                Text("Conflict · \(c.session ?? "Upcoming session")")
+                                    .font(StrandFont.subhead.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                Spacer()
+                                if !c.muscles.isEmpty {
+                                    Text(c.muscles.joined(separator: " · "))
+                                        .font(StrandFont.caption.weight(.semibold))
+                                        .foregroundStyle(tint)
+                                }
+                            }
+                            if let msg = c.message {
+                                Text(msg)
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            if let sug = c.suggestion {
+                                Text("Coach: \(sug)")
+                                    .font(StrandFont.caption.weight(.medium))
+                                    .foregroundStyle(PFColor.positive)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous)
+                                .fill(tint.opacity(0.10))
+                                .overlay(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).stroke(tint.opacity(0.35), lineWidth: 1))
+                        )
+                    }
+                }
+                .accessibilityIdentifier("pf-plan-conflicts")
+            }
+        }
+        .task {
+            if store.doc == nil { await store.refresh() }
+        }
+    }
+}
+
+// MARK: - 3. Journal: Event-Driven Dynamic AI Journal (M02)
+
+struct PFDynamicJournalSection: View {
+    @ObservedObject private var store = PFDynamicJournalStore.shared
+    @State private var noteDrafts: [String: String] = [:]
+    @State private var showRetired = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let doc = store.doc {
+                // Tier 1: Instant Daily Synthesis
+                if let synth = doc.dailySynthesis {
+                    PFCard("Instant daily synthesis", icon: "sparkles") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(synth.headline ?? "Tap 1–2 quick answers below")
+                                .font(StrandFont.subhead.weight(.semibold))
+                                .foregroundStyle(StrandPalette.textPrimary)
+                            if let text = synth.text, !text.isEmpty {
+                                Text(text)
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("pf-dynamic-journal-synthesis")
+                }
+
+                // Today's Contextual Prompts
+                PFCard("Today's contextual questions", icon: "text.bubble.fill") {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(doc.prompts) { item in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(item.title ?? "Check-in")
+                                        .font(StrandFont.subhead.weight(.semibold))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                    Spacer()
+                                    Text(item.answer != nil ? "Logged ✓" : (item.signal ?? "context"))
+                                        .font(StrandFont.caption.weight(.semibold))
+                                        .foregroundStyle(item.answer != nil ? PFColor.positive : StrandPalette.textTertiary)
+                                }
+                                if let q = item.prompt {
+                                    Text(q)
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                if let why = item.whyAsked, !why.isEmpty {
+                                    Text("Why asked: \(why)")
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textTertiary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                if item.kind == "free_text" {
+                                    HStack(spacing: 8) {
+                                        TextField("Fueling, soreness, stress, travel…", text: Binding(
+                                            get: { noteDrafts[item.id] ?? item.answer ?? "" },
+                                            set: { noteDrafts[item.id] = $0 }
+                                        ))
+                                        .textFieldStyle(.roundedBorder)
+                                        Button("Save") {
+                                            let val = (noteDrafts[item.id] ?? item.answer ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                                            Task { await store.saveAnswer(id: item.id, answer: val) }
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                    }
+                                } else {
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 8) {
+                                            ForEach(item.options, id: \.self) { opt in
+                                                let selected = item.answer == opt
+                                                Button {
+                                                    Task { await store.saveAnswer(id: item.id, answer: selected ? "" : opt) }
+                                                } label: {
+                                                    Text(opt)
+                                                        .font(StrandFont.caption.weight(.semibold))
+                                                        .padding(.horizontal, 12)
+                                                        .padding(.vertical, 7)
+                                                        .background(Capsule().fill(selected ? PFColor.positive : StrandPalette.hairline.opacity(0.5)))
+                                                        .foregroundStyle(selected ? Color.black : StrandPalette.textPrimary)
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if item.id != doc.prompts.last?.id {
+                                Divider().overlay(StrandPalette.hairline)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-dynamic-journal-prompts")
+
+                // Tier 2 & Tier 3 Insights
+                if let insights = doc.insights, (!insights.confirmed.isEmpty || !insights.earlySignals.isEmpty) {
+                    PFCard("Recovery signals", icon: "chart.bar.xaxis") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(insights.confirmed.prefix(6)) { row in
+                                insightRowView(row, tag: "Confirmed")
+                            }
+                            ForEach(insights.earlySignals.prefix(6)) { row in
+                                insightRowView(row, tag: "Early")
+                            }
+                        }
+                    }
+                }
+
+                // Auto-Retired Constant Habits
+                if !doc.retiredHabits.isEmpty {
+                    DisclosureGroup("Auto-retired constant habits (\(doc.retiredHabits.count))", isExpanded: $showRetired) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(doc.retiredHabits) { h in
+                                HStack {
+                                    Text(h.label ?? h.rawId ?? "Habit")
+                                        .font(StrandFont.caption.weight(.medium))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                    Spacer()
+                                    Text(h.reason ?? "\(h.yes ?? 0) Yes / \(h.no ?? 0) No")
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textTertiary)
+                                }
+                            }
+                        }
+                        .padding(.top, 6)
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+                }
+            } else if store.isLoading {
+                ProgressView("Loading dynamic journal…")
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding()
+            } else if let err = store.errorMessage {
+                Text(err).font(StrandFont.caption).foregroundStyle(PFColor.warning)
+            }
+        }
+        .task {
+            if store.doc == nil { await store.refresh() }
+        }
+    }
+
+    private func insightRowView(_ row: PFDynamicJournalDoc.InsightRow, tag: String) -> some View {
+        let val = row.pct ?? row.diff ?? 0
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.label ?? row.behaviour ?? "Factor")
+                    .font(StrandFont.caption.weight(.semibold))
+                    .foregroundStyle(StrandPalette.textPrimary)
+                Text(row.note ?? row.detail ?? "\(row.device ?? "") \(row.measure ?? "")")
+                    .font(StrandFont.caption)
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .lineLimit(2)
+            }
+            Spacer()
+            Text(row.pct != nil || row.diff != nil ? String(format: "%+.1f%%", val) : tag)
+                .font(StrandFont.caption.weight(.bold))
+                .foregroundStyle(val >= 0 ? PFColor.positive : PFColor.warning)
+        }
+    }
+}
+
+// MARK: - 4. Health: Healthspan, Pace of Aging & Unified PR Hub (M07, M12)
+
+struct PFHealthspanAndPRsCard: View {
+    @ObservedObject private var store = PFIntelligenceStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let hs = store.doc?.healthspan, hs.available {
+                PFCard("Healthspan & pace of aging", icon: "hourglass") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline, spacing: 16) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("PaceForge Age").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                                Text(hs.bioAge != nil ? String(format: "%.1f yrs", hs.bioAge!) : "—")
+                                    .font(StrandFont.headline)
+                                    .foregroundStyle(PFColor.positive)
+                            }
+                            if let delta = hs.deltaYears {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("vs Chronological").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                                    Text(String(format: "%+.1f yrs", delta))
+                                        .font(StrandFont.subhead.weight(.bold))
+                                        .foregroundStyle(delta <= 0 ? PFColor.positive : PFColor.warning)
+                                }
+                            }
+                            Spacer()
+                            if let poa = hs.paceOfAging {
+                                Text(String(format: "%.2f×", poa))
+                                    .font(StrandFont.subhead.weight(.bold))
+                                    .foregroundStyle(PFColor.positive)
+                            }
+                        }
+                        ForEach(hs.levers) { lv in
+                            HStack {
+                                Text("\(lv.label) (\(lv.value))")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                Spacer()
+                                Text(String(format: "%+.1f yrs", lv.impactYears))
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(lv.impactYears < 0 ? PFColor.positive : (lv.impactYears > 0 ? PFColor.warning : StrandPalette.textSecondary))
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-healthspan-card")
+            }
+
+            if let pr = store.doc?.prHub, pr.available {
+                PFCard("PRs, best efforts & streak", icon: "trophy.fill") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("🔥 \(pr.streakWeeks ?? 0)-week streak")
+                                .font(StrandFont.subhead.weight(.semibold))
+                                .foregroundStyle(StrandPalette.textPrimary)
+                            Spacer()
+                            Text("\(pr.totalActivities ?? 0) workouts")
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textTertiary)
+                        }
+                        if !pr.runBests90d.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(pr.runBests90d) { b in
+                                        VStack(spacing: 2) {
+                                            Text(b.label).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                                            Text(pfFmtPace(b.paceSPerKm)).font(StrandFont.caption.weight(.bold)).foregroundStyle(StrandPalette.textPrimary)
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.35)))
+                                    }
+                                }
+                            }
+                        }
+                        if let bm = pr.benchmarks {
+                            HStack {
+                                Text("HM \(pfFmtHms(pr.hmPrognosisSec))")
+                                Spacer()
+                                Text("Row 500m \(pfFmtClock(bm.row500mSec)) · Ski \(pfFmtClock(bm.ski500mSec))")
+                            }
+                            .font(StrandFont.caption)
+                            .foregroundStyle(StrandPalette.textSecondary)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-pr-hub-card")
+            }
+        }
+        .task {
+            if store.doc == nil { await store.refresh() }
+        }
+    }
+}
+
+// MARK: - 5. Health: 14-Muscle Fatigue & Recovery Map (M04)
+
+struct PFMuscleFatigueOverviewCard: View {
+    @ObservedObject private var store = PFIntelligenceStore.shared
+
+    var body: some View {
+        Group {
+            if let map = store.muscleMap, !map.muscles.isEmpty {
+                let sorted = map.muscles.values.sorted { ($0.fatiguePct ?? 0) > ($1.fatiguePct ?? 0) }
+                PFCard("14-muscle fatigue & recovery", icon: "figure.stand") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(sorted.prefix(8)) { m in
+                            let fat = m.fatiguePct ?? 0
+                            let col: Color = fat >= 70 ? PFColor.critical : (fat >= 40 ? PFColor.warning : PFColor.positive)
+                            HStack(spacing: 8) {
+                                Text(m.label ?? m.id)
+                                    .font(StrandFont.caption.weight(.medium))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                    .frame(width: 96, alignment: .leading)
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(StrandPalette.hairline)
+                                        Capsule().fill(col).frame(width: max(4, geo.size.width * CGFloat(min(1, fat / 100))))
+                                    }
+                                }
+                                .frame(height: 7)
+                                Text("\(Int(fat.rounded()))%")
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(col)
+                                    .frame(width: 36, alignment: .trailing)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-muscle-fatigue-card")
+            }
+        }
+        .task {
+            if store.muscleMap == nil { await store.refresh() }
+        }
+    }
+}
+
+// MARK: - 6. Train → HYROX: Race Pacing Simulator (M09)
+
+struct PFHyroxPacingCard: View {
+    @ObservedObject private var store = PFIntelligenceStore.shared
+    private let divisions = ["open", "pro", "doubles"]
+
+    var body: some View {
+        Group {
+            if let hp = store.doc?.hyroxPacing, hp.available {
+                PFCard("HYROX pacing simulator", icon: "stopwatch.fill") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            ForEach(divisions, id: \.self) { div in
+                                let active = store.division == div
+                                Button {
+                                    Task { await store.refresh(division: div) }
+                                } label: {
+                                    Text(div.uppercased())
+                                        .font(StrandFont.caption.weight(.bold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Capsule().fill(active ? PFColor.positive : StrandPalette.hairline.opacity(0.5)))
+                                        .foregroundStyle(active ? Color.black : StrandPalette.textPrimary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Spacer()
+                            Text("Goal \(hp.goalTimeStr ?? "—")")
+                                .font(StrandFont.caption.weight(.semibold))
+                                .foregroundStyle(PFColor.positive)
+                        }
+
+                        Text("Past \(pfFmtHms(hp.pastTotalSec)) · Isolated RoxZone \(pfFmtClock(hp.roxzonePastSec)) → \(pfFmtClock(hp.roxzoneTargetSec))")
+                            .font(StrandFont.caption)
+                            .foregroundStyle(StrandPalette.textSecondary)
+
+                        Divider().overlay(StrandPalette.hairline)
+
+                        ForEach(hp.stationSplits.prefix(8)) { s in
+                            HStack {
+                                Text(s.label).font(StrandFont.caption).foregroundStyle(StrandPalette.textPrimary)
+                                Spacer()
+                                Text("\(pfFmtClock(s.pastSec)) → \(pfFmtClock(s.targetSec))")
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(PFColor.positive)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-hyrox-pacing-card")
+            }
+        }
+        .task {
+            if store.doc == nil { await store.refresh() }
+        }
+    }
+}
+
+// MARK: - 7. Train → Strength: Quick Set / Weight / RPE Logger + 1-Tap Swaps (M06)
+
+struct PFQuickStrengthLoggerCard: View {
+    @ObservedObject private var store = PFStrengthLogStore.shared
+    @State private var exercise = "Trap Bar Deadlift"
+    @State private var setsText = "3"
+    @State private var repsText = "8"
+    @State private var weightText = "80"
+    @State private var rpeText = "8"
+
+    var body: some View {
+        PFCard("Quick set / weight / RPE logger", icon: "dumbbell.fill") {
+            VStack(alignment: .leading, spacing: 10) {
+                TextField("Exercise", text: $exercise)
+                    .textFieldStyle(.roundedBorder)
+
+                if let alts = matchedSwaps, !alts.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            Text("Swap:").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                            ForEach(alts, id: \.self) { alt in
+                                Button {
+                                    exercise = alt
+                                } label: {
+                                    Text(alt)
+                                        .font(StrandFont.caption)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Capsule().fill(StrandPalette.hairline.opacity(0.5)))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    labeledField("Sets", text: $setsText)
+                    labeledField("Reps", text: $repsText)
+                    labeledField("kg", text: $weightText)
+                    labeledField("RPE", text: $rpeText)
+                }
+
+                HStack {
+                    Button {
+                        let ex = exercise.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !ex.isEmpty else { return }
+                        Task {
+                            await store.logSet(
+                                exercise: ex,
+                                sets: Int(setsText) ?? 3,
+                                reps: Int(repsText) ?? 8,
+                                weightKg: Double(weightText) ?? 0,
+                                rpe: Double(rpeText)
+                            )
+                        }
+                    } label: {
+                        Text(store.isSaving ? "Saving…" : "Log set")
+                            .font(StrandFont.caption.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(store.isSaving)
+                }
+
+                if let msg = store.statusMessage {
+                    Text(msg).font(StrandFont.caption).foregroundStyle(PFColor.positive)
+                }
+
+                if let entries = store.doc?.entries, !entries.isEmpty {
+                    Divider().overlay(StrandPalette.hairline)
+                    ForEach(entries.prefix(4)) { e in
+                        HStack {
+                            Text(e.exercise).font(StrandFont.caption.weight(.medium)).foregroundStyle(StrandPalette.textPrimary)
+                            Spacer()
+                            Text("\(e.sets)×\(e.reps) @ \(String(format: "%.1f", e.weightKg))kg" + (e.est1rmKg != nil ? " · e1RM \(String(format: "%.0f", e.est1rmKg!))" : ""))
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("pf-strength-logger-card")
+        .task {
+            if store.doc == nil { await store.refresh() }
+        }
+    }
+
+    private var matchedSwaps: [String]? {
+        guard let swaps = store.doc?.swaps else { return nil }
+        let key = exercise.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return swaps.first(where: { $0.key.lowercased() == key })?.value
+    }
+
+    private func labeledField(_ title: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+            TextField(title, text: text)
+                .keyboardType(.decimalPad)
+                .textFieldStyle(.roundedBorder)
+        }
+    }
+}
+
+// MARK: - 8. Train → Bike: Coggan % FTP Zones (M13)
+
+struct PFCyclingZonesCard: View {
+    @ObservedObject private var store = PFIntelligenceStore.shared
+
+    var body: some View {
+        Group {
+            if let cz = store.doc?.cyclingZones, cz.available {
+                PFCard("Coggan % FTP zones", icon: "bolt.fill") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let ftp = cz.ftpW {
+                            Text("FTP \(ftp) W").font(StrandFont.caption.weight(.semibold)).foregroundStyle(PFColor.sky)
+                        }
+                        ForEach(cz.zones) { z in
+                            HStack {
+                                Text("\(z.zone) · \(z.name)")
+                                    .font(StrandFont.caption.weight(.medium))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                Spacer()
+                                Text("\(z.pct) · \(z.lo)–\(z.hi != nil ? "\(z.hi!) W" : "max")")
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(PFColor.sky)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-cycling-zones-card")
+            }
+        }
+        .task {
+            if store.doc == nil { await store.refresh() }
+        }
+    }
+}
+
+// MARK: - 9. Coach → Ask: Equipment-Aware Workout Builder (M10)
+
+struct PFEquipmentWorkoutBuilderCard: View {
+    private let kit = ["Sled", "SkiErg", "RowErg", "Assault Bike", "Treadmill", "Barbell", "DBs", "Wall Ball"]
+    private let durations = [30, 45, 60]
+    @State private var selectedKit: Set<String> = ["RowErg", "DBs"]
+    @State private var duration = 45
+
+    var body: some View {
+        PFCard("Equipment-aware workout builder", icon: "wand.and.stars") {
+            VStack(alignment: .leading, spacing: 10) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(kit, id: \.self) { item in
+                            let on = selectedKit.contains(item)
+                            Button {
+                                if on { selectedKit.remove(item) } else { selectedKit.insert(item) }
+                            } label: {
+                                Text(item)
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(on ? PFColor.positive : StrandPalette.hairline.opacity(0.5)))
+                                    .foregroundStyle(on ? Color.black : StrandPalette.textPrimary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    ForEach(durations, id: \.self) { d in
+                        let on = duration == d
+                        Button {
+                            duration = d
+                        } label: {
+                            Text("\(d)m")
+                                .font(StrandFont.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(on ? PFColor.sky : StrandPalette.hairline.opacity(0.5)))
+                                .foregroundStyle(on ? Color.black : StrandPalette.textPrimary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                    Button("Fill prompt") {
+                        let eq = selectedKit.isEmpty ? "bodyweight only" : selectedKit.sorted().joined(separator: ", ")
+                        PFChatPrefill.shared.text = "Build me a \(duration)-minute workout for today using \(eq), respecting my current recovery and local muscle fatigue."
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .accessibilityIdentifier("pf-equipment-builder-card")
+    }
+}
+#endif

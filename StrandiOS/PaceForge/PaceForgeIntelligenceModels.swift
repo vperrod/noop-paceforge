@@ -1,0 +1,556 @@
+#if os(iOS)
+import Foundation
+import Combine
+
+// MARK: - Canonical v2.0 Contract Models (docs/CLIENT-CONTRACT.md)
+
+struct PFDynamicJournalDoc: Decodable, Equatable {
+    let version: Int?
+    let asOf: String?
+    let mode: String?
+    let prompts: [PromptItem]
+    let dailySynthesis: Synthesis?
+    let insights: InsightsBlock?
+    let retiredHabits: [RetiredHabit]
+
+    enum CodingKeys: String, CodingKey {
+        case version
+        case asOf = "as_of"
+        case mode
+        case prompts
+        case dailySynthesis = "daily_synthesis"
+        case insights
+        case retiredHabits = "retired_habits"
+    }
+
+    struct PromptItem: Decodable, Identifiable, Equatable {
+        let id: String
+        let signal: String?
+        let title: String?
+        let prompt: String?
+        let whyAsked: String?
+        let kind: String?
+        let options: [String]
+        let answer: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id, signal, title, prompt, kind, options, answer
+            case whyAsked = "why_asked"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            signal = try c.decodeIfPresent(String.self, forKey: .signal)
+            title = try c.decodeIfPresent(String.self, forKey: .title)
+            prompt = try c.decodeIfPresent(String.self, forKey: .prompt)
+            whyAsked = try c.decodeIfPresent(String.self, forKey: .whyAsked)
+            kind = try c.decodeIfPresent(String.self, forKey: .kind)
+            options = (try? c.decode([String].self, forKey: .options)) ?? []
+            answer = try c.decodeIfPresent(String.self, forKey: .answer)
+        }
+    }
+
+    struct Synthesis: Decodable, Equatable {
+        let ready: Bool
+        let headline: String?
+        let text: String?
+    }
+
+    struct InsightRow: Decodable, Identifiable, Equatable {
+        var id: String { "\(label ?? behaviour ?? "")-\(device ?? "")-\(measure ?? "")" }
+        let label: String?
+        let behaviour: String?
+        let device: String?
+        let measure: String?
+        let pct: Double?
+        let diff: Double?
+        let note: String?
+        let detail: String?
+        let badge: String?
+    }
+
+    struct InsightsBlock: Decodable, Equatable {
+        let confirmed: [InsightRow]
+        let earlySignals: [InsightRow]
+
+        enum CodingKeys: String, CodingKey {
+            case confirmed
+            case earlySignals = "early_signals"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            confirmed = (try? c.decode([InsightRow].self, forKey: .confirmed)) ?? []
+            earlySignals = (try? c.decode([InsightRow].self, forKey: .earlySignals)) ?? []
+        }
+    }
+
+    struct RetiredHabit: Decodable, Identifiable, Equatable {
+        var id: String { label ?? rawId ?? UUID().uuidString }
+        let rawId: String?
+        let label: String?
+        let reason: String?
+        let yes: Int?
+        let no: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case rawId = "id"
+            case label, reason, yes, no
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version)
+        asOf = try c.decodeIfPresent(String.self, forKey: .asOf)
+        mode = try c.decodeIfPresent(String.self, forKey: .mode)
+        prompts = (try? c.decode([PromptItem].self, forKey: .prompts)) ?? []
+        dailySynthesis = try c.decodeIfPresent(Synthesis.self, forKey: .dailySynthesis)
+        insights = try c.decodeIfPresent(InsightsBlock.self, forKey: .insights)
+        retiredHabits = (try? c.decode([RetiredHabit].self, forKey: .retiredHabits)) ?? []
+    }
+}
+
+struct PFIntelligenceDoc: Decodable, Equatable {
+    let version: Int?
+    let asOf: String?
+    let bilateralFatigue: BilateralFatigue?
+    let conflicts: [ConflictItem]
+    let healthspan: Healthspan?
+    let symptomRadar: SymptomRadar?
+    let hyroxPacing: HyroxPacing?
+    let prHub: PRHub?
+    let cyclingZones: CyclingZones?
+
+    enum CodingKeys: String, CodingKey {
+        case version
+        case asOf = "as_of"
+        case bilateralFatigue = "bilateral_fatigue"
+        case conflicts
+        case healthspan
+        case symptomRadar = "symptom_radar"
+        case hyroxPacing = "hyrox_pacing"
+        case prHub = "pr_hub"
+        case cyclingZones = "cycling_zones"
+    }
+
+    struct SystemicItem: Decodable, Identifiable, Equatable {
+        var id: String { source }
+        let source: String
+        let value: String
+        let label: String?
+    }
+
+    struct FatiguedMuscle: Decodable, Identifiable, Equatable {
+        let id: String
+        let label: String
+        let fatiguePct: Double
+
+        enum CodingKeys: String, CodingKey {
+            case id, label
+            case fatiguePct = "fatigue_pct"
+        }
+    }
+
+    struct LocalFatigue: Decodable, Equatable {
+        let lowerBodyRecoveryPct: Double?
+        let upperBodyRecoveryPct: Double?
+        let mostFatigued: [FatiguedMuscle]
+
+        enum CodingKeys: String, CodingKey {
+            case lowerBodyRecoveryPct = "lower_body_recovery_pct"
+            case upperBodyRecoveryPct = "upper_body_recovery_pct"
+            case mostFatigued = "most_fatigued"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            lowerBodyRecoveryPct = try c.decodeIfPresent(Double.self, forKey: .lowerBodyRecoveryPct)
+            upperBodyRecoveryPct = try c.decodeIfPresent(Double.self, forKey: .upperBodyRecoveryPct)
+            mostFatigued = (try? c.decode([FatiguedMuscle].self, forKey: .mostFatigued)) ?? []
+        }
+    }
+
+    struct BilateralFatigue: Decodable, Equatable {
+        let systemic: [SystemicItem]
+        let local: LocalFatigue?
+    }
+
+    struct ConflictItem: Decodable, Identifiable, Equatable {
+        var id: String { "\(date ?? "")-\(session ?? "")" }
+        let date: String?
+        let session: String?
+        let severity: String?
+        let muscles: [String]
+        let message: String?
+        let suggestion: String?
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            date = try c.decodeIfPresent(String.self, forKey: .date)
+            session = try c.decodeIfPresent(String.self, forKey: .session)
+            severity = try c.decodeIfPresent(String.self, forKey: .severity)
+            muscles = (try? c.decode([String].self, forKey: .muscles)) ?? []
+            message = try c.decodeIfPresent(String.self, forKey: .message)
+            suggestion = try c.decodeIfPresent(String.self, forKey: .suggestion)
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case date, session, severity, muscles, message, suggestion
+        }
+    }
+
+    struct HealthspanLever: Decodable, Identifiable, Equatable {
+        var id: String { label }
+        let label: String
+        let value: String
+        let impactYears: Double
+        let status: String?
+
+        enum CodingKeys: String, CodingKey {
+            case label, value, status
+            case impactYears = "impact_years"
+        }
+    }
+
+    struct Healthspan: Decodable, Equatable {
+        let available: Bool
+        let chronologicalAge: Double?
+        let bioAge: Double?
+        let deltaYears: Double?
+        let paceOfAging: Double?
+        let levers: [HealthspanLever]
+        let note: String?
+
+        enum CodingKeys: String, CodingKey {
+            case available, levers, note
+            case chronologicalAge = "chronological_age"
+            case bioAge = "bio_age"
+            case deltaYears = "delta_years"
+            case paceOfAging = "pace_of_aging"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            available = (try? c.decode(Bool.self, forKey: .available)) ?? false
+            chronologicalAge = try c.decodeIfPresent(Double.self, forKey: .chronologicalAge)
+            bioAge = try c.decodeIfPresent(Double.self, forKey: .bioAge)
+            deltaYears = try c.decodeIfPresent(Double.self, forKey: .deltaYears)
+            paceOfAging = try c.decodeIfPresent(Double.self, forKey: .paceOfAging)
+            levers = (try? c.decode([HealthspanLever].self, forKey: .levers)) ?? []
+            note = try c.decodeIfPresent(String.self, forKey: .note)
+        }
+    }
+
+    struct SymptomRadar: Decodable, Equatable {
+        let available: Bool
+        let status: String?
+        let inRangeCount: Int?
+        let totalCount: Int?
+        let headline: String?
+
+        enum CodingKeys: String, CodingKey {
+            case available, status, headline
+            case inRangeCount = "in_range_count"
+            case totalCount = "total_count"
+        }
+    }
+
+    struct SplitPair: Decodable, Identifiable, Equatable {
+        var id: String { label }
+        let label: String
+        let pastSec: Int?
+        let targetSec: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case label
+            case pastSec = "past_sec"
+            case targetSec = "target_sec"
+        }
+    }
+
+    struct HyroxPacing: Decodable, Equatable {
+        let available: Bool
+        let division: String?
+        let weights: [String: String]
+        let goalTimeStr: String?
+        let pastTotalSec: Int?
+        let deltaNeededSec: Int?
+        let roxzonePastSec: Int?
+        let roxzoneTargetSec: Int?
+        let runSplits: [SplitPair]
+        let stationSplits: [SplitPair]
+
+        enum CodingKeys: String, CodingKey {
+            case available, division, weights
+            case goalTimeStr = "goal_time_str"
+            case pastTotalSec = "past_total_sec"
+            case deltaNeededSec = "delta_needed_sec"
+            case roxzonePastSec = "roxzone_past_sec"
+            case roxzoneTargetSec = "roxzone_target_sec"
+            case runSplits = "run_splits"
+            case stationSplits = "station_splits"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            available = (try? c.decode(Bool.self, forKey: .available)) ?? false
+            division = try c.decodeIfPresent(String.self, forKey: .division)
+            weights = (try? c.decode([String: String].self, forKey: .weights)) ?? [:]
+            goalTimeStr = try c.decodeIfPresent(String.self, forKey: .goalTimeStr)
+            pastTotalSec = try c.decodeIfPresent(Int.self, forKey: .pastTotalSec)
+            deltaNeededSec = try c.decodeIfPresent(Int.self, forKey: .deltaNeededSec)
+            roxzonePastSec = try c.decodeIfPresent(Int.self, forKey: .roxzonePastSec)
+            roxzoneTargetSec = try c.decodeIfPresent(Int.self, forKey: .roxzoneTargetSec)
+            runSplits = (try? c.decode([SplitPair].self, forKey: .runSplits)) ?? []
+            stationSplits = (try? c.decode([SplitPair].self, forKey: .stationSplits)) ?? []
+        }
+    }
+
+    struct RunBest: Decodable, Identifiable, Equatable {
+        var id: String { label }
+        let label: String
+        let paceSPerKm: Double
+
+        enum CodingKeys: String, CodingKey {
+            case label
+            case paceSPerKm = "pace_s_per_km"
+        }
+    }
+
+    struct PRBenchmarks: Decodable, Equatable {
+        let wallBallsMax: Int?
+        let row500mSec: Int?
+        let ski500mSec: Int?
+        let bikeFtpW: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case wallBallsMax = "wall_balls_max"
+            case row500mSec = "row_500m_sec"
+            case ski500mSec = "ski_500m_sec"
+            case bikeFtpW = "bike_ftp_w"
+        }
+    }
+
+    struct PRHub: Decodable, Equatable {
+        let available: Bool
+        let streakWeeks: Int?
+        let totalActivities: Int?
+        let runBests90d: [RunBest]
+        let hmPrognosisSec: Int?
+        let benchmarks: PRBenchmarks?
+
+        enum CodingKeys: String, CodingKey {
+            case available, benchmarks
+            case streakWeeks = "streak_weeks"
+            case totalActivities = "total_activities"
+            case runBests90d = "run_bests_90d"
+            case hmPrognosisSec = "hm_prognosis_sec"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            available = (try? c.decode(Bool.self, forKey: .available)) ?? false
+            streakWeeks = try c.decodeIfPresent(Int.self, forKey: .streakWeeks)
+            totalActivities = try c.decodeIfPresent(Int.self, forKey: .totalActivities)
+            runBests90d = (try? c.decode([RunBest].self, forKey: .runBests90d)) ?? []
+            hmPrognosisSec = try c.decodeIfPresent(Int.self, forKey: .hmPrognosisSec)
+            benchmarks = try c.decodeIfPresent(PRBenchmarks.self, forKey: .benchmarks)
+        }
+    }
+
+    struct CyclingZone: Decodable, Identifiable, Equatable {
+        var id: String { zone }
+        let zone: String
+        let name: String
+        let pct: String
+        let lo: Int
+        let hi: Int?
+    }
+
+    struct CyclingZones: Decodable, Equatable {
+        let available: Bool
+        let ftpW: Int?
+        let zones: [CyclingZone]
+
+        enum CodingKeys: String, CodingKey {
+            case available, zones
+            case ftpW = "ftp_w"
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version)
+        asOf = try c.decodeIfPresent(String.self, forKey: .asOf)
+        bilateralFatigue = try c.decodeIfPresent(BilateralFatigue.self, forKey: .bilateralFatigue)
+        conflicts = (try? c.decode([ConflictItem].self, forKey: .conflicts)) ?? []
+        healthspan = try c.decodeIfPresent(Healthspan.self, forKey: .healthspan)
+        symptomRadar = try c.decodeIfPresent(SymptomRadar.self, forKey: .symptomRadar)
+        hyroxPacing = try c.decodeIfPresent(HyroxPacing.self, forKey: .hyroxPacing)
+        prHub = try c.decodeIfPresent(PRHub.self, forKey: .prHub)
+        cyclingZones = try c.decodeIfPresent(CyclingZones.self, forKey: .cyclingZones)
+    }
+}
+
+struct PFMuscleMapDoc: Decodable, Equatable {
+    struct MuscleItem: Decodable, Identifiable, Equatable {
+        var id: String { rawId ?? label ?? UUID().uuidString }
+        let rawId: String?
+        let label: String?
+        let fatiguePct: Double?
+        let recoveryPct: Double?
+        let sets7d: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case rawId = "id"
+            case label
+            case fatiguePct = "fatigue_pct"
+            case recoveryPct = "recovery_pct"
+            case sets7d = "sets_7d"
+        }
+    }
+
+    let muscles: [String: MuscleItem]
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        muscles = (try? c.decode([String: MuscleItem].self, forKey: .muscles)) ?? [:]
+    }
+
+    enum CodingKeys: String, CodingKey { case muscles }
+}
+
+struct PFStrengthLogDoc: Decodable, Equatable {
+    struct Entry: Decodable, Identifiable, Equatable {
+        let id: String
+        let date: String?
+        let exercise: String
+        let sets: Int
+        let reps: Int
+        let weightKg: Double
+        let rpe: Double?
+        let est1rmKg: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case id, date, exercise, sets, reps, rpe
+            case weightKg = "weight_kg"
+            case est1rmKg = "est_1rm_kg"
+        }
+    }
+
+    let entries: [Entry]
+    let swaps: [String: [String]]
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entries = (try? c.decode([Entry].self, forKey: .entries)) ?? []
+        swaps = (try? c.decode([String: [String]].self, forKey: .swaps)) ?? [:]
+    }
+
+    enum CodingKeys: String, CodingKey { case entries, swaps }
+}
+
+// MARK: - Live Stores
+
+@MainActor
+final class PFIntelligenceStore: ObservableObject {
+    static let shared = PFIntelligenceStore()
+
+    @Published var doc: PFIntelligenceDoc?
+    @Published var muscleMap: PFMuscleMapDoc?
+    @Published var division: String = "open"
+    @Published var isLoading = false
+
+    func refresh(division newDivision: String? = nil) async {
+        if let newDivision { division = newDivision }
+        isLoading = true
+        defer { isLoading = false }
+        async let intelRes = PFAPI.fetchDoc("api/intelligence?division=\(division)")
+        async let mmapRes = PFAPI.fetchDoc("api/muscle-map")
+        let (ir, mr) = await (intelRes, mmapRes)
+        if let data = ir.data, let parsed = try? JSONDecoder().decode(PFIntelligenceDoc.self, from: data) {
+            doc = parsed
+        }
+        if let data = mr.data, let parsed = try? JSONDecoder().decode(PFMuscleMapDoc.self, from: data) {
+            muscleMap = parsed
+        }
+    }
+}
+
+@MainActor
+final class PFDynamicJournalStore: ObservableObject {
+    static let shared = PFDynamicJournalStore()
+
+    @Published var doc: PFDynamicJournalDoc?
+    @Published var isLoading = false
+    @Published var errorMessage: String?
+
+    func refresh() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        let res = await PFAPI.fetchDoc("api/journal/dynamic")
+        if let data = res.data, let parsed = try? JSONDecoder().decode(PFDynamicJournalDoc.self, from: data) {
+            doc = parsed
+        } else if res.failed {
+            errorMessage = "Could not load dynamic journal."
+        }
+    }
+
+    func saveAnswer(id: String, answer: String) async {
+        let body: [String: Any] = [
+            "id": id,
+            "answer": answer,
+            "date": doc?.asOf ?? PFAPI.todayISO,
+        ]
+        do {
+            _ = try await SelfHostedPushClient.paceForgePostReturningStatus("api/journal/answer", body: body)
+            await refresh()
+        } catch {
+            errorMessage = "Could not save answer."
+        }
+    }
+}
+
+@MainActor
+final class PFStrengthLogStore: ObservableObject {
+    static let shared = PFStrengthLogStore()
+
+    @Published var doc: PFStrengthLogDoc?
+    @Published var isSaving = false
+    @Published var statusMessage: String?
+
+    func refresh() async {
+        let res = await PFAPI.fetchDoc("api/strength/log")
+        if let data = res.data, let parsed = try? JSONDecoder().decode(PFStrengthLogDoc.self, from: data) {
+            doc = parsed
+        }
+    }
+
+    func logSet(exercise: String, sets: Int, reps: Int, weightKg: Double, rpe: Double?) async {
+        isSaving = true
+        statusMessage = nil
+        defer { isSaving = false }
+        var body: [String: Any] = [
+            "exercise": exercise,
+            "sets": sets,
+            "reps": reps,
+            "weight_kg": weightKg,
+        ]
+        if let rpe { body["rpe"] = rpe }
+        do {
+            let (status, _) = try await SelfHostedPushClient.paceForgePostReturningStatus("api/strength/log", body: body)
+            if (200..<300).contains(status) {
+                statusMessage = "Logged \(exercise)."
+                await refresh()
+            } else {
+                statusMessage = "Server returned HTTP \(status)."
+            }
+        } catch {
+            statusMessage = "Could not save set."
+        }
+    }
+}
+#endif

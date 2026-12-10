@@ -50,6 +50,9 @@ private struct PFTodayCardsColumn: View {
                                           hasLiveAlerts: hasLiveAlerts)
         let shown = cards.filter { present.contains($0) }
         VStack(alignment: .leading, spacing: 12) {
+            if cards.contains(.theCall) {
+                PFSymptomAndBilateralCard()
+            }
             ForEach(shown, id: \.rawValue) { card in
                 cardView(card, info: info)
             }

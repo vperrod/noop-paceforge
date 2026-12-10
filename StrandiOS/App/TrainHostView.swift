@@ -106,6 +106,7 @@ private struct TrainHyroxContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             PFHyroxScreen(snapshot: snapshot)
+            PFHyroxPacingCard()
             IndexSection("Race reports") {
                 IndexRow("Race reports", "flag.checkered", TabRoute.reports("race"), id: "train-hyrox-race-reports")
             }
@@ -123,6 +124,7 @@ private struct TrainStrengthChip: View {
                              icon: "dumbbell", route: PFWebPage.strength, identifier: "train-strength-programme")
             }
             LiftLogView()
+            PFQuickStrengthLoggerCard()
             PFStrengthSection()
         }
         .containerIdentifier("train-chip-content-strength")
@@ -177,6 +179,7 @@ private struct TrainBikeContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             TrainFtpCard(snapshot: snapshot)
+            PFCyclingZonesCard()
             IndexSection("On the web") {
                 PFWebPageRow(title: "Ride library", detail: "Opens the PaceForge website in your browser.",
                              icon: "books.vertical", route: PFWebPage.bike, identifier: "train-bike-ride-library")

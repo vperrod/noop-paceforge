@@ -128,6 +128,7 @@ private struct HealthRecoveryChip: View {
         VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
             RecoveryThreeReadings()
             PFDualReadinessHost()
+            PFMuscleFatigueOverviewCard()
             // The answers (OK to train, OK to train hard) and the three sources with their trust notes; nothing without the document.
             PFSnapshotHost(drawsChrome: false, content: { snapshot in
                 AnyView(Group { if let readiness = snapshot.readiness { PFReadinessCard(readiness: readiness) } })
@@ -147,6 +148,7 @@ private struct HealthVitalsChip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
             HealthView()
+            PFHealthspanAndPRsCard()
             IndexSection("Open") {
                 IndexRow("Stress", "bolt.heart.fill", TabRoute.stress, id: "health-vitals-stress")
                 IndexRow("Healthspan", "hourglass", TabRoute.healthspan, id: "health-vitals-healthspan")
@@ -162,6 +164,7 @@ struct HealthJournalChip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
+            PFDynamicJournalSection()
             PFTodayJournalCard530()
             IndexSection("Your journal") {
                 IndexRow("Morning questions", "sunrise.fill", TabRoute.plan529(.journalMorning), id: "health-journal-morning")
