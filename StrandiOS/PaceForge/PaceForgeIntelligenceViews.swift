@@ -30,7 +30,11 @@ struct PFSymptomAndBilateralCard: View {
     @ObservedObject private var store = PFIntelligenceStore.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
+            VStack(alignment: .leading, spacing: 12) {
             if let radar = store.doc?.symptomRadar, radar.available {
                 let status = radar.status ?? "normal"
                 let tint: Color = status == "alert" ? PFColor.critical : (status == "watch" ? PFColor.warning : PFColor.positive)
@@ -103,8 +107,6 @@ struct PFSymptomAndBilateralCard: View {
                 .accessibilityIdentifier("pf-bilateral-fatigue")
             }
         }
-        .task {
-            if store.doc == nil { await store.refresh() }
         }
     }
 
@@ -131,7 +133,10 @@ struct PFPlanConflictsBanner: View {
     @ObservedObject private var store = PFIntelligenceStore.shared
 
     var body: some View {
-        Group {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
             if let conflicts = store.doc?.conflicts, !conflicts.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(conflicts) { c in
@@ -174,9 +179,6 @@ struct PFPlanConflictsBanner: View {
                 }
                 .accessibilityIdentifier("pf-plan-conflicts")
             }
-        }
-        .task {
-            if store.doc == nil { await store.refresh() }
         }
     }
 }
@@ -351,7 +353,11 @@ struct PFHealthspanAndPRsCard: View {
     @ObservedObject private var store = PFIntelligenceStore.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
+            VStack(alignment: .leading, spacing: 12) {
             if let hs = store.doc?.healthspan, hs.available {
                 PFCard("Healthspan & pace of aging", icon: "hourglass") {
                     VStack(alignment: .leading, spacing: 10) {
@@ -434,8 +440,6 @@ struct PFHealthspanAndPRsCard: View {
                 .accessibilityIdentifier("pf-pr-hub-card")
             }
         }
-        .task {
-            if store.doc == nil { await store.refresh() }
         }
     }
 }
@@ -446,7 +450,10 @@ struct PFMuscleFatigueOverviewCard: View {
     @ObservedObject private var store = PFIntelligenceStore.shared
 
     var body: some View {
-        Group {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.muscleMap == nil { await store.refresh() }
+            }
             if let map = store.muscleMap, !map.muscles.isEmpty {
                 let sorted = map.muscles.values.sorted { ($0.fatiguePct ?? 0) > ($1.fatiguePct ?? 0) }
                 let intensities = Dictionary(uniqueKeysWithValues: map.muscles.map { ($0.key, $0.value.fatiguePct ?? 0) })
@@ -480,9 +487,6 @@ struct PFMuscleFatigueOverviewCard: View {
                 .accessibilityIdentifier("pf-muscle-fatigue-card")
             }
         }
-        .task {
-            if store.muscleMap == nil { await store.refresh() }
-        }
     }
 }
 
@@ -493,7 +497,10 @@ struct PFHyroxPacingCard: View {
     private let divisions = ["open", "pro", "doubles"]
 
     var body: some View {
-        Group {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
             if let hp = store.doc?.hyroxPacing, hp.available {
                 PFCard("HYROX pacing simulator", icon: "stopwatch.fill") {
                     VStack(alignment: .leading, spacing: 10) {
@@ -537,9 +544,6 @@ struct PFHyroxPacingCard: View {
                 }
                 .accessibilityIdentifier("pf-hyrox-pacing-card")
             }
-        }
-        .task {
-            if store.doc == nil { await store.refresh() }
         }
     }
 }
@@ -656,7 +660,10 @@ struct PFCyclingZonesCard: View {
     @ObservedObject private var store = PFIntelligenceStore.shared
 
     var body: some View {
-        Group {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
             if let cz = store.doc?.cyclingZones, cz.available {
                 PFCard("Coggan % FTP zones", icon: "bolt.fill") {
                     VStack(alignment: .leading, spacing: 6) {
@@ -678,9 +685,6 @@ struct PFCyclingZonesCard: View {
                 }
                 .accessibilityIdentifier("pf-cycling-zones-card")
             }
-        }
-        .task {
-            if store.doc == nil { await store.refresh() }
         }
     }
 }

@@ -185,7 +185,14 @@ struct PFWorkoutBodyImpactCard: View {
     @State private var doc: PFWorkoutMusclesDoc?
 
     var body: some View {
-        Group {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task(id: activityID) {
+                let q = activityID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? activityID
+                let res = await PFAPI.fetchDoc("api/workout-muscles?activity_id=\(q)")
+                if let data = res.data {
+                    doc = try? JSONDecoder().decode(PFWorkoutMusclesDoc.self, from: data)
+                }
+            }
             if let doc, doc.available, !doc.impact.isEmpty {
                 let intensities = Dictionary(uniqueKeysWithValues: doc.impact.compactMap { item -> (String, Double)? in
                     guard let mid = item.muscleId else { return nil }
@@ -218,13 +225,6 @@ struct PFWorkoutBodyImpactCard: View {
                     }
                 }
                 .accessibilityIdentifier("pf-workout-body-impact")
-            }
-        }
-        .task(id: activityID) {
-            let q = activityID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? activityID
-            let res = await PFAPI.fetchDoc("api/workout-muscles?activity_id=\(q)")
-            if let data = res.data {
-                doc = try? JSONDecoder().decode(PFWorkoutMusclesDoc.self, from: data)
             }
         }
     }
@@ -293,7 +293,15 @@ struct PFWorkoutRunningAnalyticsCard: View {
     @State private var isToggling = false
 
     var body: some View {
-        Group {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task(id: activityID) {
+                let q = activityID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? activityID
+                let res = await PFAPI.fetchDoc("api/workout-charts?activity_id=\(q)")
+                if let data = res.data, let parsed = try? JSONDecoder().decode(PFWorkoutRunningAnalyticsDoc.self, from: data) {
+                    doc = parsed
+                    isExcluded = parsed.excluded ?? false
+                }
+            }
             if let a = doc?.analytics, (a.steadyBlock != nil || a.gap != nil || !a.bestSegments.isEmpty) {
                 PFCard("Running analytics & trend control", icon: "waveform.path.ecg") {
                     VStack(alignment: .leading, spacing: 10) {
@@ -355,14 +363,6 @@ struct PFWorkoutRunningAnalyticsCard: View {
                     }
                 }
                 .accessibilityIdentifier("pf-workout-running-analytics")
-            }
-        }
-        .task(id: activityID) {
-            let q = activityID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? activityID
-            let res = await PFAPI.fetchDoc("api/workout-charts?activity_id=\(q)")
-            if let data = res.data, let parsed = try? JSONDecoder().decode(PFWorkoutRunningAnalyticsDoc.self, from: data) {
-                doc = parsed
-                isExcluded = parsed.excluded ?? false
             }
         }
     }
