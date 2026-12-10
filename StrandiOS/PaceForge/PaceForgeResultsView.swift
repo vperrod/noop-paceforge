@@ -40,9 +40,24 @@ struct PFResultsSheet: View {
         self.onAskCoach = onAskCoach
     }
 
+    private enum PFWorkoutDetailTab: String, CaseIterable, Identifiable {
+        case review, execution, recovery, progress, body
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .review: return "Review"
+            case .execution: return "Execution"
+            case .recovery: return "Recovery"
+            case .progress: return "Progress"
+            case .body: return "Body Impact"
+            }
+        }
+    }
+
     @EnvironmentObject private var model: PFModel
     @Environment(\.dismiss) private var dismiss
     @State private var results: PFSessionResults?
+    @State private var workoutTab: PFWorkoutDetailTab = .review
     @StateObject private var storyLoader = PFWorkoutStoryLoader()
     @StateObject private var chartsLoader = PFWorkoutChartsLoader()
     @State private var selectedActivityID: String?
@@ -197,42 +212,55 @@ struct PFResultsSheet: View {
         // verdict (its review collapsed) and the one full view of the workout: what went well, the heart-rate trace with every asked
         // piece laid on it, the device charts, then running technique and the strength log.
         if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
-        coachCard(results.analysis)
-        if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .primary) }
-        if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
-                await model.refresh()
-                await reloadWorkoutEvidence(id)
-            } }
-        if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .details) }
-        if let id = activeActivityID {
-            PFWorkoutBodyImpactCard(activityID: id)
-            if race == nil { PFWorkoutRunningAnalyticsCard(activityID: id) }
-        }
-        if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
-        if let strapRow { PFStrapRecordingRow(row: strapRow) }
-        if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
-            Button { managesManual = true } label: {
-                Label("Edit this workout or add details", systemImage: "square.and.pencil")
-                    .font(StrandFont.subhead.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 48)
+        SectionChips(options: PFWorkoutDetailTab.allCases, selection: $workoutTab, idPrefix: "workout-tab",
+                     id: { $0.rawValue }, title: { $0.title })
+        switch workoutTab {
+        case .review:
+            coachCard(results.analysis)
+            if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
+                    await model.refresh()
+                    await reloadWorkoutEvidence(id)
+                } }
+            if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
+                Button { managesManual = true } label: {
+                    Label("Edit this workout or add details", systemImage: "square.and.pencil")
+                        .font(StrandFont.subhead.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .tint(StrandPalette.accent)
+                .accessibilityIdentifier("pf-manual-workout-manage")
             }
-            .buttonStyle(.bordered)
-            .tint(StrandPalette.accent)
-            .accessibilityIdentifier("pf-manual-workout-manage")
-        }
-        if reviewID != nil { workoutDiscussion }
-        if let onAskCoach, let sessionID = reviewID {
-            Button {
-                dismiss()
-                onAskCoach(sessionID)
-            } label: {
-                Label("Ask Coach about this workout", systemImage: "bubble.left.and.bubble.right")
-                    .font(StrandFont.subhead.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 48)
+            if reviewID != nil { workoutDiscussion }
+            if let onAskCoach, let sessionID = reviewID {
+                Button {
+                    dismiss()
+                    onAskCoach(sessionID)
+                } label: {
+                    Label("Ask Coach about this workout", systemImage: "bubble.left.and.bubble.right")
+                        .font(StrandFont.subhead.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(StrandPalette.accent)
+                .accessibilityIdentifier("pf-ask-coach-workout")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(StrandPalette.accent)
-            .accessibilityIdentifier("pf-ask-coach-workout")
+        case .execution:
+            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .primary) }
+            if let id = activeActivityID, race == nil {
+                PFWorkoutRunningAnalyticsCard(activityID: id)
+            }
+            if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
+        case .recovery:
+            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .details) }
+            if let strapRow { PFStrapRecordingRow(row: strapRow) }
+        case .progress:
+            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .details) }
+            if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
+        case .body:
+            if let id = activeActivityID {
+                PFWorkoutBodyImpactCard(activityID: id)
+            }
         }
         if race == nil, let activity, PFActivityEditRules.recordingID(activity.id) != nil {
             PFActivityEditEntry(activityID: activity.id, name: activity.name ?? workout.name ?? "Recording", type: activity.type,
