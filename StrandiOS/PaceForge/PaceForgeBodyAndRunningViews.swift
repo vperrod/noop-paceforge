@@ -51,7 +51,12 @@ struct PFAnatomicalBodyFigureView: View {
     }
 
     private func heatColor(_ id: String) -> Color {
-        let v = intensities[id] ?? 0
+        let v: Double
+        if id == "core" {
+            v = max(intensities["core"] ?? 0, intensities["abs"] ?? 0)
+        } else {
+            v = intensities[id] ?? 0
+        }
         if v >= 70 { return PFColor.critical.opacity(0.92) }
         if v >= 40 { return PFColor.warning.opacity(0.88) }
         if v >= 15 { return PFColor.sky.opacity(0.82) }
@@ -148,23 +153,30 @@ struct PFWorkoutMusclesDoc: Decodable {
         var id: String { muscleId ?? label ?? UUID().uuidString }
         let muscleId: String?
         let label: String?
+        let side: String?
         let sets: Double?
-        let level: String?
-        let impactPct: Double?
-        let fatigueAfterPct: Double?
+        let degree: String?
+        let intensityPct: Double?
+        let sharePct: Double?
+        let sets7dAfter: Double?
+        let fatiguePctAfter: Double?
+        let recoveryPctAfter: Double?
 
         enum CodingKeys: String, CodingKey {
             case muscleId = "id"
-            case label, sets, level
-            case impactPct = "impact_pct"
-            case fatigueAfterPct = "fatigue_after_pct"
+            case label, side, sets, degree
+            case intensityPct = "intensity_pct"
+            case sharePct = "share_pct"
+            case sets7dAfter = "sets_7d_after"
+            case fatiguePctAfter = "fatigue_pct_after"
+            case recoveryPctAfter = "recovery_pct_after"
         }
     }
 
     let available: Bool
     let source: String?
     let totalSets: Double?
-    let impact: [ImpactItem]
+    let impact: [String: ImpactItem]
 
     enum CodingKeys: String, CodingKey {
         case available, source, impact
@@ -176,11 +188,94 @@ struct PFWorkoutMusclesDoc: Decodable {
         available = (try? c.decode(Bool.self, forKey: .available)) ?? false
         source = try c.decodeIfPresent(String.self, forKey: .source)
         totalSets = try c.decodeIfPresent(Double.self, forKey: .totalSets)
-        impact = (try? c.decode([ImpactItem].self, forKey: .impact)) ?? []
+        if let dict = try? c.decode([String: ImpactItem].self, forKey: .impact) {
+            impact = dict
+        } else if let arr = try? c.decode([ImpactItem].self, forKey: .impact) {
+            impact = Dictionary(uniqueKeysWithValues: arr.map { ($0.muscleId ?? $0.id, $0) })
+        } else {
+            impact = [:]
+        }
     }
 }
 
 struct PFWorkoutBodyImpactCard: View {
+    let activityID: String
+    @State private var doc: PFWorkoutMusclesDoc?
+    @State private var loaded = false
+
+    var body: some View {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task(id: activityID) {
+                loaded = false
+                let q = activityID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? activityID
+                let res = await PFAPI.fetchDoc("api/workout-muscles?activity_id=\(q)")
+                if let data = res.data {
+                    doc = try? JSONDecoder().decode(PFWorkoutMusclesDoc.self, from: data)
+                }
+                loaded = true
+            }
+            if let doc, doc.available, !doc.impact.isEmpty {
+                let items = doc.impact.values.sorted { ($0.intensityPct ?? 0) > ($1.intensityPct ?? 0) }
+                let intensities = Dictionary(uniqueKeysWithValues: doc.impact.map { (k, item) -> (String, Double) in
+                    let val = item.intensityPct ?? (item.degree == "high" ? 85 : (item.degree == "moderate" ? 55 : 25))
+                    return (item.muscleId ?? k, val)
+                })
+                PFCard("Body impact & muscle load", icon: "figure.stand") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        PFAnatomicalBodyFigureView(intensities: intensities)
+                        if let tot = doc.totalSets {
+                            Text(String(format: "Session volume: %.1f effective sets (%@)", tot, (doc.source ?? "modality").replacingOccurrences(of: "_", with: " ")))
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textTertiary)
+                        }
+                        Divider().overlay(StrandPalette.hairline)
+                        ForEach(items) { item in
+                            let lvl = (item.degree ?? "light").uppercased()
+                            let col: Color = lvl == "HIGH" ? PFColor.critical : (lvl == "MODERATE" ? PFColor.warning : PFColor.sky)
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.label ?? item.id)
+                                        .font(StrandFont.caption.weight(.semibold))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                    if let fat = item.fatiguePctAfter, let s7 = item.sets7dAfter {
+                                        Text(String(format: "7d total %.1f sets · %d%% fatigued after", s7, Int(fat.rounded())))
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textTertiary)
+                                    }
+                                }
+                                Spacer()
+                                if let sets = item.sets {
+                                    Text(String(format: "%.1f sets", sets))
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textSecondary)
+                                }
+                                Text(lvl)
+                                    .font(StrandFont.caption.weight(.bold))
+                                    .foregroundStyle(col)
+                                    .frame(width: 72, alignment: .trailing)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-workout-body-impact")
+            } else if !loaded {
+                PFCard("Body impact & muscle load", icon: "figure.stand") {
+                    ProgressView("Calculating muscle impact…")
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 12)
+                }
+            } else {
+                PFCard("Body impact & muscle load", icon: "figure.stand") {
+                    Text("No muscle impact breakdown available for this activity yet.")
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                }
+            }
+        }
+    }
+}
+
+struct PFWorkoutRecoveryImpactCard: View {
     let activityID: String
     @State private var doc: PFWorkoutMusclesDoc?
 
@@ -194,37 +289,24 @@ struct PFWorkoutBodyImpactCard: View {
                 }
             }
             if let doc, doc.available, !doc.impact.isEmpty {
-                let intensities = Dictionary(uniqueKeysWithValues: doc.impact.compactMap { item -> (String, Double)? in
-                    guard let mid = item.muscleId else { return nil }
-                    let val = item.impactPct ?? (item.level == "HIGH" ? 85 : (item.level == "MODERATE" ? 55 : 25))
-                    return (mid, val)
-                })
-                PFCard("Body impact & muscle load", icon: "figure.stand") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        PFAnatomicalBodyFigureView(intensities: intensities)
-                        Divider().overlay(StrandPalette.hairline)
-                        ForEach(doc.impact.prefix(8)) { item in
-                            let lvl = (item.level ?? "").uppercased()
-                            let col: Color = lvl == "HIGH" ? PFColor.critical : (lvl == "MODERATE" ? PFColor.warning : PFColor.sky)
+                let items = doc.impact.values.sorted { ($0.fatiguePctAfter ?? 0) > ($1.fatiguePctAfter ?? 0) }
+                PFCard("Post-session muscle recovery status", icon: "heart.text.square") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(items.prefix(6)) { item in
+                            let rec = item.recoveryPctAfter ?? max(0, 100 - (item.fatiguePctAfter ?? 0))
+                            let col: Color = rec < 35 ? PFColor.critical : (rec < 70 ? PFColor.warning : PFColor.positive)
                             HStack {
                                 Text(item.label ?? item.id)
                                     .font(StrandFont.caption.weight(.semibold))
                                     .foregroundStyle(StrandPalette.textPrimary)
                                 Spacer()
-                                if let sets = item.sets {
-                                    Text(String(format: "%.1f sets", sets))
-                                        .font(StrandFont.caption)
-                                        .foregroundStyle(StrandPalette.textTertiary)
-                                }
-                                Text(lvl.isEmpty ? "ACTIVE" : lvl)
+                                Text(String(format: "%d%% recovered", Int(rec.rounded())))
                                     .font(StrandFont.caption.weight(.bold))
                                     .foregroundStyle(col)
-                                    .frame(width: 72, alignment: .trailing)
                             }
                         }
                     }
                 }
-                .accessibilityIdentifier("pf-workout-body-impact")
             }
         }
     }
@@ -234,24 +316,30 @@ struct PFWorkoutBodyImpactCard: View {
 
 struct PFWorkoutRunningAnalyticsDoc: Decodable {
     struct SteadyBlock: Decodable {
+        let applicable: Bool?
+        let reason: String?
         let paHrPct: Double?
         let ef: Double?
         let grade: String?
         let excludedNote: String?
 
         enum CodingKeys: String, CodingKey {
-            case ef, grade
+            case applicable, reason, ef, grade
             case paHrPct = "pa_hr_pct"
             case excludedNote = "excluded_note"
         }
     }
     struct GapSummary: Decodable {
-        let avgGapSecPerKm: Double?
-        let avgRawSecPerKm: Double?
+        let available: Bool?
+        let ngpSecPerKm: Double?
+        let elevationGainM: Double?
+        let elevationLossM: Double?
 
         enum CodingKeys: String, CodingKey {
-            case avgGapSecPerKm = "avg_gap_sec_per_km"
-            case avgRawSecPerKm = "avg_raw_sec_per_km"
+            case available
+            case ngpSecPerKm = "ngp_sec_per_km"
+            case elevationGainM = "elevation_gain_m"
+            case elevationLossM = "elevation_loss_m"
         }
     }
     struct BestSeg: Decodable, Identifiable {
@@ -316,12 +404,15 @@ struct PFWorkoutRunningAnalyticsCard: View {
                             }
                             if let note = sb.excludedNote, !note.isEmpty {
                                 Text(note).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                            } else if sb.applicable == false, let reason = sb.reason, !reason.isEmpty {
+                                Text(reason).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
 
-                        if let gap = a.gap, let gSec = gap.avgGapSecPerKm {
+                        if let gap = a.gap, let gSec = gap.ngpSecPerKm {
                             HStack {
-                                Text("Grade-Adjusted Pace (GAP)").font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                                Text("Grade-Adjusted Pace (NGP)").font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                                 Spacer()
                                 Text(fmtPaceSec(gSec)).font(StrandFont.caption.weight(.bold)).foregroundStyle(PFColor.positive)
                             }

@@ -217,6 +217,15 @@ struct PFResultsSheet: View {
         switch workoutTab {
         case .review:
             coachCard(results.analysis)
+            if let md = results.analysis, !md.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                PFCard("Full coach study", icon: "doc.text.magnifyingglass") {
+                    Text(md)
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityIdentifier("pf-workout-full-study")
+            }
             if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
                     await model.refresh()
                     await reloadWorkoutEvidence(id)
@@ -252,10 +261,14 @@ struct PFResultsSheet: View {
             }
             if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
         case .recovery:
+            if let id = activeActivityID {
+                PFWorkoutRecoveryImpactCard(activityID: id)
+            }
             if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .details) }
             if let strapRow { PFStrapRecordingRow(row: strapRow) }
         case .progress:
             if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .details) }
+            PFHealthspanAndPRsCard()
             if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
         case .body:
             if let id = activeActivityID {
