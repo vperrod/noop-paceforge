@@ -150,6 +150,7 @@ private struct HealthVitalsChip: View {
             HealthView()
             PFHealthspanAndPRsCard()
             PFHumeSymmetryCard()
+            PFProSportAnalyticsCard()
             IndexSection("Open") {
                 IndexRow("Stress", "bolt.heart.fill", TabRoute.stress, id: "health-vitals-stress")
                 IndexRow("Healthspan", "hourglass", TabRoute.healthspan, id: "health-vitals-healthspan")

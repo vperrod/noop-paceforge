@@ -126,6 +126,7 @@ struct PFIntelligenceDoc: Decodable, Equatable {
     let loadFocus: LoadFocus?
     let raceWeekCalmMode: RaceWeekCalmMode?
     let frontier: FrontierIntel?
+    let proSport: ProSportIntel?
 
     enum CodingKeys: String, CodingKey {
         case version
@@ -141,6 +142,7 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         case loadFocus = "load_focus"
         case raceWeekCalmMode = "race_week_calm_mode"
         case frontier
+        case proSport = "pro_sport"
     }
 
     struct SystemicItem: Decodable, Identifiable, Equatable {
@@ -668,6 +670,172 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         }
     }
 
+    struct ProSportIntel: Decodable, Equatable {
+        struct Durability: Decodable, Equatable {
+            let available: Bool
+            let durabilityScore: Double?
+            let tier: String?
+            let avgEfFadePct: Double?
+            let avgStrideFadePct: Double?
+            let sessionsAnalysed: Int?
+
+            enum CodingKeys: String, CodingKey {
+                case available, tier
+                case durabilityScore = "durability_score"
+                case avgEfFadePct = "avg_ef_fade_pct"
+                case avgStrideFadePct = "avg_stride_fade_pct"
+                case sessionsAnalysed = "sessions_analysed"
+            }
+        }
+
+        struct WPrime: Decodable, Equatable {
+            let available: Bool
+            let date: String?
+            let name: String?
+            let minTankPct: Double?
+            let peakSpeedKmh: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case available, date, name
+                case minTankPct = "min_tank_pct"
+                case peakSpeedKmh = "peak_speed_kmh"
+            }
+        }
+
+        struct StationPenalty: Decodable, Identifiable, Equatable {
+            var id: String { station }
+            let station: String
+            let avgPenaltyS: Double
+            let avgRunS: Double?
+            let races: Int?
+
+            enum CodingKeys: String, CodingKey {
+                case station, races
+                case avgPenaltyS = "avg_penalty_s"
+                case avgRunS = "avg_run_s"
+            }
+        }
+
+        struct HyroxCompromised: Decodable, Equatable {
+            let available: Bool
+            let racesAnalysed: Int?
+            let hardestStation: String?
+            let hardestPenaltyS: Double?
+            let penalties: [StationPenalty]
+
+            enum CodingKeys: String, CodingKey {
+                case available, penalties
+                case racesAnalysed = "races_analysed"
+                case hardestStation = "hardest_station"
+                case hardestPenaltyS = "hardest_penalty_s"
+            }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                available = (try? c.decode(Bool.self, forKey: .available)) ?? false
+                racesAnalysed = try? c.decodeIfPresent(Int.self, forKey: .racesAnalysed)
+                hardestStation = try? c.decodeIfPresent(String.self, forKey: .hardestStation)
+                hardestPenaltyS = try? c.decodeIfPresent(Double.self, forKey: .hardestPenaltyS)
+                penalties = (try? c.decode([StationPenalty].self, forKey: .penalties)) ?? []
+            }
+        }
+
+        struct HRRSummary: Decodable, Equatable {
+            let available: Bool
+            let medianHrr60Bpm: Double?
+            let medianHrr120Bpm: Double?
+            let sessionsCounted: Int?
+            let tier: String?
+
+            enum CodingKeys: String, CodingKey {
+                case available, tier
+                case medianHrr60Bpm = "median_hrr60_bpm"
+                case medianHrr120Bpm = "median_hrr120_bpm"
+                case sessionsCounted = "sessions_counted"
+            }
+        }
+
+        struct SymmetryDrift: Decodable, Equatable {
+            let available: Bool
+            let avgGctDriftMs: Double?
+            let avgStrideDriftMm: Double?
+            let humeLegSymmetryPct: Double?
+            let status: String?
+
+            enum CodingKeys: String, CodingKey {
+                case available, status
+                case avgGctDriftMs = "avg_gct_drift_ms"
+                case avgStrideDriftMm = "avg_stride_drift_mm"
+                case humeLegSymmetryPct = "hume_leg_symmetry_pct"
+            }
+        }
+
+        struct HeatEF: Decodable, Equatable {
+            let available: Bool
+            let avgTempC: Double?
+            let avgRawEf: Double?
+            let avgHeatAdjEf: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case available
+                case avgTempC = "avg_temp_c"
+                case avgRawEf = "avg_raw_ef"
+                case avgHeatAdjEf = "avg_heat_adj_ef"
+            }
+        }
+
+        struct SurfaceRow: Decodable, Identifiable, Equatable {
+            var id: String { label }
+            let label: String
+            let runs: Int
+            let avgEf: Double?
+            let avgCadence: Double?
+            let avgStrideCm: Double?
+            let avgPowerW: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case label, runs
+                case avgEf = "avg_ef"
+                case avgCadence = "avg_cadence"
+                case avgStrideCm = "avg_stride_cm"
+                case avgPowerW = "avg_power_w"
+            }
+        }
+
+        struct ShoeSurfaceMatrix: Decodable, Equatable {
+            let available: Bool
+            let surfaces: [SurfaceRow]
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                available = (try? c.decode(Bool.self, forKey: .available)) ?? false
+                surfaces = (try? c.decode([SurfaceRow].self, forKey: .surfaces)) ?? []
+            }
+
+            enum CodingKeys: String, CodingKey {
+                case available, surfaces
+            }
+        }
+
+        let available: Bool
+        let durability: Durability?
+        let wPrime: WPrime?
+        let hyroxCompromised: HyroxCompromised?
+        let hrr: HRRSummary?
+        let symmetryDrift: SymmetryDrift?
+        let heatEf: HeatEF?
+        let shoeSurfaceMatrix: ShoeSurfaceMatrix?
+
+        enum CodingKeys: String, CodingKey {
+            case available, durability, hrr
+            case wPrime = "w_prime"
+            case hyroxCompromised = "hyrox_compromised"
+            case symmetryDrift = "symmetry_drift"
+            case heatEf = "heat_ef"
+            case shoeSurfaceMatrix = "shoe_surface_matrix"
+        }
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version)
@@ -683,6 +851,7 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         loadFocus = try? c.decodeIfPresent(LoadFocus.self, forKey: .loadFocus)
         raceWeekCalmMode = try? c.decodeIfPresent(RaceWeekCalmMode.self, forKey: .raceWeekCalmMode)
         frontier = try? c.decodeIfPresent(FrontierIntel.self, forKey: .frontier)
+        proSport = try? c.decodeIfPresent(ProSportIntel.self, forKey: .proSport)
     }
 }
 

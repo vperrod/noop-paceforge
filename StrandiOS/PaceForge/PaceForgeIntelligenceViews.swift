@@ -648,6 +648,22 @@ struct PFHyroxPacingCard: View {
                                     .foregroundStyle(PFColor.positive)
                             }
                         }
+
+                        if let hc = store.doc?.proSport?.hyroxCompromised, hc.available, !hc.penalties.isEmpty {
+                            Divider().overlay(StrandPalette.hairline)
+                            Text("Station-to-run compromised penalty (\(hc.racesAnalysed ?? 0) races)")
+                                .font(StrandFont.caption.weight(.semibold))
+                                .foregroundStyle(StrandPalette.textSecondary)
+                            ForEach(hc.penalties.prefix(5)) { p in
+                                HStack {
+                                    Text(p.station).font(StrandFont.caption).foregroundStyle(StrandPalette.textPrimary)
+                                    Spacer()
+                                    Text(String(format: "+%.1fs/km", p.avgPenaltyS))
+                                        .font(StrandFont.caption.weight(.bold))
+                                        .foregroundStyle(p.avgPenaltyS >= 40 ? PFColor.warning : PFColor.sky)
+                                }
+                            }
+                        }
                     }
                 }
                 .accessibilityIdentifier("pf-hyrox-pacing-card")
@@ -1115,6 +1131,87 @@ struct PFHumeSymmetryCard: View {
     }
 
     private func symmetryTile(_ title: String, value: String, sub: String?, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary).lineLimit(1)
+            Text(value).font(StrandFont.subhead.weight(.bold)).foregroundStyle(color).lineLimit(1)
+            if let sub, !sub.isEmpty {
+                Text(sub).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.3)))
+    }
+}
+
+// MARK: - 12. Health → Vitals: Pro Sport Tracking (Durability, W'/D', HRR-60/120, Surface Matrix)
+
+struct PFProSportAnalyticsCard: View {
+    @ObservedObject private var store = PFIntelligenceStore.shared
+
+    var body: some View {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
+            if let ps = store.doc?.proSport, ps.available {
+                PFCard("Pro sport tracking · Durability & HRR", icon: "gauge.with.needle.fill") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            if let dur = ps.durability, dur.available, let sc = dur.durabilityScore {
+                                proTile("Durability", value: "\(Int(sc.rounded()))", sub: dur.tier, color: PFColor.positive)
+                            }
+                            if let hrr = ps.hrr, hrr.available, let h60 = hrr.medianHrr60Bpm {
+                                proTile("HRR-60", value: "\(Int(h60.rounded())) bpm", sub: hrr.medianHrr120Bpm != nil ? "120s: \(Int(hrr.medianHrr120Bpm!.rounded()))" : hrr.tier, color: PFColor.sky)
+                            }
+                            if let wp = ps.wPrime, wp.available, let mt = wp.minTankPct {
+                                proTile("W' Tank", value: "\(Int(mt.rounded()))%", sub: wp.peakSpeedKmh != nil ? String(format: "%.1f km/h", wp.peakSpeedKmh!) : nil, color: mt <= 20 ? PFColor.warning : PFColor.positive)
+                            }
+                        }
+                        if let sd = ps.symmetryDrift, sd.available {
+                            HStack {
+                                Text("Symmetry & GCT drift")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                Spacer()
+                                Text("\(sd.status ?? "Balanced") · \(sd.avgGctDriftMs != nil ? String(format: "%.1f ms", sd.avgGctDriftMs!) : "—")")
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                            }
+                        }
+                        if let hef = ps.heatEf, hef.available, let adj = hef.avgHeatAdjEf {
+                            HStack {
+                                Text("Heat-adjusted EF")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                Spacer()
+                                Text(String(format: "%.2f @ %.0f°C", adj, hef.avgTempC ?? 0))
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                            }
+                        }
+                        if let sm = ps.shoeSurfaceMatrix, sm.available, !sm.surfaces.isEmpty {
+                            Divider().overlay(StrandPalette.hairline)
+                            ForEach(sm.surfaces.prefix(3)) { s in
+                                HStack {
+                                    Text("\(s.label) (\(s.runs))")
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textSecondary)
+                                    Spacer()
+                                    Text(String(format: "EF %.2f · %.0f spm · %.0fW", s.avgEf ?? 0, s.avgCadence ?? 0, s.avgPowerW ?? 0))
+                                        .font(StrandFont.caption.weight(.semibold))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                }
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-pro-sport-analytics-card")
+            }
+        }
+    }
+
+    private func proTile(_ title: String, value: String, sub: String?, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary).lineLimit(1)
             Text(value).font(StrandFont.subhead.weight(.bold)).foregroundStyle(color).lineLimit(1)
