@@ -214,7 +214,7 @@ struct PFDynamicJournalTodayCard: View {
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 6)], alignment: .leading, spacing: 6) {
                                     ForEach(item.options, id: \.self) { opt in
                                         Button {
-                                            Task { await store.submit(promptID: item.id, answer: opt) }
+                                            Task { await store.saveAnswer(id: item.id, answer: opt) }
                                         } label: {
                                             Text(opt)
                                                 .font(StrandFont.caption.weight(.medium))
