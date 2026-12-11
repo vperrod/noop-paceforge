@@ -164,7 +164,6 @@ struct HealthJournalChip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
-            PFDynamicJournalSection()
             PFTodayJournalCard530()
             IndexSection("Your journal") {
                 IndexRow("Morning questions", "sunrise.fill", TabRoute.plan529(.journalMorning), id: "health-journal-morning")

@@ -38,7 +38,7 @@ struct PFSymptomAndBilateralCard: View {
             if let radar = store.doc?.symptomRadar, radar.available {
                 let status = radar.status ?? "normal"
                 let tint: Color = status == "alert" ? PFColor.critical : (status == "watch" ? PFColor.warning : PFColor.positive)
-                let badge = status == "normal" ? "Symptom Radar · Clear" : (status == "watch" ? "Symptom Radar · Watch" : "Symptom Radar · Alert")
+                let badge = status == "normal" ? "Vitals Normal" : (status == "watch" ? "Vitals · Watch" : "Vitals · Alert")
                 HStack(alignment: .top, spacing: 10) {
                     Circle().fill(tint).frame(width: 9, height: 9).padding(.top, 5)
                     VStack(alignment: .leading, spacing: 3) {
@@ -65,7 +65,7 @@ struct PFSymptomAndBilateralCard: View {
             }
 
             if let bilat = store.doc?.bilateralFatigue {
-                PFCard("Bilateral readiness", icon: "figure.strengthtraining.traditional") {
+                PFCard("Recovery & muscles", icon: "figure.strengthtraining.traditional") {
                     VStack(alignment: .leading, spacing: 10) {
                         if !bilat.systemic.isEmpty {
                             HStack(spacing: 8) {
@@ -195,7 +195,7 @@ struct PFDynamicJournalSection: View {
             if let doc = store.doc {
                 // Tier 1: Instant Daily Synthesis
                 if let synth = doc.dailySynthesis {
-                    PFCard("Instant daily synthesis", icon: "sparkles") {
+                    PFCard("Today's takeaway", icon: "sparkles") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(synth.headline ?? "Tap 1–2 quick answers below")
                                 .font(StrandFont.subhead.weight(.semibold))
@@ -232,7 +232,7 @@ struct PFDynamicJournalSection: View {
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                                 if let why = item.whyAsked, !why.isEmpty {
-                                    Text("Why asked: \(why)")
+                                    Text(why)
                                         .font(StrandFont.caption)
                                         .foregroundStyle(StrandPalette.textTertiary)
                                         .fixedSize(horizontal: false, vertical: true)
@@ -295,7 +295,7 @@ struct PFDynamicJournalSection: View {
 
                 // Auto-Retired Constant Habits
                 if !doc.retiredHabits.isEmpty {
-                    DisclosureGroup("Auto-retired constant habits (\(doc.retiredHabits.count))", isExpanded: $showRetired) {
+                    DisclosureGroup("Paused habits (\(doc.retiredHabits.count))", isExpanded: $showRetired) {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(doc.retiredHabits) { h in
                                 HStack {
@@ -559,7 +559,7 @@ struct PFQuickStrengthLoggerCard: View {
     @State private var rpeText = "8"
 
     var body: some View {
-        PFCard("Quick set / weight / RPE logger", icon: "dumbbell.fill") {
+        PFCard("Strength log & swaps", icon: "dumbbell.fill") {
             VStack(alignment: .leading, spacing: 10) {
                 TextField("Exercise", text: $exercise)
                     .textFieldStyle(.roundedBorder)

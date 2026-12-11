@@ -5,16 +5,89 @@ import StrandDesign
 // MARK: - Top-Level Journal Tab Host (M01 + M02)
 
 struct PFJournalTabHostView: View {
+    @State private var showLegacy = false
+
     var body: some View {
         ScreenScaffold(title: "Journal",
                        onRefresh: {
             await PFDynamicJournalStore.shared.refresh()
             await PFUnified.model.refresh()
         }, lazy: true, topBackground: liquidScaffoldSky()) {
-            HealthJournalChip()
-                .environment(\.screenScaffoldEmbedded, true)
+            VStack(alignment: .leading, spacing: 14) {
+                PFDynamicJournalSection()
+                DisclosureGroup("Earlier journal & back-fill", isExpanded: $showLegacy) {
+                    HealthJournalChip()
+                        .environment(\.screenScaffoldEmbedded, true)
+                        .padding(.top, 8)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+            }
         }
         .containerIdentifier("journal-tab-host")
+    }
+}
+
+struct PFStructuredCoachStudyCard: View {
+    let markdown: String
+
+    private struct Section: Identifiable {
+        let id: Int
+        let heading: String
+        let lines: [String]
+    }
+
+    private var sections: [Section] {
+        var out: [Section] = []
+        var curTitle = "Coach Overview"
+        var curLines: [String] = []
+        for raw in markdown.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            if line.hasPrefix("## ") || line.hasPrefix("### ") {
+                if !curLines.isEmpty {
+                    out.append(Section(id: out.count, heading: curTitle, lines: curLines))
+                    curLines = []
+                }
+                curTitle = line.replacingOccurrences(of: "### ", with: "").replacingOccurrences(of: "## ", with: "")
+            } else {
+                let cleaned = line
+                    .replacingOccurrences(of: "The recording-to-prescription link is provisional.", with: "")
+                    .replacingOccurrences(of: "The workout link is provisional: it was selected automatically by compatible date/type/volume.", with: "")
+                    .replacingOccurrences(of: "Verdict: ", with: "")
+                    .replacingOccurrences(of: "**", with: "")
+                    .trimmingCharacters(in: .whitespaces)
+                if !cleaned.isEmpty { curLines.append(cleaned) }
+            }
+        }
+        if !curLines.isEmpty {
+            out.append(Section(id: out.count, heading: curTitle, lines: curLines))
+        }
+        return out
+    }
+
+    var body: some View {
+        PFCard("Full coach study", icon: "doc.text.magnifyingglass") {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(sections) { sec in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(sec.heading)
+                            .font(StrandFont.subhead.weight(.semibold))
+                            .foregroundStyle(StrandPalette.textPrimary)
+                        ForEach(Array(sec.lines.enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if sec.id != sections.last?.id {
+                        Divider().overlay(StrandPalette.hairline)
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("pf-workout-full-study")
     }
 }
 

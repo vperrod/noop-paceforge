@@ -69,7 +69,7 @@ enum PFChartSource: Hashable {
 
 // MARK: Card
 
-enum PFWorkoutChartsSection: Equatable { case all, primary, details }
+enum PFWorkoutChartsSection: Equatable { case all, primary, details, execution, recovery, progress }
 
 struct PFWorkoutChartsCard: View {
     let phase: PFChartsPhase
@@ -100,24 +100,28 @@ struct PFWorkoutChartsContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if section != .details {
+            if section == .all || section == .primary || section == .execution {
                 if !charts.series(.garmin).isEmpty || !charts.series(.whoop).isEmpty { mainCard }
                 if shownDevices.contains(where: { !charts.zoneTimes($0).isEmpty }) { PFChartsZoneTimeCard(charts: charts, devices: shownDevices) }
             }
-            if section != .primary {
+            if section == .all || section == .details || section == .execution {
                 if !charts.blockRows.isEmpty { PFChartsBlocksCard(charts: charts) }
-                if !charts.dipRows.isEmpty { PFChartsDipsCard(charts: charts) }
                 if let pace = charts.paceChannel { PFChartsPaceCard(channel: pace) }
                 if !charts.efficiencyRows.isEmpty { PFChartsEfficiencyCard(charts: charts) }
                 if !charts.runChannels.isEmpty { PFChartsRunCard(charts: charts) }
                 if let power = charts.bikePowerChannel { PFChartsBikeCard(charts: charts, channel: power) }
                 if let pace = charts.ergPaceChannel { PFChartsPaceCard(channel: pace, per500m: true) }
                 if !charts.ergChannels.isEmpty { PFChartsRunCard(charts: charts, erg: true) }
-                if !charts.progressRows.isEmpty { PFChartsProgressCard(charts: charts) }
-                if !charts.trainingWeekRows.isEmpty { PFChartsTrainingWeeksCard(charts: charts) }
+            }
+            if section == .all || section == .details || section == .recovery {
+                if !charts.dipRows.isEmpty { PFChartsDipsCard(charts: charts) }
                 if !charts.missingRows.isEmpty {
                     DisclosureGroup("Recording details") { PFChartsMissingCard(charts: charts) }
                 }
+            }
+            if section == .all || section == .details || section == .progress {
+                if !charts.progressRows.isEmpty { PFChartsProgressCard(charts: charts) }
+                if !charts.trainingWeekRows.isEmpty { PFChartsTrainingWeeksCard(charts: charts) }
             }
         }
     }
