@@ -418,15 +418,93 @@ struct PFWorkoutRunningAnalyticsDoc: Decodable {
             case paceSecPerKm = "pace_sec_per_km"
         }
     }
+    struct MechanicalLoad: Decodable {
+        let available: Bool?
+        let mechanicalLoad: Double?
+        let cardioLoad: Double?
+        let dominantLoad: String?
+        let highImpactMin: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case available
+            case mechanicalLoad = "mechanical_load"
+            case cardioLoad = "cardio_load"
+            case dominantLoad = "dominant_load"
+            case highImpactMin = "high_impact_min"
+        }
+    }
+    struct ExecutionVsPlan: Decodable {
+        let available: Bool?
+        let targetPaceStr: String?
+        let actualPaceStr: String?
+        let paceDeltaS: Int?
+        let totalPrescribedRunKm: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case available
+            case targetPaceStr = "target_pace_str"
+            case actualPaceStr = "actual_pace_str"
+            case paceDeltaS = "pace_delta_s"
+            case totalPrescribedRunKm = "total_prescribed_run_km"
+        }
+    }
+    struct DriftPair: Decodable {
+        let firstHalf: Double?
+        let secondHalf: Double?
+        let delta: Double?
+        let unit: String?
+
+        enum CodingKeys: String, CodingKey {
+            case delta, unit
+            case firstHalf = "first_half"
+            case secondHalf = "second_half"
+        }
+    }
+    struct NeuroDrift: Decodable {
+        let available: Bool?
+        let gctMs: DriftPair?
+        let strideMm: DriftPair?
+        let verticalRatioPct: DriftPair?
+        let powerW: DriftPair?
+
+        enum CodingKeys: String, CodingKey {
+            case available
+            case gctMs = "gct_ms"
+            case strideMm = "stride_mm"
+            case verticalRatioPct = "vertical_ratio_pct"
+            case powerW = "power_w"
+        }
+    }
+    struct FitFirstbeat: Decodable {
+        let available: Bool?
+        let epocLoad: Double?
+        let staminaMinPct: Int?
+        let neuromuscularDrift: NeuroDrift?
+
+        enum CodingKeys: String, CodingKey {
+            case available
+            case epocLoad = "epoc_load"
+            case staminaMinPct = "stamina_min_pct"
+            case neuromuscularDrift = "neuromuscular_drift"
+        }
+    }
     struct AnalyticsBlock: Decodable {
         let steadyBlock: SteadyBlock?
         let gap: GapSummary?
         let bestSegments: [BestSeg]
+        let mechanicalLoad: MechanicalLoad?
+        let executionVsPlan: ExecutionVsPlan?
+        let fitFirstbeat: FitFirstbeat?
+        let garminSpikesRemoved: Int?
 
         enum CodingKeys: String, CodingKey {
             case gap
             case steadyBlock = "steady_block"
             case bestSegments = "best_segments"
+            case mechanicalLoad = "mechanical_load"
+            case executionVsPlan = "execution_vs_plan"
+            case fitFirstbeat = "fit_firstbeat"
+            case garminSpikesRemoved = "garmin_spikes_removed"
         }
 
         init(from decoder: Decoder) throws {
@@ -434,6 +512,10 @@ struct PFWorkoutRunningAnalyticsDoc: Decodable {
             steadyBlock = try c.decodeIfPresent(SteadyBlock.self, forKey: .steadyBlock)
             gap = try c.decodeIfPresent(GapSummary.self, forKey: .gap)
             bestSegments = (try? c.decode([BestSeg].self, forKey: .bestSegments)) ?? []
+            mechanicalLoad = try? c.decodeIfPresent(MechanicalLoad.self, forKey: .mechanicalLoad)
+            executionVsPlan = try? c.decodeIfPresent(ExecutionVsPlan.self, forKey: .executionVsPlan)
+            fitFirstbeat = try? c.decodeIfPresent(FitFirstbeat.self, forKey: .fitFirstbeat)
+            garminSpikesRemoved = try? c.decodeIfPresent(Int.self, forKey: .garminSpikesRemoved)
         }
     }
     let analytics: AnalyticsBlock?
@@ -456,9 +538,72 @@ struct PFWorkoutRunningAnalyticsCard: View {
                     isExcluded = parsed.excluded ?? false
                 }
             }
-            if let a = doc?.analytics, (a.steadyBlock != nil || a.gap != nil || !a.bestSegments.isEmpty) {
-                PFCard("Running analytics & trend control", icon: "waveform.path.ecg") {
+            if let a = doc?.analytics, (a.steadyBlock != nil || a.gap != nil || !a.bestSegments.isEmpty || a.mechanicalLoad?.available == true || a.fitFirstbeat?.available == true || a.executionVsPlan?.available == true) {
+                PFCard("Multi-sensor analytics & load", icon: "waveform.path.ecg") {
                     VStack(alignment: .leading, spacing: 10) {
+                        if let mech = a.mechanicalLoad, mech.available == true {
+                            HStack(spacing: 8) {
+                                if let ml = mech.mechanicalLoad {
+                                    metricPill("Mechanical Load", value: "\(Int(ml.rounded()))/100", color: PFColor.warning)
+                                }
+                                if let cl = mech.cardioLoad {
+                                    metricPill("Cardio Load", value: "\(Int(cl.rounded()))/100", color: PFColor.sky)
+                                }
+                                if let epoc = a.fitFirstbeat?.epocLoad {
+                                    metricPill("EPOC", value: String(format: "%.0f", epoc), color: PFColor.positive)
+                                }
+                            }
+                            if let hi = mech.highImpactMin, hi > 0 {
+                                Text(String(format: "WHOOP 3-axis motion: %.1f min high-impact work (%@ load).", hi, mech.dominantLoad ?? "balanced"))
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                            }
+                        } else if let epoc = a.fitFirstbeat?.epocLoad {
+                            HStack(spacing: 8) {
+                                metricPill("Firstbeat EPOC", value: String(format: "%.0f", epoc), color: PFColor.positive)
+                                if let stam = a.fitFirstbeat?.staminaMinPct {
+                                    metricPill("Min Stamina", value: "\(stam)%", color: PFColor.sky)
+                                }
+                            }
+                        }
+
+                        if let ex = a.executionVsPlan, let act = ex.actualPaceStr, let tgt = ex.targetPaceStr {
+                            let d = ex.paceDeltaS ?? 0
+                            let tag = d < 0 ? "\(abs(d))s/km faster" : (d == 0 ? "On target" : "+\(d)s/km")
+                            HStack {
+                                Text("Execution vs plan").font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                                Spacer()
+                                Text("\(act) vs \(tgt) (\(tag))")
+                                    .font(StrandFont.caption.weight(.bold))
+                                    .foregroundStyle(d <= 0 ? PFColor.positive : PFColor.warning)
+                            }
+                        }
+
+                        if let drift = a.fitFirstbeat?.neuromuscularDrift, drift.available == true {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Neuromuscular fatigue drift (1st → 2nd half)")
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                HStack(spacing: 8) {
+                                    if let g = drift.gctMs, let f = g.firstHalf, let s = g.secondHalf {
+                                        metricPill("GCT", value: "\(Int(f))→\(Int(s))ms", color: (g.delta ?? 0) <= 3 ? PFColor.positive : PFColor.warning)
+                                    }
+                                    if let st = drift.strideMm, let f = st.firstHalf, let s = st.secondHalf {
+                                        metricPill("Stride", value: String(format: "%.2f→%.2fm", f / 1000, s / 1000), color: (st.delta ?? 0) >= -20 ? PFColor.positive : PFColor.warning)
+                                    }
+                                    if let pw = drift.powerW, let f = pw.firstHalf, let s = pw.secondHalf {
+                                        metricPill("Power", value: "\(Int(f))→\(Int(s))W", color: PFColor.sky)
+                                    }
+                                }
+                            }
+                        }
+
+                        if let spikes = a.garminSpikesRemoved, spikes > 0 {
+                            Text("Cleaned \(spikes) Garmin optical wrist-HR spikes using WHOOP cross-check.")
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textTertiary)
+                        }
+
                         if let sb = a.steadyBlock {
                             HStack(spacing: 12) {
                                 if let pahr = sb.paHrPct {

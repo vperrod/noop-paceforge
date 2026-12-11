@@ -122,6 +122,9 @@ struct PFIntelligenceDoc: Decodable, Equatable {
     let hyroxPacing: HyroxPacing?
     let prHub: PRHub?
     let cyclingZones: CyclingZones?
+    let whoopAutonomic: WhoopAutonomic?
+    let loadFocus: LoadFocus?
+    let raceWeekCalmMode: RaceWeekCalmMode?
 
     enum CodingKeys: String, CodingKey {
         case version
@@ -133,6 +136,9 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         case hyroxPacing = "hyrox_pacing"
         case prHub = "pr_hub"
         case cyclingZones = "cycling_zones"
+        case whoopAutonomic = "whoop_autonomic"
+        case loadFocus = "load_focus"
+        case raceWeekCalmMode = "race_week_calm_mode"
     }
 
     struct SystemicItem: Decodable, Identifiable, Equatable {
@@ -380,6 +386,101 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         }
     }
 
+    struct WhoopAutonomic: Decodable, Equatable {
+        struct Overnight: Decodable, Equatable {
+            let available: Bool
+            let rrBeatsCount: Int?
+            let nadirBpm: Double?
+            let nadirUtc: String?
+            let nadirSleepPct: Double?
+            let hammockPattern: String?
+            let avgHrvRmssd: Double?
+            let peak5mHrvRmssd: Double?
+            let avgSdnn: Double?
+            let sdnnToRmssdRatio: Double?
+            let disturbances: Int?
+
+            enum CodingKeys: String, CodingKey {
+                case available, disturbances
+                case rrBeatsCount = "rr_beats_count"
+                case nadirBpm = "nadir_bpm"
+                case nadirUtc = "nadir_utc"
+                case nadirSleepPct = "nadir_sleep_pct"
+                case hammockPattern = "hammock_pattern"
+                case avgHrvRmssd = "avg_hrv_rmssd"
+                case peak5mHrvRmssd = "peak_5m_hrv_rmssd"
+                case avgSdnn = "avg_sdnn"
+                case sdnnToRmssdRatio = "sdnn_to_rmssd_ratio"
+            }
+        }
+        struct RecoveryTail: Decodable, Equatable {
+            let available: Bool
+            let activityName: String?
+            let settledHours: Double?
+            let hrAt1hBpm: Double?
+            let hrAt2hBpm: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case available
+                case activityName = "activity_name"
+                case settledHours = "settled_hours"
+                case hrAt1hBpm = "hr_at_1h_bpm"
+                case hrAt2hBpm = "hr_at_2h_bpm"
+            }
+        }
+        struct Perfusion: Decodable, Equatable {
+            let available: Bool
+            let latestRedIrRatio: Double?
+            let deltaPct: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case available
+                case latestRedIrRatio = "latest_red_ir_ratio"
+                case deltaPct = "delta_pct"
+            }
+        }
+        let available: Bool
+        let overnight: Overnight?
+        let recoveryTail: RecoveryTail?
+        let perfusionIndex: Perfusion?
+
+        enum CodingKeys: String, CodingKey {
+            case available, overnight
+            case recoveryTail = "recovery_tail"
+            case perfusionIndex = "perfusion_index"
+        }
+    }
+
+    struct LoadFocus: Decodable, Equatable {
+        let available: Bool
+        let sessionsCounted: Int?
+        let lowAerobicPct: Double?
+        let highAerobicPct: Double?
+        let anaerobicPct: Double?
+        let verdict: String?
+
+        enum CodingKeys: String, CodingKey {
+            case available, verdict
+            case sessionsCounted = "sessions_counted"
+            case lowAerobicPct = "low_aerobic_pct"
+            case highAerobicPct = "high_aerobic_pct"
+            case anaerobicPct = "anaerobic_pct"
+        }
+    }
+
+    struct RaceWeekCalmMode: Decodable, Equatable {
+        let active: Bool
+        let raceName: String?
+        let daysOut: Int?
+        let note: String?
+
+        enum CodingKeys: String, CodingKey {
+            case active, note
+            case raceName = "race_name"
+            case daysOut = "days_out"
+        }
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version)
@@ -391,6 +492,9 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         hyroxPacing = try c.decodeIfPresent(HyroxPacing.self, forKey: .hyroxPacing)
         prHub = try c.decodeIfPresent(PRHub.self, forKey: .prHub)
         cyclingZones = try c.decodeIfPresent(CyclingZones.self, forKey: .cyclingZones)
+        whoopAutonomic = try? c.decodeIfPresent(WhoopAutonomic.self, forKey: .whoopAutonomic)
+        loadFocus = try? c.decodeIfPresent(LoadFocus.self, forKey: .loadFocus)
+        raceWeekCalmMode = try? c.decodeIfPresent(RaceWeekCalmMode.self, forKey: .raceWeekCalmMode)
     }
 }
 

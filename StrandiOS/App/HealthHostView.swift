@@ -131,6 +131,7 @@ private struct HealthRecoveryChip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
             PFDualReadinessHost()
+            PFWhoopAutonomicAndLoadFocusCard()
             PFMuscleFatigueOverviewCard()
             IndexSection("Open the detail") {
                 IndexRow("Charge", "bolt.heart.fill", TabRoute.metric(HeroRingMetric.charge), id: "health-recovery-charge")

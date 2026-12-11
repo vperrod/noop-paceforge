@@ -35,6 +35,29 @@ struct PFSymptomAndBilateralCard: View {
                 if store.doc == nil { await store.refresh() }
             }
             VStack(alignment: .leading, spacing: 12) {
+            if let calm = store.doc?.raceWeekCalmMode, calm.active {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "flag.checkered")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(PFColor.sky)
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Race Week Calm Mode\(calm.daysOut != nil ? " · \(calm.daysOut!)d to \(calm.raceName ?? "Race")" : "")")
+                            .font(StrandFont.caption.weight(.semibold))
+                            .foregroundStyle(PFColor.sky)
+                        if let note = calm.note {
+                            Text(note)
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+                .accessibilityIdentifier("pf-race-week-calm")
+            }
             if let radar = store.doc?.symptomRadar, radar.available {
                 let status = radar.status ?? "normal"
                 let tint: Color = status == "alert" ? PFColor.critical : (status == "watch" ? PFColor.warning : PFColor.positive)
@@ -817,4 +840,100 @@ struct PFEquipmentWorkoutBuilderCard: View {
         .accessibilityIdentifier("pf-equipment-builder-card")
     }
 }
+// MARK: - 10. Health: WHOOP R-R Autonomic Engine & Training Load Focus (Phase C + D)
+
+struct PFWhoopAutonomicAndLoadFocusCard: View {
+    @ObservedObject private var store = PFIntelligenceStore.shared
+
+    var body: some View {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                if let wa = store.doc?.whoopAutonomic, wa.available {
+                    PFCard("WHOOP R-R autonomic & recovery tail", icon: "waveform.path.ecg") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let ov = wa.overnight, ov.available {
+                                HStack(spacing: 8) {
+                                    if let peak = ov.peak5mHrvRmssd {
+                                        autonomicTile("Peak 5m HRV", value: String(format: "%.0f ms", peak), sub: ov.avgHrvRmssd != nil ? String(format: "avg %.0f ms", ov.avgHrvRmssd!) : nil, color: PFColor.positive)
+                                    }
+                                    if let nadir = ov.nadirBpm {
+                                        autonomicTile("RHR Nadir", value: "\(Int(nadir.rounded())) bpm", sub: ov.nadirUtc, color: PFColor.sky)
+                                    }
+                                    if let sdnn = ov.avgSdnn {
+                                        autonomicTile("SDNN", value: "\(Int(sdnn.rounded())) ms", sub: ov.sdnnToRmssdRatio != nil ? String(format: "%.1f× rMSSD", ov.sdnnToRmssdRatio!) : nil, color: StrandPalette.textPrimary)
+                                    }
+                                }
+                            }
+                            if let rt = wa.recoveryTail, rt.available {
+                                HStack {
+                                    Text("Post-workout recovery tail")
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textSecondary)
+                                    Spacer()
+                                    if let h = rt.settledHours {
+                                        Text(String(format: "%.1f h to baseline", h))
+                                            .font(StrandFont.caption.weight(.bold))
+                                            .foregroundStyle(h <= 3.0 ? PFColor.positive : PFColor.warning)
+                                    } else if let h1 = rt.hrAt1hBpm {
+                                        Text("1h post: \(Int(h1.rounded())) bpm")
+                                            .font(StrandFont.caption.weight(.semibold))
+                                            .foregroundStyle(StrandPalette.textPrimary)
+                                    }
+                                }
+                            }
+                            if let pi = wa.perfusionIndex, pi.available, let ratio = pi.latestRedIrRatio {
+                                HStack {
+                                    Text("Nocturnal perfusion index")
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textSecondary)
+                                    Spacer()
+                                    let dp = pi.deltaPct ?? 0
+                                    Text(String(format: "%.2f (%+.0f%% vs 30d)", ratio, dp))
+                                        .font(StrandFont.caption.weight(.semibold))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                }
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("pf-whoop-autonomic")
+                }
+
+                if let lf = store.doc?.loadFocus, lf.available {
+                    PFCard("Training load focus (28d)", icon: "chart.bar.fill") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                autonomicTile("Low Aerobic", value: "\(Int((lf.lowAerobicPct ?? 0).rounded()))%", sub: "Z1–Z2 base", color: PFColor.positive)
+                                autonomicTile("High Aerobic", value: "\(Int((lf.highAerobicPct ?? 0).rounded()))%", sub: "Threshold", color: PFColor.warning)
+                                autonomicTile("Anaerobic", value: "\(Int((lf.anaerobicPct ?? 0).rounded()))%", sub: "Stations/VO2", color: PFColor.sky)
+                            }
+                            if let v = lf.verdict, !v.isEmpty {
+                                Text(v)
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("pf-load-focus")
+                }
+            }
+        }
+    }
+
+    private func autonomicTile(_ title: String, value: String, sub: String?, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary).lineLimit(1)
+            Text(value).font(StrandFont.subhead.weight(.bold)).foregroundStyle(color).lineLimit(1)
+            if let sub, !sub.isEmpty {
+                Text(sub).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.3)))
+    }
+}
+
 #endif
