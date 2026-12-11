@@ -125,6 +125,7 @@ struct PFIntelligenceDoc: Decodable, Equatable {
     let whoopAutonomic: WhoopAutonomic?
     let loadFocus: LoadFocus?
     let raceWeekCalmMode: RaceWeekCalmMode?
+    let frontier: FrontierIntel?
 
     enum CodingKeys: String, CodingKey {
         case version
@@ -139,6 +140,7 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         case whoopAutonomic = "whoop_autonomic"
         case loadFocus = "load_focus"
         case raceWeekCalmMode = "race_week_calm_mode"
+        case frontier
     }
 
     struct SystemicItem: Decodable, Identifiable, Equatable {
@@ -276,6 +278,18 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         }
     }
 
+    struct AdrenalineGuard: Decodable, Equatable {
+        let run1CapSec: Int?
+        let run1HrCapBpm: Int?
+        let advice: String?
+
+        enum CodingKeys: String, CodingKey {
+            case run1CapSec = "run1_cap_sec"
+            case run1HrCapBpm = "run1_hr_cap_bpm"
+            case advice
+        }
+    }
+
     struct HyroxPacing: Decodable, Equatable {
         let available: Bool
         let division: String?
@@ -287,6 +301,7 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         let roxzoneTargetSec: Int?
         let runSplits: [SplitPair]
         let stationSplits: [SplitPair]
+        let adrenalineGuard: AdrenalineGuard?
 
         enum CodingKeys: String, CodingKey {
             case available, division, weights
@@ -297,6 +312,7 @@ struct PFIntelligenceDoc: Decodable, Equatable {
             case roxzoneTargetSec = "roxzone_target_sec"
             case runSplits = "run_splits"
             case stationSplits = "station_splits"
+            case adrenalineGuard = "adrenaline_guard"
         }
 
         init(from decoder: Decoder) throws {
@@ -311,6 +327,7 @@ struct PFIntelligenceDoc: Decodable, Equatable {
             roxzoneTargetSec = try c.decodeIfPresent(Int.self, forKey: .roxzoneTargetSec)
             runSplits = (try? c.decode([SplitPair].self, forKey: .runSplits)) ?? []
             stationSplits = (try? c.decode([SplitPair].self, forKey: .stationSplits)) ?? []
+            adrenalineGuard = try? c.decodeIfPresent(AdrenalineGuard.self, forKey: .adrenalineGuard)
         }
     }
 
@@ -481,6 +498,176 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         }
     }
 
+    struct FrontierIntel: Decodable, Equatable {
+        struct HRVStability: Decodable, Equatable {
+            let available: Bool
+            let hrvCv7dPct: Double?
+            let hrvCvBand: String?
+            let hrvZ: Double?
+            let rhrZ: Double?
+            let quadrant: String?
+            let quadrantLabel: String?
+            let quadrantAdvice: String?
+            let rhrSlope7dVs30dBpm: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case available, quadrant
+                case hrvCv7dPct = "hrv_cv_7d_pct"
+                case hrvCvBand = "hrv_cv_band"
+                case hrvZ = "hrv_z"
+                case rhrZ = "rhr_z"
+                case quadrantLabel = "quadrant_label"
+                case quadrantAdvice = "quadrant_advice"
+                case rhrSlope7dVs30dBpm = "rhr_slope_7d_vs_30d_bpm"
+            }
+        }
+
+        struct SRICircadian: Decodable, Equatable {
+            let available: Bool
+            let sriScore: Double?
+            let sriBand: String?
+            let socialJetlagMin: Int?
+            let circadianPeakWindow: String?
+
+            enum CodingKeys: String, CodingKey {
+                case available
+                case sriScore = "sri_score"
+                case sriBand = "sri_band"
+                case socialJetlagMin = "social_jetlag_min"
+                case circadianPeakWindow = "circadian_peak_window"
+            }
+        }
+
+        struct CDCArousals: Decodable, Equatable {
+            let available: Bool
+            let cdcMs: Double?
+            let cdcBand: String?
+            let microArousals: Int?
+            let microArousalsPerHr: Double?
+            let fragmentationBand: String?
+
+            enum CodingKeys: String, CodingKey {
+                case available
+                case cdcMs = "cdc_ms"
+                case cdcBand = "cdc_band"
+                case microArousals = "micro_arousals"
+                case microArousalsPerHr = "micro_arousals_per_hr"
+                case fragmentationBand = "fragmentation_band"
+            }
+        }
+
+        struct DaytimeResilience: Decodable, Equatable {
+            let available: Bool
+            let restoredMin: Int?
+            let engagedMin: Int?
+            let stressedMin: Int?
+            let trainingMin: Int?
+            let resilienceScore: Double?
+            let resilienceTier: String?
+
+            enum CodingKeys: String, CodingKey {
+                case available
+                case restoredMin = "restored_min"
+                case engagedMin = "engaged_min"
+                case stressedMin = "stressed_min"
+                case trainingMin = "training_min"
+                case resilienceScore = "resilience_score"
+                case resilienceTier = "resilience_tier"
+            }
+        }
+
+        struct HumeSymmetry: Decodable, Equatable {
+            let available: Bool
+            let asOf: String?
+            let leftLegMuscleKg: Double?
+            let rightLegMuscleKg: Double?
+            let legSymmetryPct: Double?
+            let leftArmMuscleKg: Double?
+            let rightArmMuscleKg: Double?
+            let armSymmetryPct: Double?
+            let powerWPerKgLegMuscle: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case available
+                case asOf = "as_of"
+                case leftLegMuscleKg = "left_leg_muscle_kg"
+                case rightLegMuscleKg = "right_leg_muscle_kg"
+                case legSymmetryPct = "leg_symmetry_pct"
+                case leftArmMuscleKg = "left_arm_muscle_kg"
+                case rightArmMuscleKg = "right_arm_muscle_kg"
+                case armSymmetryPct = "arm_symmetry_pct"
+                case powerWPerKgLegMuscle = "power_w_per_kg_leg_muscle"
+            }
+        }
+
+        struct SessionCostRow: Decodable, Equatable {
+            let n: Int?
+            let recoveryDelta: Double?
+            let hrvZDelta: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case n
+                case recoveryDelta = "recovery_delta"
+                case hrvZDelta = "hrv_z_delta"
+            }
+        }
+
+        struct EveningReport: Decodable, Equatable {
+            let available: Bool
+            let targetSleepHours: Double?
+            let sleepDebtHours: Double?
+            let recoveryTailHours: Double?
+            let headline: String?
+            let sessionCostHyrox: SessionCostRow?
+            let sessionCostRun: SessionCostRow?
+
+            enum CodingKeys: String, CodingKey {
+                case available, headline
+                case targetSleepHours = "target_sleep_hours"
+                case sleepDebtHours = "sleep_debt_hours"
+                case recoveryTailHours = "recovery_tail_hours"
+                case sessionCostHyrox = "session_cost_hyrox"
+                case sessionCostRun = "session_cost_run"
+            }
+        }
+
+        struct PerformanceAnchors: Decodable, Equatable {
+            let criticalSpeedPaceS: Double?
+            let dPrimeM: Double?
+            let speedAt140bpmKmh: Double?
+            let hybridRunIndex: Double?
+            let hybridStrengthIndex: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case criticalSpeedPaceS = "critical_speed_pace_s"
+                case dPrimeM = "d_prime_m"
+                case speedAt140bpmKmh = "speed_at_140bpm_kmh"
+                case hybridRunIndex = "hybrid_run_index"
+                case hybridStrengthIndex = "hybrid_strength_index"
+            }
+        }
+
+        let available: Bool
+        let hrvStability: HRVStability?
+        let sriCircadian: SRICircadian?
+        let cdcArousals: CDCArousals?
+        let daytimeResilience: DaytimeResilience?
+        let humeSymmetry: HumeSymmetry?
+        let eveningReport: EveningReport?
+        let performanceAnchors: PerformanceAnchors?
+
+        enum CodingKeys: String, CodingKey {
+            case available
+            case hrvStability = "hrv_stability"
+            case sriCircadian = "sri_circadian"
+            case cdcArousals = "cdc_arousals"
+            case daytimeResilience = "daytime_resilience"
+            case humeSymmetry = "hume_symmetry"
+            case eveningReport = "evening_report"
+            case performanceAnchors = "performance_anchors"
+        }
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version)
@@ -495,6 +682,7 @@ struct PFIntelligenceDoc: Decodable, Equatable {
         whoopAutonomic = try? c.decodeIfPresent(WhoopAutonomic.self, forKey: .whoopAutonomic)
         loadFocus = try? c.decodeIfPresent(LoadFocus.self, forKey: .loadFocus)
         raceWeekCalmMode = try? c.decodeIfPresent(RaceWeekCalmMode.self, forKey: .raceWeekCalmMode)
+        frontier = try? c.decodeIfPresent(FrontierIntel.self, forKey: .frontier)
     }
 }
 

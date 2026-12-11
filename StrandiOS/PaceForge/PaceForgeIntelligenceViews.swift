@@ -623,6 +623,20 @@ struct PFHyroxPacingCard: View {
                             .font(StrandFont.caption)
                             .foregroundStyle(StrandPalette.textSecondary)
 
+                        if let ag = hp.adrenalineGuard, let adv = ag.advice, !adv.isEmpty {
+                            HStack(alignment: .top, spacing: 6) {
+                                Image(systemName: "flame.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(PFColor.warning)
+                                Text(adv)
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                            }
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(PFColor.warning.opacity(0.12)))
+                        }
+
                         Divider().overlay(StrandPalette.hairline)
 
                         ForEach(hp.stationSplits.prefix(8)) { s in
@@ -918,11 +932,189 @@ struct PFWhoopAutonomicAndLoadFocusCard: View {
                     }
                     .accessibilityIdentifier("pf-load-focus")
                 }
+
+                if let fr = store.doc?.frontier, fr.available {
+                    if let hs = fr.hrvStability, hs.available {
+                        PFCard("Autonomic stability & clinical CDC", icon: "heart.text.square.fill") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 8) {
+                                    if let cv = hs.hrvCv7dPct {
+                                        autonomicTile("7d HRV-CV", value: String(format: "%.1f%%", cv), sub: hs.hrvCvBand, color: PFColor.positive)
+                                    }
+                                    if let ca = fr.cdcArousals, ca.available, let cdc = ca.cdcMs {
+                                        autonomicTile("Clinical CDC", value: String(format: "%.1f ms", cdc), sub: ca.cdcBand, color: PFColor.sky)
+                                    }
+                                    if let ca = fr.cdcArousals, ca.available, let ar = ca.microArousalsPerHr {
+                                        autonomicTile("Arousals", value: String(format: "%.1f/hr", ar), sub: ca.fragmentationBand, color: ar <= 2.5 ? PFColor.positive : PFColor.warning)
+                                    }
+                                }
+                                if let q = hs.quadrantLabel {
+                                    HStack {
+                                        Text("HRV × RHR quadrant")
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                        Spacer()
+                                        Text(q)
+                                            .font(StrandFont.caption.weight(.bold))
+                                            .foregroundStyle(PFColor.positive)
+                                    }
+                                }
+                                if let sc = fr.sriCircadian, sc.available {
+                                    HStack {
+                                        Text("Sleep regularity (SRI)")
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                        Spacer()
+                                        let sri = Int((sc.sriScore ?? 0).rounded())
+                                        let peak = sc.circadianPeakWindow ?? "—"
+                                        Text("\(sri)/100 · Peak \(peak) UTC")
+                                            .font(StrandFont.caption.weight(.semibold))
+                                            .foregroundStyle(StrandPalette.textPrimary)
+                                    }
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("pf-frontier-autonomic-cdc")
+                    }
+
+                    if let dr = fr.daytimeResilience, dr.available {
+                        PFCard("Daytime restorative & 14d resilience", icon: "sun.max.fill") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                let rMin = max(0, dr.restoredMin ?? 0)
+                                let eMin = max(0, dr.engagedMin ?? 0)
+                                let sMin = max(0, dr.stressedMin ?? 0)
+                                let tMin = max(0, dr.trainingMin ?? 0)
+                                let tot = Double(max(1, rMin + eMin + sMin + tMin))
+                                GeometryReader { geo in
+                                    HStack(spacing: 2) {
+                                        RoundedRectangle(cornerRadius: 4).fill(PFColor.positive)
+                                            .frame(width: max(4, geo.size.width * Double(rMin) / tot))
+                                        RoundedRectangle(cornerRadius: 4).fill(PFColor.sky)
+                                            .frame(width: max(4, geo.size.width * Double(eMin) / tot))
+                                        RoundedRectangle(cornerRadius: 4).fill(PFColor.warning)
+                                            .frame(width: max(4, geo.size.width * Double(sMin) / tot))
+                                        RoundedRectangle(cornerRadius: 4).fill(Color.purple)
+                                            .frame(width: max(4, geo.size.width * Double(tMin) / tot))
+                                    }
+                                }
+                                .frame(height: 10)
+                                HStack(spacing: 8) {
+                                    autonomicTile("Restored", value: "\(rMin)m", sub: "Restorative", color: PFColor.positive)
+                                    autonomicTile("Stressed", value: "\(sMin)m", sub: "High load", color: PFColor.warning)
+                                    autonomicTile("Resilience", value: "\(Int((dr.resilienceScore ?? 0).rounded()))", sub: dr.resilienceTier, color: PFColor.sky)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("pf-frontier-resilience")
+                    }
+
+                    if let ev = fr.eveningReport, ev.available {
+                        PFCard("Evening report & session cost", icon: "moon.stars.fill") {
+                            VStack(alignment: .leading, spacing: 6) {
+                                if let hl = ev.headline, !hl.isEmpty {
+                                    Text(hl)
+                                        .font(StrandFont.subhead.weight(.semibold))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                }
+                                if let hx = ev.sessionCostHyrox, let rd = hx.recoveryDelta {
+                                    HStack {
+                                        Text("HYROX next-day cost (n=\(hx.n ?? 0))")
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                        Spacer()
+                                        Text(String(format: "%+.1f rec", rd))
+                                            .font(StrandFont.caption.weight(.bold))
+                                            .foregroundStyle(PFColor.warning)
+                                    }
+                                }
+                                if let rn = ev.sessionCostRun, let rd = rn.recoveryDelta {
+                                    HStack {
+                                        Text("Run next-day cost (n=\(rn.n ?? 0))")
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                        Spacer()
+                                        Text(String(format: "%+.1f rec", rd))
+                                            .font(StrandFont.caption.weight(.bold))
+                                            .foregroundStyle(PFColor.sky)
+                                    }
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("pf-frontier-evening-report")
+                    }
+                }
             }
         }
     }
 
     private func autonomicTile(_ title: String, value: String, sub: String?, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary).lineLimit(1)
+            Text(value).font(StrandFont.subhead.weight(.bold)).foregroundStyle(color).lineLimit(1)
+            if let sub, !sub.isEmpty {
+                Text(sub).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.3)))
+    }
+}
+
+// MARK: - 11. Health → Vitals: Hume Segmental Symmetry & Performance Anchors
+
+struct PFHumeSymmetryCard: View {
+    @ObservedObject private var store = PFIntelligenceStore.shared
+
+    var body: some View {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
+            if let fr = store.doc?.frontier, fr.available, let sym = fr.humeSymmetry, sym.available {
+                PFCard("Hume L/R symmetry & anchors", icon: "figure.stand") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            symmetryTile("Legs L/R", value: String(format: "%.1f%%", sym.legSymmetryPct ?? 0), sub: sym.powerWPerKgLegMuscle != nil ? String(format: "%.1f W/kg", sym.powerWPerKgLegMuscle!) : nil, color: PFColor.positive)
+                            symmetryTile("Arms L/R", value: String(format: "%.1f%%", sym.armSymmetryPct ?? 0), sub: sym.asOf, color: PFColor.sky)
+                            if let pa = fr.performanceAnchors, let spd = pa.speedAt140bpmKmh {
+                                symmetryTile("Spd @140", value: String(format: "%.1f", spd), sub: "km/h", color: StrandPalette.textPrimary)
+                            }
+                        }
+                        if let pa = fr.performanceAnchors {
+                            if let cs = pa.criticalSpeedPaceS {
+                                let m = Int(cs) / 60
+                                let s = Int(cs.rounded()) % 60
+                                HStack {
+                                    Text("Critical speed / D'")
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textSecondary)
+                                    Spacer()
+                                    Text(String(format: "%d:%02d/km · %.0f m", m, s, pa.dPrimeM ?? 0))
+                                        .font(StrandFont.caption.weight(.semibold))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                }
+                            }
+                            if let rIdx = pa.hybridRunIndex, let sIdx = pa.hybridStrengthIndex {
+                                HStack {
+                                    Text("Hybrid balance (Run / Strength)")
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textSecondary)
+                                    Spacer()
+                                    Text(String(format: "%.1f / %.1f", rIdx, sIdx))
+                                        .font(StrandFont.caption.weight(.semibold))
+                                        .foregroundStyle(PFColor.positive)
+                                }
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-hume-symmetry-card")
+            }
+        }
+    }
+
+    private func symmetryTile(_ title: String, value: String, sub: String?, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary).lineLimit(1)
             Text(value).font(StrandFont.subhead.weight(.bold)).foregroundStyle(color).lineLimit(1)

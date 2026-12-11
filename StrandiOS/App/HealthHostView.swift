@@ -149,6 +149,7 @@ private struct HealthVitalsChip: View {
         VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
             HealthView()
             PFHealthspanAndPRsCard()
+            PFHumeSymmetryCard()
             IndexSection("Open") {
                 IndexRow("Stress", "bolt.heart.fill", TabRoute.stress, id: "health-vitals-stress")
                 IndexRow("Healthspan", "hourglass", TabRoute.healthspan, id: "health-vitals-healthspan")
