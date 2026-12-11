@@ -40,24 +40,9 @@ struct PFResultsSheet: View {
         self.onAskCoach = onAskCoach
     }
 
-    private enum PFWorkoutDetailTab: String, CaseIterable, Identifiable {
-        case review, execution, recovery, progress, body
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .review: return "Review"
-            case .execution: return "Execution"
-            case .recovery: return "Recovery"
-            case .progress: return "Progress"
-            case .body: return "Body Impact"
-            }
-        }
-    }
-
     @EnvironmentObject private var model: PFModel
     @Environment(\.dismiss) private var dismiss
     @State private var results: PFSessionResults?
-    @State private var workoutTab: PFWorkoutDetailTab = .review
     @StateObject private var storyLoader = PFWorkoutStoryLoader()
     @StateObject private var chartsLoader = PFWorkoutChartsLoader()
     @State private var selectedActivityID: String?
@@ -212,112 +197,96 @@ struct PFResultsSheet: View {
         // verdict (its review collapsed) and the one full view of the workout: what went well, the heart-rate trace with every asked
         // piece laid on it, the device charts, then running technique and the strength log.
         if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
-        SectionChips(options: PFWorkoutDetailTab.allCases, selection: $workoutTab, idPrefix: "workout-tab",
-                     id: { $0.rawValue }, title: { $0.title })
-        switch workoutTab {
-        case .review:
-            if let id = activeActivityID, race == nil {
-                PFWorkoutRunningAnalyticsCard(activityID: id, compactSummaryOnly: true)
+        coachCard(results.analysis)
+        if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .primary) }
+        if let id = activeActivityID, race == nil {
+            PFWorkoutRunningAnalyticsCard(activityID: id)
+        }
+        if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
+                await model.refresh()
+                await reloadWorkoutEvidence(id)
+            } }
+        if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .details) }
+        if let id = activeActivityID {
+            PFWorkoutBodyImpactCard(activityID: id)
+        }
+        if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
+        if let strapRow { PFStrapRecordingRow(row: strapRow) }
+        if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
+            Button { managesManual = true } label: {
+                Label("Edit this workout or add details", systemImage: "square.and.pencil")
+                    .font(StrandFont.subhead.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 48)
             }
-            if let md = results.analysis, !md.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                PFStructuredCoachStudyCard(markdown: md)
-            } else {
-                coachCard(results.analysis)
+            .buttonStyle(.bordered)
+            .tint(StrandPalette.accent)
+            .accessibilityIdentifier("pf-manual-workout-manage")
+        }
+        if reviewID != nil { workoutDiscussion }
+        if let onAskCoach, let sessionID = reviewID {
+            Button {
+                dismiss()
+                onAskCoach(sessionID)
+            } label: {
+                Label("Ask Coach about this workout", systemImage: "bubble.left.and.bubble.right")
+                    .font(StrandFont.subhead.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 48)
             }
-            if !workout.exercises.isEmpty {
-                PFCard("Strength movements", icon: "dumbbell") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(workout.exercises.enumerated()), id: \.offset) { _, e in PFExerciseRow(exercise: e) }
-                    }
-                }
-            }
-            if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
-                Button { managesManual = true } label: {
-                    Label("Edit this workout or add details", systemImage: "square.and.pencil")
-                        .font(StrandFont.subhead.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.bordered)
-                .tint(StrandPalette.accent)
-                .accessibilityIdentifier("pf-manual-workout-manage")
-            }
-            if reviewID != nil { workoutDiscussion }
-            if let onAskCoach, let sessionID = reviewID {
-                Button {
-                    dismiss()
-                    onAskCoach(sessionID)
-                } label: {
-                    Label("Ask Coach about this workout", systemImage: "bubble.left.and.bubble.right")
-                        .font(StrandFont.subhead.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(StrandPalette.accent)
-                .accessibilityIdentifier("pf-ask-coach-workout")
-            }
-            PFResultsRating(workout: activeWorkout, rpe: rpe, photoSummary: activeActivityID.flatMap { currentSnapshot.photoSummaries[$0] })
-            if race == nil, let activity, PFActivityEditRules.recordingID(activity.id) != nil {
-                PFActivityEditEntry(activityID: activity.id, name: activity.name ?? workout.name ?? "Recording", type: activity.type,
-                                    durationS: activity.durationS, others: PFEditCandidate.others(for: activity, in: currentSnapshot)) {
-                    await model.refresh()
-                    await reloadWorkoutEvidence(activity.id)
-                }
-            }
-            if let activity, PFActivityEditRules.recordingID(activity.id) != nil {
-                PFMatchControl(activity: activity, sessions: currentSnapshot.sessions) { showMatch($0, of: activity) }
-            }
-        case .execution:
-            if let id = activeActivityID, race == nil {
-                PFWorkoutRunningAnalyticsCard(activityID: id)
-            }
-            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .execution) }
-            if let detail {
-                if race != nil || !hasDeviceCharts {
-                    PFHeartRateCard(samples: detail.samples, splits: race == nil ? detail.splits : [], avgHr: activity?.avgHr, hrNote: race?.hrNote, isRace: race != nil)
-                }
-                if race == nil, !hasGarminDeviceZones, !detail.zones.isEmpty { PFZonesCard(zones: detail.zones) }
-                if race == nil, !hasGarminDeviceZones, detail.zones.contains(where: { $0.secs > 0 }) {
-                    PFZonesUsedLine(text: "Zones used: the ones Garmin recorded with this activity. A later change to your zone sets does not alter them.")
-                }
-                if race == nil, let split = detail.ltSplit { PFLtSplitCard(split: split) }
-                if race == nil {
-                    PFPaceCard(samples: detail.samples, splits: detail.splits)
-                    PFSplitsCard(splits: detail.splits)
-                }
-            } else if !hasDeviceCharts {
-                PFCard("Heart rate", icon: "heart.fill") {
-                    PFParagraph("Heart-rate detail for this session is not synced. PaceForge keeps it for recent sessions only.")
-                }
-            }
-            if race == nil, let explainer = detail?.runExplainer, workout.briefing == nil { PFRunExplainerCard(explainer: explainer) }
-            if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
-        case .recovery:
-            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .recovery) }
-            let hrr = detail?.hrr1 ?? activity?.hrr1
-            let garmin = detail?.hrrGarmin ?? activity?.hrrGarmin
-            if race == nil, hrr != nil || garmin != nil {
-                PFHRR1Card(hrr: hrr ?? PFHRR1(kind: PFHRR1.notMeasurable), garmin: garmin, tipsGarminWait: true)
-            }
-            if race == nil {
-                PFEffortCard(strain: analysis?.strain, band: analysis?.strainBand, trimp: trimp,
-                             recovery: analysis?.recoveryReason, rank: detail?.effortRank)
-            }
-            if let id = activeActivityID {
-                PFWorkoutRecoveryImpactCard(activityID: id)
-            }
-            if let strapRow { PFStrapRecordingRow(row: strapRow) }
-        case .progress:
-            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .progress) }
-            if race == nil, let activity, activity.isRun, PFActivityEditRules.recordingID(activity.id) != nil {
-                PFComparableSessionsCard(activityID: activity.id)
-                if let sessionID = workout.coachSessionID { PFRepsCard(sessionID: sessionID) }
-            }
-            PFHealthspanAndPRsCard()
-        case .body:
-            if let id = activeActivityID {
-                PFWorkoutBodyImpactCard(activityID: id)
+            .buttonStyle(.borderedProminent)
+            .tint(StrandPalette.accent)
+            .accessibilityIdentifier("pf-ask-coach-workout")
+        }
+        if race == nil, let activity, PFActivityEditRules.recordingID(activity.id) != nil {
+            PFActivityEditEntry(activityID: activity.id, name: activity.name ?? workout.name ?? "Recording", type: activity.type,
+                                durationS: activity.durationS, others: PFEditCandidate.others(for: activity, in: currentSnapshot)) {
+                await model.refresh()
+                await reloadWorkoutEvidence(activity.id)
             }
         }
+        if let activity, PFActivityEditRules.recordingID(activity.id) != nil {
+            PFMatchControl(activity: activity, sessions: currentSnapshot.sessions) { showMatch($0, of: activity) }
+        }
+        if let detail {
+            if race != nil || !hasDeviceCharts {
+                PFHeartRateCard(samples: detail.samples, splits: race == nil ? detail.splits : [], avgHr: activity?.avgHr, hrNote: race?.hrNote, isRace: race != nil)
+            }
+            if race == nil, !hasGarminDeviceZones, !detail.zones.isEmpty { PFZonesCard(zones: detail.zones) }
+            if race == nil, !hasGarminDeviceZones, detail.zones.contains(where: { $0.secs > 0 }) {
+                PFZonesUsedLine(text: "Zones used: the ones Garmin recorded with this activity. A later change to your zone sets does not alter them.")
+            }
+            if race == nil, let split = detail.ltSplit { PFLtSplitCard(split: split) }
+        } else if !hasDeviceCharts {
+            PFCard("Heart rate", icon: "heart.fill") {
+                PFParagraph("Heart-rate detail for this session is not synced. PaceForge keeps it for recent sessions only.")
+            }
+        }
+        let hrr = detail?.hrr1 ?? activity?.hrr1
+        let garmin = detail?.hrrGarmin ?? activity?.hrrGarmin
+        if race == nil, hrr != nil || garmin != nil {
+            PFHRR1Card(hrr: hrr ?? PFHRR1(kind: PFHRR1.notMeasurable), garmin: garmin, tipsGarminWait: true)
+        }
+        if race == nil {
+            PFEffortCard(strain: analysis?.strain, band: analysis?.strainBand, trimp: trimp,
+                         recovery: analysis?.recoveryReason, rank: detail?.effortRank)
+        }
+        if race == nil, let explainer = detail?.runExplainer, workout.briefing == nil { PFRunExplainerCard(explainer: explainer) }
+        if race == nil { PFPlanVersusActual(workout: workout, analysis: analysis) }
+        if race == nil, let activity, activity.isRun, PFActivityEditRules.recordingID(activity.id) != nil {
+            PFComparableSessionsCard(activityID: activity.id)
+            if let sessionID = workout.coachSessionID { PFRepsCard(sessionID: sessionID) }
+        }
+        if race == nil, let detail {
+            PFPaceCard(samples: detail.samples, splits: detail.splits)
+            PFSplitsCard(splits: detail.splits)
+        }
+        if !workout.exercises.isEmpty {
+            PFCard("Strength movements", icon: "dumbbell") {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(workout.exercises.enumerated()), id: \.offset) { _, e in PFExerciseRow(exercise: e) }
+                }
+            }
+        }
+        PFResultsRating(workout: activeWorkout, rpe: rpe, photoSummary: activeActivityID.flatMap { currentSnapshot.photoSummaries[$0] })
     }
 
     /// Shows the sheet as the recording is matched now: the picked session (its only recording, as the server's link leaves it),
