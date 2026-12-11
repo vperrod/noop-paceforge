@@ -1002,7 +1002,6 @@ struct LiquidTodayView: View {
         // `body`), so only the Stress tile can sit here.
         if mountStage >= 1 && hasHero {
             lookMonitorRow(includesHealth: false)
-            PFTodayOverviewCard530()
         }
         // The day graph, under the dials' caption lines (source labels, the Effort target line) and the tiles above, still
         // above the call. It mounts at stage 1, so the first frame is still the dials and the call.
@@ -1010,36 +1009,18 @@ struct LiquidTodayView: View {
         if shows(.call) {
             PFTodayCards(cards: [.theCall, .needsYou], showsHiddenRow: false, onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
-        if shows(.coachNoticed) { PFProactiveTodayCard() }
         if mountStage >= 1 {
             if hasHero {
                 if chargeLegacyRRGap { ChargeLegacyRRGapNote() }
-                // Build 530: the Sunday review row (Sunday evening, Monday morning). My Journal is on Health > Day.
-                PFTodayReviewRow530()
             }
         }
-        // My Day: its heading and the bookend row (the day graph itself is under the dials).
-        if mountStage >= 1 {
-            LookSectionHeader(String(localized: "My Day"))
-                .padding(.top, 8)
-                .accessibilityIdentifier("today-my-day-header")
-            // One row for the morning read and, in the evening, the day in review.
-            if shows(.bookend) { PFTodayBookendRow() }
-            if selectedDayOffset == 0 { DailyTimingTodayCard() }
-        }
-        // Stage 2: the My Day cards.
+        // Stage 2: Today's planned session & Stress Monitor (redundant bookend/timing/feel cards removed for WHOOP calm).
         if mountStage >= 2 {
             if shows(.todayCard) {
                 PFTodayCards(cards: [.today], drawsChrome: false, showsHiddenRow: false, containerID: "pf-today-cards-day",
                              onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
             }
-            // WHOOP's Stress Monitor card: the day's stress curve from the strap, one tap from the Stress screen. Today only. Its header
-            // carries today's score (the Stress tile near the top is gone).
             if selectedDayOffset == 0 && shows(.stressMonitor) { LookStressMonitorSection(chartOnly: true, todayScore: stress) }
-            if shows(.feel) {
-                PFTodayCards(cards: [.feel], drawsChrome: false, showsHiddenRow: false, containerID: "pf-today-cards-feel",
-                             onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
-            }
         }
         // Stage 3: the training row. The My Plan heading and the This week card are off Today.
         if mountStage >= 3 {

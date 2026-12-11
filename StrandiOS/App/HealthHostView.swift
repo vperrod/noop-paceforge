@@ -28,13 +28,17 @@ enum HealthChip: String, CaseIterable, Identifiable {
         case .trends: return "Trends"
         }
     }
+    static let visibleChips: [HealthChip] = [.recovery, .sleep, .body, .vitals, .trends]
 }
 
 /// The Health tab's root.
 struct HealthHostView: View {
-    @AppStorage(HealthChip.storageKey) private var chipRaw = HealthChip.day.rawValue
+    @AppStorage(HealthChip.storageKey) private var chipRaw = HealthChip.recovery.rawValue
 
-    private var chip: HealthChip { HealthChip(rawValue: chipRaw) ?? .day }
+    private var chip: HealthChip {
+        let parsed = HealthChip(rawValue: chipRaw) ?? .recovery
+        return HealthChip.visibleChips.contains(parsed) ? parsed : .recovery
+    }
 
     private var selection: Binding<HealthChip> {
         Binding(
@@ -61,7 +65,7 @@ private struct HealthColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SectionChips(options: HealthChip.allCases, selection: $selection, idPrefix: "health-chip",
+            SectionChips(options: HealthChip.visibleChips, selection: $selection, idPrefix: "health-chip",
                          id: { $0.rawValue }, title: { $0.title })
             HealthChipBody(chip: selection)
                 .id(selection)
@@ -126,13 +130,8 @@ private struct HealthSleepChip: View {
 private struct HealthRecoveryChip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
-            RecoveryThreeReadings()
             PFDualReadinessHost()
             PFMuscleFatigueOverviewCard()
-            // The answers (OK to train, OK to train hard) and the three sources with their trust notes; nothing without the document.
-            PFSnapshotHost(drawsChrome: false, content: { snapshot in
-                AnyView(Group { if let readiness = snapshot.readiness { PFReadinessCard(readiness: readiness) } })
-            })
             IndexSection("Open the detail") {
                 IndexRow("Charge", "bolt.heart.fill", TabRoute.metric(HeroRingMetric.charge), id: "health-recovery-charge")
                 IndexRow("Effort", "flame.fill", TabRoute.metric(HeroRingMetric.effort), id: "health-recovery-effort")

@@ -33,6 +33,7 @@ enum CalendarChip: String, CaseIterable, Identifiable {
         guard let stored else { return nil }
         self.init(rawValue: stored == "thisWeek" || stored == "nextWeek" ? Self.week.rawValue : stored)
     }
+    static let visibleChips: [CalendarChip] = [.week, .season, .reports]
 }
 
 /// The Plan tab's root.
@@ -40,7 +41,10 @@ struct CalendarHostView: View {
     @AppStorage(CalendarChip.storageKey) private var chipRaw = CalendarChip.week.rawValue
     @ObservedObject private var router = PFPlan529Router.shared
 
-    private var chip: CalendarChip { CalendarChip(stored: chipRaw) ?? .week }
+    private var chip: CalendarChip {
+        let parsed = CalendarChip(stored: chipRaw) ?? .week
+        return CalendarChip.visibleChips.contains(parsed) ? parsed : .week
+    }
 
     private var selection: Binding<CalendarChip> {
         Binding(
@@ -83,7 +87,7 @@ private struct CalendarColumn: View {
         VStack(alignment: .leading, spacing: 16) {
             PFPageNote(key: "training")
             PFPlanConflictsBanner()
-            SectionChips(options: CalendarChip.allCases, selection: $selection, idPrefix: "calendar-chip",
+            SectionChips(options: CalendarChip.visibleChips, selection: $selection, idPrefix: "calendar-chip",
                          id: { $0.rawValue }, title: { $0.title })
             CalendarChipHost(chip: selection)
                 .id(selection)

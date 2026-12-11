@@ -27,19 +27,23 @@ enum CoachChip: String, CaseIterable, Identifiable {
         case .insights: return "Insights"
         }
     }
+    static let visibleChips: [CoachChip] = [.ask, .read]
 }
 
 struct CoachUnifiedView: View {
     @EnvironmentObject private var coach: AICoachEngine
     @ObservedObject private var prefill = PFChatPrefill.shared
-    @AppStorage(CoachChip.storageKey) private var chipRaw = CoachChip.read.rawValue
+    @AppStorage(CoachChip.storageKey) private var chipRaw = CoachChip.ask.rawValue
     @State private var showBriefSettings = false
     @State private var showNeedsYou = false
     @State private var showWeekPlan = false
     /// "Read why" in the Needs you sheet: the sheet closes first, then the week plan page opens (see its `onDismiss`).
     @State private var openWeekPlanAfterSheet = false
 
-    private var chip: CoachChip { CoachChip(rawValue: chipRaw) ?? .read }
+    private var chip: CoachChip {
+        let parsed = CoachChip(rawValue: chipRaw) ?? .ask
+        return CoachChip.visibleChips.contains(parsed) ? parsed : .ask
+    }
 
     private var selection: Binding<CoachChip> {
         Binding(
@@ -117,7 +121,7 @@ private struct CoachColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SectionChips(options: CoachChip.allCases, selection: $selection, idPrefix: "coach-chip",
+            SectionChips(options: CoachChip.visibleChips, selection: $selection, idPrefix: "coach-chip",
                          id: { $0.rawValue }, title: { $0.title })
             CoachChipBody(chip: selection, onOpenProposals: onOpenProposals, onOpenNeedsYou: onOpenNeedsYou, onAsk: onAsk)
                 .id(selection)

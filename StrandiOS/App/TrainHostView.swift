@@ -26,13 +26,17 @@ enum TrainChip: String, CaseIterable, Identifiable {
         case .athlete: return "Athlete"
         }
     }
+    static let visibleChips: [TrainChip] = [.workouts, .hyrox, .running, .strength, .bike]
 }
 
 /// The Train tab's root.
 struct TrainHostView: View {
-    @AppStorage(TrainChip.storageKey) private var chipRaw = TrainChip.hyrox.rawValue
+    @AppStorage(TrainChip.storageKey) private var chipRaw = TrainChip.workouts.rawValue
 
-    private var chip: TrainChip { TrainChip(rawValue: chipRaw) ?? .hyrox }
+    private var chip: TrainChip {
+        let parsed = TrainChip(rawValue: chipRaw) ?? .workouts
+        return TrainChip.visibleChips.contains(parsed) ? parsed : .workouts
+    }
 
     private var selection: Binding<TrainChip> {
         Binding(
@@ -62,7 +66,7 @@ private struct TrainColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SectionChips(options: TrainChip.allCases, selection: $selection, idPrefix: "train-chip",
+            SectionChips(options: TrainChip.visibleChips, selection: $selection, idPrefix: "train-chip",
                          id: { $0.rawValue }, title: { $0.title })
             TrainChipBody(chip: selection)
                 .id(selection)
@@ -123,7 +127,6 @@ private struct TrainStrengthChip: View {
                 PFWebPageRow(title: "Strength programme", detail: "Opens the PaceForge website in your browser.",
                              icon: "dumbbell", route: PFWebPage.strength, identifier: "train-strength-programme")
             }
-            LiftLogView()
             PFQuickStrengthLoggerCard()
             PFStrengthSection()
         }
@@ -148,9 +151,9 @@ private struct TrainCoachReviewsCard: View {
     let snapshot: PFSnapshot
 
     var body: some View {
-        let recent = PFRecording.latest(snapshot, runsOnly: false, limit: 5)
+        let recent = PFRecording.latest(snapshot, runsOnly: false, limit: 30)
         if !recent.isEmpty {
-            PFCard("Coach reviews", icon: "text.bubble") {
+            PFCard("Workouts & AI reviews", icon: "figure.run") {
                 VStack(spacing: 0) {
                     ForEach(Array(recent.enumerated()), id: \.element.id) { index, activity in
                         PFRecordingRow(activity: activity, snapshot: snapshot, showsReview: true)
