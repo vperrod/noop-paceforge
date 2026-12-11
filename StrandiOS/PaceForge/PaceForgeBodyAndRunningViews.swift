@@ -5,24 +5,13 @@ import StrandDesign
 // MARK: - Top-Level Journal Tab Host (M01 + M02)
 
 struct PFJournalTabHostView: View {
-    @State private var showLegacy = false
-
     var body: some View {
         ScreenScaffold(title: "Journal",
                        onRefresh: {
             await PFDynamicJournalStore.shared.refresh()
             await PFUnified.model.refresh()
         }, lazy: true, topBackground: liquidScaffoldSky()) {
-            VStack(alignment: .leading, spacing: 14) {
-                PFDynamicJournalSection()
-                DisclosureGroup("Earlier journal & back-fill", isExpanded: $showLegacy) {
-                    HealthJournalChip()
-                        .environment(\.screenScaffoldEmbedded, true)
-                        .padding(.top, 8)
-                }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
-            }
+            PFDynamicJournalSection()
         }
         .containerIdentifier("journal-tab-host")
     }

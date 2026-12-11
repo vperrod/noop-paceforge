@@ -12,7 +12,7 @@ enum TrainChip: String, CaseIterable, Identifiable {
     case hyrox, running, strength, bike, workouts, athlete
 
     /// The chip on show. Kept between launches.
-    static let storageKey = "noop.train.chip"
+    static let storageKey = "noop.train.chip.v2"
 
     var id: String { rawValue }
 
@@ -137,11 +137,27 @@ private struct TrainStrengthChip: View {
 /// Workouts: PaceForge's latest recordings with their coach-review status on top (each opens the results sheet with the review and "Ask
 /// Coach about this workout"), then NOOP's own list. NOOP's rows are not matched to PaceForge recordings, so the two lists stay apart.
 private struct TrainWorkoutsChip: View {
+    @State private var showRawStrapWorkouts = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // No chrome: while PaceForge is locked, loading or offline the card is simply absent and the list below stays usable.
             PFSnapshotHost(drawsChrome: false, content: { snapshot in AnyView(TrainCoachReviewsCard(snapshot: snapshot)) })
-            WorkoutsView()
+            DisclosureGroup(isExpanded: $showRawStrapWorkouts) {
+                WorkoutsView()
+                    .padding(.top, 8)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(NoopLook.textSecondary)
+                    Text("Raw strap recordings")
+                        .font(LookFont.text(14, weight: .semibold))
+                        .foregroundStyle(NoopLook.textPrimary)
+                    Spacer()
+                }
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
         }
         .containerIdentifier("train-chip-content-workouts")
     }

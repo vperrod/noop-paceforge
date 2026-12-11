@@ -15,7 +15,7 @@ enum CalendarChip: String, CaseIterable, Identifiable {
     case week, season, calendar, reports
 
     /// The chip on show, shared with the shell so a PaceForge link can land on a chip. Kept between launches.
-    static let storageKey = "noop.calendar.chip"
+    static let storageKey = "noop.calendar.chip.v2"
 
     var id: String { rawValue }
 

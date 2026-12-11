@@ -185,6 +185,77 @@ struct PFPlanConflictsBanner: View {
 
 // MARK: - 3. Journal: Event-Driven Dynamic AI Journal (M02)
 
+/// Compact Today card showing the next unanswered dynamic question (one-tap chips) or Today's takeaway.
+struct PFDynamicJournalTodayCard: View {
+    @ObservedObject private var store = PFDynamicJournalStore.shared
+
+    var body: some View {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
+            if let doc = store.doc {
+                let nextPrompt = doc.prompts.first(where: { $0.answer == nil })
+                PFCard(nextPrompt != nil ? "Today's check-in" : "Today's takeaway", icon: "sparkles") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let item = nextPrompt {
+                            if let title = item.title, !title.isEmpty {
+                                Text(title)
+                                    .font(StrandFont.subhead.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                            }
+                            if let q = item.prompt, !q.isEmpty {
+                                Text(q)
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            if !item.options.isEmpty {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 6)], alignment: .leading, spacing: 6) {
+                                    ForEach(item.options, id: \.self) { opt in
+                                        Button {
+                                            Task { await store.submit(promptID: item.id, answer: opt) }
+                                        } label: {
+                                            Text(opt)
+                                                .font(StrandFont.caption.weight(.medium))
+                                                .foregroundStyle(StrandPalette.textPrimary)
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                        .fill(StrandPalette.hairline.opacity(0.35))
+                                                )
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            let remaining = doc.prompts.filter { $0.answer == nil }.count
+                            if remaining > 1 {
+                                Text("\(remaining - 1) more question\(remaining - 1 == 1 ? "" : "s") in the Journal tab")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textTertiary)
+                            }
+                        } else if let synth = doc.dailySynthesis {
+                            Text(synth.headline ?? "Check-in logged")
+                                .font(StrandFont.subhead.weight(.semibold))
+                                .foregroundStyle(StrandPalette.textPrimary)
+                            if let text = synth.text, !text.isEmpty {
+                                Text(text)
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-today-dynamic-journal")
+            }
+        }
+    }
+}
+
 struct PFDynamicJournalSection: View {
     @ObservedObject private var store = PFDynamicJournalStore.shared
     @State private var noteDrafts: [String: String] = [:]

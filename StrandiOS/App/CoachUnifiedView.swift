@@ -16,7 +16,7 @@ enum CoachChip: String, CaseIterable, Identifiable {
     case read, ask, insights
 
     /// The chip on show, remembered between launches.
-    static let storageKey = "noop.coach.chip"
+    static let storageKey = "noop.coach.chip.v2"
 
     var id: String { rawValue }
 

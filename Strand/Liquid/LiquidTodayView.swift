@@ -119,6 +119,7 @@ struct LiquidTodayView: View {
     @State private var pendingNeedsYouUntil: Date?
     @State private var synthesisExpanded = false
     @State private var showLiveSession = false
+    @State private var showMoreTodayDetails = false
 
     /// Live Sessions (silent guardian) beta gate — the SAME key the Settings toggle writes. Default ON
     /// (the entry is BETA-labelled in-UI); off removes the Start-session control entirely.
@@ -447,7 +448,6 @@ struct LiquidTodayView: View {
                     // sections, and a hidden section stays hidden. Without PaceForge, or on an earlier day, the blocks are shown as before.
                     if PFAPI.isConfigured && selectedDayOffset == 0 {
                         lookTodayColumn(order)
-                        strapBlocks(order, withHero: false, skipping: [.hero, .journal])
                     } else {
                         strapBlocks(order)
                     }
@@ -467,9 +467,6 @@ struct LiquidTodayView: View {
                         // and the sync, and Data sources opens from the avatar > Settings > Data.
                         #if !os(iOS)
                         dataSourcesSection
-                        #else
-                        // The Health monitor is the last block of the PaceForge Today (without PaceForge it stays under the dials).
-                        if PFAPI.isConfigured && selectedDayOffset == 0 && order.contains(.hero) { LookHealthTile() }
                         #endif
                     }
                     Color.clear.frame(height: 90) // floating tab-bar clearance
@@ -996,45 +993,49 @@ struct LiquidTodayView: View {
         let openNeedsYou = { showNeedsYouSheet = true }
         // The proposals row opens Plan > Week, on the week the changes are about, with the changes at the top.
         let readWhy = { PFProposalWeek529.openWeekWithChanges() }
+        // 1. Rings Hero
         if hasHero { heroCard }
-        // WHOOP's Home puts a written card and the Health/Stress monitor tiles directly under the dials; the day graph and the
-        // call sit below them, not between the dials and the tiles. The Health monitor tile is the last block of Today (see
-        // `body`), so only the Stress tile can sit here.
-        if mountStage >= 1 && hasHero {
-            lookMonitorRow(includesHealth: false)
-        }
-        // The day graph, under the dials' caption lines (source labels, the Effort target line) and the tiles above, still
-        // above the call. It mounts at stage 1, so the first frame is still the dials and the call.
-        if hasHero && mountStage >= 1 && shows(.dayGraph) { MyDayTodayCard(day: selectedLogicalDay) }
-        if shows(.call) {
-            PFTodayCards(cards: [.theCall, .needsYou], showsHiddenRow: false, onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
-        }
-        if mountStage >= 1 {
-            if hasHero {
-                if chargeLegacyRRGap { ChargeLegacyRRGapNote() }
-            }
-        }
-        // Stage 2: Today's planned session & Stress Monitor (redundant bookend/timing/feel cards removed for WHOOP calm).
-        if mountStage >= 2 {
-            if shows(.todayCard) {
-                PFTodayCards(cards: [.today], drawsChrome: false, showsHiddenRow: false, containerID: "pf-today-cards-day",
-                             onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
-            }
-            if selectedDayOffset == 0 && shows(.stressMonitor) { LookStressMonitorSection(chartOnly: true, todayScore: stress) }
-        }
-        // Stage 3: the training row. The My Plan heading and the This week card are off Today.
-        if mountStage >= 3 {
-            // The last slot also closes Today's PaceForge cards with the Hidden cards row, so it mounts even when the training row is
-            // turned off in Customize: a card closed with its X can always be brought back.
-            // This row only carries a race that is today.
-            PFTodayCards(cards: [], drawsChrome: false, showsTrainingRow: shows(.trainingRow),
-                         lastWorkout: nil, containerID: "pf-today-cards-week",
+        // 2. Calm Vitals Status + Bilateral Systemic vs Local Muscle Recovery (immediately visible above the fold)
+        PFSymptomAndBilateralCard()
+        // 3. Today's Call + Planned Session + Race/Last-Workout Row
+        if shows(.call) || shows(.todayCard) || shows(.trainingRow) {
+            let mainCards: [PFTodayCard] = (shows(.call) ? [.theCall, .needsYou] : []) + (shows(.todayCard) ? [.today] : [])
+            PFTodayCards(cards: mainCards, showsHiddenRow: false, showsTrainingRow: shows(.trainingRow),
+                         lastWorkout: nil, containerID: "pf-today-cards-main",
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
-        // Stage 4: the dashboard header.
-        if mountStage >= 4 {
-            dashboardHeader
-            hiddenKeySectionsRow
+        // 4. Compact Dynamic AI Check-In card (opens live prompts / takeaway)
+        PFDynamicJournalTodayCard()
+        if mountStage >= 1 && hasHero && chargeLegacyRRGap {
+            ChargeLegacyRRGapNote()
+        }
+        // 5. All deeper native dashboard blocks tucked cleanly behind one disclosure so Today stays calm and scannable
+        if mountStage >= 2 {
+            DisclosureGroup(isExpanded: $showMoreTodayDetails) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if hasHero { lookMonitorRow(includesHealth: false) }
+                    if hasHero && shows(.dayGraph) { MyDayTodayCard(day: selectedLogicalDay) }
+                    if selectedDayOffset == 0 && shows(.stressMonitor) { LookStressMonitorSection(chartOnly: true, todayScore: stress) }
+                    dashboardHeader
+                    hiddenKeySectionsRow
+                    strapBlocks(order, withHero: false, skipping: [.hero, .journal])
+                    if hasHero { LookHealthTile() }
+                }
+                .padding(.top, 10)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(NoopLook.textSecondary)
+                    Text("More Today details & dashboard")
+                        .font(LookFont.text(14, weight: .semibold))
+                        .foregroundStyle(NoopLook.textPrimary)
+                    Spacer()
+                }
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+            .accessibilityIdentifier("today-more-details")
         }
     }
 
