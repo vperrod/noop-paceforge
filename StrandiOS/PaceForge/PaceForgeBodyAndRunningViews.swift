@@ -17,8 +17,18 @@ struct PFJournalTabHostView: View {
     }
 }
 
+private func pfUnescapeHTML(_ s: String) -> String {
+    s.replacingOccurrences(of: "&#x27;", with: "'")
+     .replacingOccurrences(of: "&#39;", with: "'")
+     .replacingOccurrences(of: "&amp;", with: "&")
+     .replacingOccurrences(of: "&quot;", with: "\"")
+     .replacingOccurrences(of: "&lt;", with: "<")
+     .replacingOccurrences(of: "&gt;", with: ">")
+}
+
 struct PFStructuredCoachStudyCard: View {
     let markdown: String
+    @State private var showFullReport = false
 
     private struct Section: Identifiable {
         let id: Int
@@ -28,7 +38,7 @@ struct PFStructuredCoachStudyCard: View {
 
     private var sections: [Section] {
         var out: [Section] = []
-        var curTitle = "Coach Overview"
+        var curTitle = "Verdict"
         var curLines: [String] = []
         for raw in markdown.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -38,9 +48,9 @@ struct PFStructuredCoachStudyCard: View {
                     out.append(Section(id: out.count, heading: curTitle, lines: curLines))
                     curLines = []
                 }
-                curTitle = line.replacingOccurrences(of: "### ", with: "").replacingOccurrences(of: "## ", with: "")
+                curTitle = pfUnescapeHTML(line.replacingOccurrences(of: "### ", with: "").replacingOccurrences(of: "## ", with: ""))
             } else {
-                let cleaned = line
+                let cleaned = pfUnescapeHTML(line)
                     .replacingOccurrences(of: "The recording-to-prescription link is provisional.", with: "")
                     .replacingOccurrences(of: "The workout link is provisional: it was selected automatically by compatible date/type/volume.", with: "")
                     .replacingOccurrences(of: "Verdict: ", with: "")
@@ -55,28 +65,102 @@ struct PFStructuredCoachStudyCard: View {
         return out
     }
 
+    private var highlightHeadings: Set<String> {
+        ["Coach assessment", "What went well", "Watch & recovery", "Next time", "Multi-sensor & neuromuscular load"]
+    }
+
+    private var primarySections: [Section] {
+        let matched = sections.filter { highlightHeadings.contains($0.heading) }
+        return matched.isEmpty ? Array(sections.prefix(2)) : matched
+    }
+
+    private var detailSections: [Section] {
+        let primaryIDs = Set(primarySections.map(\.id))
+        return sections.filter { !primaryIDs.contains($0.id) }
+    }
+
+    private func style(for heading: String) -> (icon: String, color: Color) {
+        switch heading {
+        case "What went well": return ("checkmark.circle.fill", PFColor.positive)
+        case "Watch & recovery": return ("exclamationmark.triangle.fill", PFColor.warning)
+        case "Next time": return ("arrow.right.circle.fill", PFColor.sky)
+        case "Multi-sensor & neuromuscular load": return ("waveform.path.ecg", PFColor.sky)
+        default: return ("sparkles", StrandPalette.accent)
+        }
+    }
+
     var body: some View {
-        PFCard("Full coach study", icon: "doc.text.magnifyingglass") {
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(sections) { sec in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(sec.heading)
-                            .font(StrandFont.subhead.weight(.semibold))
-                            .foregroundStyle(StrandPalette.textPrimary)
-                        ForEach(Array(sec.lines.enumerated()), id: \.offset) { _, line in
-                            Text(line)
-                                .font(StrandFont.caption)
-                                .foregroundStyle(StrandPalette.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 12) {
+            PFCard("Coach takeaways", icon: "sparkles") {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(primarySections) { sec in
+                        let st = style(for: sec.heading)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                Image(systemName: st.icon)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(st.color)
+                                Text(sec.heading)
+                                    .font(StrandFont.caption.weight(.bold))
+                                    .foregroundStyle(st.color)
+                            }
+                            ForEach(Array(sec.lines.enumerated()), id: \.offset) { _, line in
+                                let text = line.hasPrefix("- ") ? String(line.dropFirst(2)) : line
+                                HStack(alignment: .top, spacing: 6) {
+                                    if line.hasPrefix("- ") {
+                                        Circle().fill(st.color.opacity(0.8)).frame(width: 5, height: 5).padding(.top, 5)
+                                    }
+                                    Text(text)
+                                        .font(sec.heading == "Coach assessment" ? StrandFont.subhead.weight(.medium) : StrandFont.caption)
+                                        .foregroundStyle(sec.heading == "Coach assessment" ? StrandPalette.textPrimary : StrandPalette.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
                         }
-                    }
-                    if sec.id != sections.last?.id {
-                        Divider().overlay(StrandPalette.hairline)
+                        if sec.id != primarySections.last?.id {
+                            Divider().overlay(StrandPalette.hairline)
+                        }
                     }
                 }
             }
+            .accessibilityIdentifier("pf-workout-full-study")
+
+            if !detailSections.isEmpty {
+                DisclosureGroup(isExpanded: $showFullReport) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(detailSections) { sec in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(sec.heading)
+                                    .font(StrandFont.caption.weight(.bold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                ForEach(Array(sec.lines.enumerated()), id: \.offset) { _, line in
+                                    Text(line)
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            if sec.id != detailSections.last?.id {
+                                Divider().overlay(StrandPalette.hairline)
+                            }
+                        }
+                    }
+                    .padding(.top, 8)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "doc.text")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(NoopLook.textSecondary)
+                        Text("Full written report & prescription")
+                            .font(LookFont.text(13, weight: .semibold))
+                            .foregroundStyle(NoopLook.textPrimary)
+                        Spacer()
+                    }
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+            }
         }
-        .accessibilityIdentifier("pf-workout-full-study")
     }
 }
 
@@ -424,6 +508,7 @@ struct PFWorkoutRunningAnalyticsDoc: Decodable {
         let cardioLoad: Double?
         let dominantLoad: String?
         let highImpactMin: Double?
+        let series10s: [[Double]]?
 
         enum CodingKeys: String, CodingKey {
             case available
@@ -431,6 +516,7 @@ struct PFWorkoutRunningAnalyticsDoc: Decodable {
             case cardioLoad = "cardio_load"
             case dominantLoad = "dominant_load"
             case highImpactMin = "high_impact_min"
+            case series10s = "series_10s"
         }
     }
     struct ExecutionVsPlan: Decodable {
@@ -524,9 +610,65 @@ struct PFWorkoutRunningAnalyticsDoc: Decodable {
 
 struct PFWorkoutRunningAnalyticsCard: View {
     let activityID: String
+    var compactSummaryOnly: Bool = false
     @State private var doc: PFWorkoutRunningAnalyticsDoc?
     @State private var isExcluded = false
     @State private var isToggling = false
+
+    private func loadBarRow(_ label: String, value: Double, maxVal: Double = 100, color: Color, suffix: String = "/100") -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(label).font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textSecondary)
+                Spacer()
+                Text("\(Int(value.rounded()))\(suffix)").font(StrandFont.caption.weight(.bold)).foregroundStyle(color)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(StrandPalette.hairline.opacity(0.4))
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(color)
+                        .frame(width: max(6, geo.size.width * CGFloat(min(1.0, max(0.0, value / maxVal)))))
+                }
+            }
+            .frame(height: 8)
+        }
+    }
+
+    @ViewBuilder
+    private func motionSparkline(_ series: [[Double]]) -> some View {
+        let pts = series.compactMap { $0.count >= 2 ? ($0[0], $0[1]) : nil }
+        if pts.count >= 6 {
+            let maxY = max(0.7, pts.map(\.1).max() ?? 1.0)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("WHOOP 3-axis motion intensity (work vs rest)")
+                        .font(StrandFont.caption.weight(.semibold))
+                        .foregroundStyle(StrandPalette.textSecondary)
+                    Spacer()
+                    Text("1-Hz jerk")
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                }
+                Canvas { ctx, size in
+                    let w = size.width
+                    let h = size.height
+                    let barW = max(1.5, w / CGFloat(pts.count))
+                    for (idx, p) in pts.enumerated() {
+                        let norm = CGFloat(min(1.0, p.1 / maxY))
+                        let bh = max(2, norm * (h - 4))
+                        let x = CGFloat(idx) * barW
+                        let col: Color = p.1 >= 0.50 ? PFColor.critical : (p.1 >= 0.22 ? PFColor.sky : PFColor.positive.opacity(0.55))
+                        let rect = CGRect(x: x, y: h - bh, width: max(1.0, barW - 0.8), height: bh)
+                        ctx.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(col))
+                    }
+                }
+                .frame(height: 68)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+            }
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -539,24 +681,30 @@ struct PFWorkoutRunningAnalyticsCard: View {
                 }
             }
             if let a = doc?.analytics, (a.steadyBlock != nil || a.gap != nil || !a.bestSegments.isEmpty || a.mechanicalLoad?.available == true || a.fitFirstbeat?.available == true || a.executionVsPlan?.available == true) {
-                PFCard("Multi-sensor analytics & load", icon: "waveform.path.ecg") {
+                PFCard(compactSummaryOnly ? "Workout load & execution" : "Multi-sensor analytics & load", icon: "waveform.path.ecg") {
                     VStack(alignment: .leading, spacing: 10) {
                         if let mech = a.mechanicalLoad, mech.available == true {
-                            HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 8) {
                                 if let ml = mech.mechanicalLoad {
-                                    metricPill("Mechanical Load", value: "\(Int(ml.rounded()))/100", color: PFColor.warning)
+                                    loadBarRow("Mechanical / Muscular Load (WHOOP 3-axis)", value: ml, color: PFColor.warning)
                                 }
                                 if let cl = mech.cardioLoad {
-                                    metricPill("Cardio Load", value: "\(Int(cl.rounded()))/100", color: PFColor.sky)
-                                }
-                                if let epoc = a.fitFirstbeat?.epocLoad {
-                                    metricPill("EPOC", value: String(format: "%.0f", epoc), color: PFColor.positive)
+                                    loadBarRow("Cardiovascular Load", value: cl, color: PFColor.sky)
                                 }
                             }
-                            if let hi = mech.highImpactMin, hi > 0 {
-                                Text(String(format: "WHOOP 3-axis motion: %.1f min high-impact work (%@ load).", hi, mech.dominantLoad ?? "balanced"))
-                                    .font(StrandFont.caption)
-                                    .foregroundStyle(StrandPalette.textSecondary)
+                            HStack(spacing: 8) {
+                                if let epoc = a.fitFirstbeat?.epocLoad {
+                                    metricPill("Firstbeat EPOC", value: String(format: "%.0f", epoc), color: PFColor.positive)
+                                }
+                                if let hi = mech.highImpactMin, hi > 0 {
+                                    metricPill("High Impact", value: String(format: "%.0f min", hi), color: PFColor.warning)
+                                }
+                                if let stam = a.fitFirstbeat?.staminaMinPct {
+                                    metricPill("Min Stamina", value: "\(stam)%", color: PFColor.sky)
+                                }
+                            }
+                            if !compactSummaryOnly, let s10 = mech.series10s {
+                                motionSparkline(s10)
                             }
                         } else if let epoc = a.fitFirstbeat?.epocLoad {
                             HStack(spacing: 8) {
@@ -571,15 +719,15 @@ struct PFWorkoutRunningAnalyticsCard: View {
                             let d = ex.paceDeltaS ?? 0
                             let tag = d < 0 ? "\(abs(d))s/km faster" : (d == 0 ? "On target" : "+\(d)s/km")
                             HStack {
-                                Text("Execution vs plan").font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                                Text("Pace vs plan").font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textSecondary)
                                 Spacer()
-                                Text("\(act) vs \(tgt) (\(tag))")
+                                Text("\(act) vs \(tgt) · \(tag)")
                                     .font(StrandFont.caption.weight(.bold))
                                     .foregroundStyle(d <= 0 ? PFColor.positive : PFColor.warning)
                             }
                         }
 
-                        if let drift = a.fitFirstbeat?.neuromuscularDrift, drift.available == true {
+                        if !compactSummaryOnly, let drift = a.fitFirstbeat?.neuromuscularDrift, drift.available == true {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Neuromuscular fatigue drift (1st → 2nd half)")
                                     .font(StrandFont.caption.weight(.semibold))
@@ -598,13 +746,13 @@ struct PFWorkoutRunningAnalyticsCard: View {
                             }
                         }
 
-                        if let spikes = a.garminSpikesRemoved, spikes > 0 {
-                            Text("Cleaned \(spikes) Garmin optical wrist-HR spikes using WHOOP cross-check.")
+                        if !compactSummaryOnly, let spikes = a.garminSpikesRemoved, spikes > 0 {
+                            Text("Cleaned \(spikes) Garmin optical wrist-HR spikes via WHOOP cross-check.")
                                 .font(StrandFont.caption)
                                 .foregroundStyle(StrandPalette.textTertiary)
                         }
 
-                        if let sb = a.steadyBlock {
+                        if !compactSummaryOnly, let sb = a.steadyBlock {
                             HStack(spacing: 12) {
                                 if let pahr = sb.paHrPct {
                                     metricPill("Steady Pa:Hr", value: String(format: "%.1f%%", pahr), color: pahr <= 5 ? PFColor.positive : PFColor.warning)
@@ -621,47 +769,49 @@ struct PFWorkoutRunningAnalyticsCard: View {
                             }
                         }
 
-                        if let gap = a.gap, let gSec = gap.ngpSecPerKm {
-                            HStack {
-                                Text("Grade-Adjusted Pace (NGP)").font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
-                                Spacer()
-                                Text(fmtPaceSec(gSec)).font(StrandFont.caption.weight(.bold)).foregroundStyle(PFColor.positive)
+                        if !compactSummaryOnly {
+                            if let gap = a.gap, let gSec = gap.ngpSecPerKm {
+                                HStack {
+                                    Text("Grade-Adjusted Pace (NGP)").font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                                    Spacer()
+                                    Text(fmtPaceSec(gSec)).font(StrandFont.caption.weight(.bold)).foregroundStyle(PFColor.positive)
+                                }
                             }
-                        }
 
-                        if !a.bestSegments.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(a.bestSegments) { seg in
-                                        if let p = seg.paceSecPerKm {
-                                            VStack(spacing: 2) {
-                                                Text(seg.label).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-                                                Text(fmtPaceSec(p)).font(StrandFont.caption.weight(.bold)).foregroundStyle(StrandPalette.textPrimary)
+                            if !a.bestSegments.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(a.bestSegments) { seg in
+                                            if let p = seg.paceSecPerKm {
+                                                VStack(spacing: 2) {
+                                                    Text(seg.label).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                                                    Text(fmtPaceSec(p)).font(StrandFont.caption.weight(.bold)).foregroundStyle(StrandPalette.textPrimary)
+                                                }
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.35)))
                                             }
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 6)
-                                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.35)))
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        Divider().overlay(StrandPalette.hairline)
+                            Divider().overlay(StrandPalette.hairline)
 
-                        Toggle(isOn: Binding(
-                            get: { isExcluded },
-                            set: { newVal in
-                                isExcluded = newVal
-                                Task { await toggleExclude(newVal) }
+                            Toggle(isOn: Binding(
+                                get: { isExcluded },
+                                set: { newVal in
+                                    isExcluded = newVal
+                                    Task { await toggleExclude(newVal) }
+                                }
+                            )) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Exclude from fitness trend").font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textPrimary)
+                                    Text("Keeps noisy/compromised sessions out of aerobic trend curves").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                                }
                             }
-                        )) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Exclude from fitness trend").font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textPrimary)
-                                Text("Keeps noisy/compromised sessions out of aerobic trend curves").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-                            }
+                            .disabled(isToggling)
                         }
-                        .disabled(isToggling)
                     }
                 }
                 .accessibilityIdentifier("pf-workout-running-analytics")

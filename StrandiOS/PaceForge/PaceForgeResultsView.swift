@@ -216,15 +216,14 @@ struct PFResultsSheet: View {
                      id: { $0.rawValue }, title: { $0.title })
         switch workoutTab {
         case .review:
-            coachCard(results.analysis)
+            if let id = activeActivityID, race == nil {
+                PFWorkoutRunningAnalyticsCard(activityID: id, compactSummaryOnly: true)
+            }
             if let md = results.analysis, !md.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 PFStructuredCoachStudyCard(markdown: md)
+            } else {
+                coachCard(results.analysis)
             }
-            if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
-                    await model.refresh()
-                    await reloadWorkoutEvidence(id)
-                } }
-            if race == nil { PFPlanVersusActual(workout: workout, analysis: analysis) }
             if !workout.exercises.isEmpty {
                 PFCard("Strength movements", icon: "dumbbell") {
                     VStack(alignment: .leading, spacing: 10) {
@@ -268,10 +267,10 @@ struct PFResultsSheet: View {
                 PFMatchControl(activity: activity, sessions: currentSnapshot.sessions) { showMatch($0, of: activity) }
             }
         case .execution:
-            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .execution) }
             if let id = activeActivityID, race == nil {
                 PFWorkoutRunningAnalyticsCard(activityID: id)
             }
+            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .execution) }
             if let detail {
                 if race != nil || !hasDeviceCharts {
                     PFHeartRateCard(samples: detail.samples, splits: race == nil ? detail.splits : [], avgHr: activity?.avgHr, hrNote: race?.hrNote, isRace: race != nil)
