@@ -116,6 +116,10 @@ struct PFAnatomicalBodyFigureView: View {
         let v: Double
         if id == "core" {
             v = max(intensities["core"] ?? 0, intensities["abs"] ?? 0)
+        } else if id == "front_delts" {
+            v = max(intensities["front_delts"] ?? 0, intensities["shoulders"] ?? 0)
+        } else if id == "rear_delts" {
+            v = max(intensities["rear_delts"] ?? 0, intensities["shoulders"] ?? 0)
         } else {
             v = intensities[id] ?? 0
         }
@@ -150,9 +154,9 @@ struct PFAnatomicalBodyFigureView: View {
                 drawPill(cx, h * 0.145, w * 0.09, h * 0.04, baseCol)
 
                 if isFront {
-                    // Shoulders (delts)
-                    drawOval(cx - w * 0.21, h * 0.21, w * 0.13, h * 0.08, heatColor("shoulders"))
-                    drawOval(cx + w * 0.21, h * 0.21, w * 0.13, h * 0.08, heatColor("shoulders"))
+                    // Shoulders (front delts)
+                    drawOval(cx - w * 0.21, h * 0.21, w * 0.13, h * 0.08, heatColor("front_delts"))
+                    drawOval(cx + w * 0.21, h * 0.21, w * 0.13, h * 0.08, heatColor("front_delts"))
                     // Chest (pecs)
                     drawPill(cx - w * 0.09, h * 0.24, w * 0.15, h * 0.09, heatColor("chest"))
                     drawPill(cx + w * 0.09, h * 0.24, w * 0.15, h * 0.09, heatColor("chest"))
@@ -177,8 +181,8 @@ struct PFAnatomicalBodyFigureView: View {
                     // Traps / Upper back
                     drawPill(cx, h * 0.19, w * 0.22, h * 0.08, heatColor("traps"))
                     // Rear delts / shoulders
-                    drawOval(cx - w * 0.21, h * 0.21, w * 0.12, h * 0.08, heatColor("shoulders"))
-                    drawOval(cx + w * 0.21, h * 0.21, w * 0.12, h * 0.08, heatColor("shoulders"))
+                    drawOval(cx - w * 0.21, h * 0.21, w * 0.12, h * 0.08, heatColor("rear_delts"))
+                    drawOval(cx + w * 0.21, h * 0.21, w * 0.12, h * 0.08, heatColor("rear_delts"))
                     // Lats
                     drawPill(cx - w * 0.10, h * 0.29, w * 0.14, h * 0.13, heatColor("lats"))
                     drawPill(cx + w * 0.10, h * 0.29, w * 0.14, h * 0.13, heatColor("lats"))
