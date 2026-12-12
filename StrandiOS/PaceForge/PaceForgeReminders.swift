@@ -21,6 +21,7 @@ enum PFPrefs {
 @MainActor
 enum PFReminders {
     private static let morningId = "paceforge.reminder.morning"
+    private static let journalMorningId = "paceforge.reminder.journal.morning"
     private static let eveningId = "paceforge.reminder.evening"
     private static let morningHour = 9
     private static let eveningHour = 20
@@ -34,13 +35,14 @@ enum PFReminders {
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return }
         await planMorning(snapshot, now: now, center: center)
+        await planJournalMorning(now: now, center: center)
         await planEvening(snapshot, now: now, center: center)
     }
 
     /// Called when a toggle goes off: drops what is already queued.
     static func removePending() {
         var ids: [String] = []
-        if !morningOn { ids.append(morningId) }
+        if !morningOn { ids.append(contentsOf: [morningId, journalMorningId]) }
         if !eveningOn { ids.append(eveningId) }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
     }
@@ -67,6 +69,23 @@ enum PFReminders {
         }
         await schedule(id: morningId, at: fire, title: "Good morning",
                        body: "Tell me how you feel. One tap, 1 to 5, on PaceForge Today.", center: center)
+    }
+
+    private static func planJournalMorning(now: Date, center: UNUserNotificationCenter) async {
+        guard morningOn else {
+            center.removePendingNotificationRequests(withIdentifiers: [journalMorningId])
+            return
+        }
+        var comps = DateComponents()
+        comps.hour = 8
+        comps.minute = 30
+        let content = UNMutableNotificationContent()
+        content.title = "Morning Journal (15 sec)"
+        content.body = "Tap Yes/No on yesterday's habits on Today to see what drove this morning's recovery."
+        content.sound = .default
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+        let req = UNNotificationRequest(identifier: journalMorningId, content: content, trigger: trigger)
+        try? await center.add(req)
     }
 
     /// Today's check-in is open: the server serves the feel summary and it has no answer for today yet.

@@ -308,11 +308,18 @@ struct PFDynamicJournalSection: View {
                     .accessibilityIdentifier("pf-dynamic-journal-synthesis")
                 }
 
-                // 2. Daily 1-Tap Yes/No Habit Check-In (WHOOP-style)
+                // 2. Daily 1-Tap Yes/No Habit Check-In (WHOOP-style, explicitly dated to Yesterday)
                 if !doc.whoopHabits.isEmpty {
                     let loggedCount = doc.whoopHabits.filter { $0.answer == "yes" || $0.answer == "no" }.count
-                    PFCard("Daily habit check-in (\(loggedCount)/\(doc.whoopHabits.count))", icon: "checkmark.circle.fill") {
+                    let dayTitle = doc.dateContext?.habitDateLabel ?? "Yesterday"
+                    PFCard("Log \(dayTitle) (\(loggedCount)/\(doc.whoopHabits.count))", icon: "checkmark.circle.fill") {
                         VStack(alignment: .leading, spacing: 10) {
+                            if let sub = doc.dateContext?.subtitle, !sub.isEmpty {
+                                Text(sub)
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(PFColor.sky)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                             ForEach(doc.whoopHabits) { h in
                                 HStack(alignment: .center, spacing: 10) {
                                     VStack(alignment: .leading, spacing: 2) {
@@ -1403,6 +1410,83 @@ struct PFProSportAnalyticsCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.3)))
+    }
+}
+
+// MARK: - 13. Today: Proactive Morning Journal Card (auto-hides once Yesterday is logged)
+
+struct PFProactiveJournalBannerCard: View {
+    @ObservedObject private var store = PFDynamicJournalStore.shared
+
+    var body: some View {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
+            if let doc = store.doc,
+               let banner = doc.proactiveBanner,
+               banner.show {
+                let unlogged = doc.whoopHabits.filter { $0.answer != "yes" && $0.answer != "no" }
+                if let nextHabit = unlogged.first {
+                    let total = max(1, doc.whoopHabits.count)
+                    let done = total - unlogged.count
+                    PFCard(banner.title ?? "Morning Journal", icon: "sun.horizon.fill") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if let sub = banner.subtitle, !sub.isEmpty {
+                                Text(sub)
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            HStack(alignment: .center, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(nextHabit.label)
+                                        .font(StrandFont.subhead.weight(.bold))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                    Text(nextHabit.question)
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 6)
+                                HStack(spacing: 6) {
+                                    Button {
+                                        Task { await store.saveAnswer(id: nextHabit.id, answer: "yes") }
+                                    } label: {
+                                        Text("Yes")
+                                            .font(StrandFont.caption.weight(.bold))
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 7)
+                                            .background(Capsule().fill(PFColor.positive))
+                                            .foregroundStyle(Color.black)
+                                    }
+                                    .buttonStyle(.plain)
+                                    Button {
+                                        Task { await store.saveAnswer(id: nextHabit.id, answer: "no") }
+                                    } label: {
+                                        Text("No")
+                                            .font(StrandFont.caption.weight(.bold))
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 7)
+                                            .background(Capsule().fill(StrandPalette.hairline.opacity(0.6)))
+                                            .foregroundStyle(StrandPalette.textPrimary)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            HStack {
+                                ProgressView(value: Double(done) / Double(total))
+                                    .tint(PFColor.positive)
+                                Text("\(done)/\(total)")
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textTertiary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("pf-today-proactive-journal")
+                }
+            }
+        }
     }
 }
 

@@ -8,6 +8,8 @@ struct PFDynamicJournalDoc: Decodable, Equatable {
     let version: Int?
     let asOf: String?
     let mode: String?
+    let dateContext: DateContext?
+    let proactiveBanner: ProactiveBanner?
     let whoopHabits: [WhoopHabit]
     let impactDashboard: ImpactDashboard?
     let habitCatalog: [CatalogHabit]
@@ -20,6 +22,8 @@ struct PFDynamicJournalDoc: Decodable, Equatable {
         case version
         case asOf = "as_of"
         case mode
+        case dateContext = "date_context"
+        case proactiveBanner = "proactive_banner"
         case whoopHabits = "whoop_habits"
         case impactDashboard = "impact_dashboard"
         case habitCatalog = "habit_catalog"
@@ -27,6 +31,41 @@ struct PFDynamicJournalDoc: Decodable, Equatable {
         case dailySynthesis = "daily_synthesis"
         case insights
         case retiredHabits = "retired_habits"
+    }
+
+    struct DateContext: Decodable, Equatable {
+        let habitDate: String?
+        let habitDateLabel: String?
+        let habitWeekday: String?
+        let recoveryDate: String?
+        let recoveryDateLabel: String?
+        let subtitle: String?
+
+        enum CodingKeys: String, CodingKey {
+            case subtitle
+            case habitDate = "habit_date"
+            case habitDateLabel = "habit_date_label"
+            case habitWeekday = "habit_weekday"
+            case recoveryDate = "recovery_date"
+            case recoveryDateLabel = "recovery_date_label"
+        }
+    }
+
+    struct ProactiveBanner: Decodable, Equatable {
+        let show: Bool
+        let unloggedCount: Int?
+        let totalCount: Int?
+        let habitDate: String?
+        let title: String?
+        let subtitle: String?
+        let cta: String?
+
+        enum CodingKeys: String, CodingKey {
+            case show, title, subtitle, cta
+            case unloggedCount = "unlogged_count"
+            case totalCount = "total_count"
+            case habitDate = "habit_date"
+        }
     }
 
     struct WhoopHabit: Decodable, Identifiable, Equatable {
@@ -207,6 +246,8 @@ struct PFDynamicJournalDoc: Decodable, Equatable {
         version = try c.decodeIfPresent(Int.self, forKey: .version)
         asOf = try c.decodeIfPresent(String.self, forKey: .asOf)
         mode = try c.decodeIfPresent(String.self, forKey: .mode)
+        dateContext = try? c.decodeIfPresent(DateContext.self, forKey: .dateContext)
+        proactiveBanner = try? c.decodeIfPresent(ProactiveBanner.self, forKey: .proactiveBanner)
         whoopHabits = (try? c.decode([WhoopHabit].self, forKey: .whoopHabits)) ?? []
         impactDashboard = try? c.decodeIfPresent(ImpactDashboard.self, forKey: .impactDashboard)
         habitCatalog = (try? c.decode([CatalogHabit].self, forKey: .habitCatalog)) ?? []
@@ -1066,10 +1107,11 @@ final class PFDynamicJournalStore: ObservableObject {
     }
 
     func saveAnswer(id: String, answer: String) async {
+        let targetDate = id.hasPrefix("habit:") ? (doc?.dateContext?.habitDate ?? doc?.asOf ?? PFAPI.todayISO) : (doc?.asOf ?? PFAPI.todayISO)
         let body: [String: Any] = [
             "id": id,
             "answer": answer,
-            "date": doc?.asOf ?? PFAPI.todayISO,
+            "date": targetDate,
         ]
         do {
             _ = try await SelfHostedPushClient.paceForgePostReturningStatus("api/journal/answer", body: body)
