@@ -282,16 +282,19 @@ struct PFDynamicJournalTodayCard: View {
 struct PFDynamicJournalSection: View {
     @ObservedObject private var store = PFDynamicJournalStore.shared
     @State private var noteDrafts: [String: String] = [:]
+    @State private var showCustomize = false
     @State private var showRetired = false
+    @State private var customHabitDraft = ""
+    @State private var impactMetric: String = "recovery" // recovery | hrv | sleep
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let doc = store.doc {
-                // Tier 1: Instant Daily Synthesis
+                // 1. Today's Cause -> Effect Habit Insight
                 if let synth = doc.dailySynthesis {
-                    PFCard("Today's takeaway", icon: "sparkles") {
+                    PFCard("Today's habit insight", icon: "sparkles") {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(synth.headline ?? "Tap 1–2 quick answers below")
+                            Text(synth.headline ?? "Log yesterday's habits (15 sec)")
                                 .font(StrandFont.subhead.weight(.semibold))
                                 .foregroundStyle(StrandPalette.textPrimary)
                             if let text = synth.text, !text.isEmpty {
@@ -305,91 +308,242 @@ struct PFDynamicJournalSection: View {
                     .accessibilityIdentifier("pf-dynamic-journal-synthesis")
                 }
 
-                // Today's Contextual Prompts
-                PFCard("Today's contextual questions", icon: "text.bubble.fill") {
-                    VStack(alignment: .leading, spacing: 14) {
-                        ForEach(doc.prompts) { item in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(item.title ?? "Check-in")
-                                        .font(StrandFont.subhead.weight(.semibold))
-                                        .foregroundStyle(StrandPalette.textPrimary)
-                                    Spacer()
-                                    Text(item.answer != nil ? "Logged ✓" : (item.signal ?? "context"))
-                                        .font(StrandFont.caption.weight(.semibold))
-                                        .foregroundStyle(item.answer != nil ? PFColor.positive : StrandPalette.textTertiary)
-                                }
-                                if let q = item.prompt {
-                                    Text(q)
-                                        .font(StrandFont.caption)
-                                        .foregroundStyle(StrandPalette.textPrimary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                if let why = item.whyAsked, !why.isEmpty {
-                                    Text(why)
-                                        .font(StrandFont.caption)
-                                        .foregroundStyle(StrandPalette.textTertiary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                if item.kind == "free_text" {
-                                    HStack(spacing: 8) {
-                                        TextField("Fueling, soreness, stress, travel…", text: Binding(
-                                            get: { noteDrafts[item.id] ?? item.answer ?? "" },
-                                            set: { noteDrafts[item.id] = $0 }
-                                        ))
-                                        .textFieldStyle(.roundedBorder)
-                                        Button("Save") {
-                                            let val = (noteDrafts[item.id] ?? item.answer ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                                            Task { await store.saveAnswer(id: item.id, answer: val) }
+                // 2. Daily 1-Tap Yes/No Habit Check-In (WHOOP-style)
+                if !doc.whoopHabits.isEmpty {
+                    let loggedCount = doc.whoopHabits.filter { $0.answer == "yes" || $0.answer == "no" }.count
+                    PFCard("Daily habit check-in (\(loggedCount)/\(doc.whoopHabits.count))", icon: "checkmark.circle.fill") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(doc.whoopHabits) { h in
+                                HStack(alignment: .center, spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            Text(h.label)
+                                                .font(StrandFont.subhead.weight(.semibold))
+                                                .foregroundStyle(StrandPalette.textPrimary)
+                                            if let badge = h.statusBadge, !badge.isEmpty {
+                                                Text(badge)
+                                                    .font(StrandFont.caption.weight(.bold))
+                                                    .foregroundStyle(h.unlocked ? ((h.recoveryDiff ?? 0) <= -3 ? PFColor.critical : ((h.recoveryDiff ?? 0) >= 3 ? PFColor.positive : StrandPalette.textSecondary)) : PFColor.sky)
+                                            }
                                         }
-                                        .buttonStyle(.borderedProminent)
+                                        Text(h.question)
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                            .lineLimit(2)
                                     }
-                                } else {
+                                    Spacer(minLength: 6)
+                                    HStack(spacing: 6) {
+                                        habitToggleButton(title: "Yes", selected: h.answer == "yes") {
+                                            Task { await store.saveAnswer(id: h.id, answer: h.answer == "yes" ? "" : "yes") }
+                                        }
+                                        habitToggleButton(title: "No", selected: h.answer == "no") {
+                                            Task { await store.saveAnswer(id: h.id, answer: h.answer == "no" ? "" : "no") }
+                                        }
+                                    }
+                                }
+                                if h.id != doc.whoopHabits.last?.id {
+                                    Divider().overlay(StrandPalette.hairline)
+                                }
+                            }
+
+                            DisclosureGroup("Customize habits or add custom", isExpanded: $showCustomize) {
+                                VStack(alignment: .leading, spacing: 10) {
                                     ScrollView(.horizontal, showsIndicators: false) {
-                                        HStack(spacing: 8) {
-                                            ForEach(item.options, id: \.self) { opt in
-                                                let selected = item.answer == opt
+                                        HStack(spacing: 6) {
+                                            ForEach(doc.habitCatalog) { item in
                                                 Button {
-                                                    Task { await store.saveAnswer(id: item.id, answer: selected ? "" : opt) }
+                                                    Task { await store.toggleHabit(key: item.key) }
                                                 } label: {
-                                                    Text(opt)
+                                                    Text((item.active ? "✓ " : "+ ") + item.label)
                                                         .font(StrandFont.caption.weight(.semibold))
-                                                        .padding(.horizontal, 12)
-                                                        .padding(.vertical, 7)
-                                                        .background(Capsule().fill(selected ? PFColor.positive : StrandPalette.hairline.opacity(0.5)))
-                                                        .foregroundStyle(selected ? Color.black : StrandPalette.textPrimary)
+                                                        .padding(.horizontal, 10)
+                                                        .padding(.vertical, 6)
+                                                        .background(Capsule().fill(item.active ? PFColor.positive : StrandPalette.hairline.opacity(0.5)))
+                                                        .foregroundStyle(item.active ? Color.black : StrandPalette.textPrimary)
                                                 }
                                                 .buttonStyle(.plain)
                                             }
                                         }
                                     }
+                                    HStack(spacing: 8) {
+                                        TextField("Add custom habit (e.g. Creatine 5g)…", text: $customHabitDraft)
+                                            .textFieldStyle(.roundedBorder)
+                                        Button("Add") {
+                                            let val = customHabitDraft
+                                            customHabitDraft = ""
+                                            Task { await store.addCustomHabit(label: val) }
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                    }
+                                }
+                                .padding(.top, 8)
+                            }
+                            .font(StrandFont.caption.weight(.semibold))
+                            .foregroundStyle(PFColor.sky)
+                        }
+                    }
+                    .accessibilityIdentifier("pf-whoop-habit-checkin")
+                }
+
+                // 3. Visual Impact Dashboard (Green/Red Bars + Metric Switcher + 5Y/5N Unlocking)
+                if let dash = doc.impactDashboard {
+                    PFCard("Behavior impact dashboard", icon: "chart.bar.xaxis") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 6) {
+                                metricChip("Rec %", key: "recovery")
+                                metricChip("HRV ms", key: "hrv")
+                                metricChip("Sleep", key: "sleep")
+                                Spacer()
+                                Text("5+ Yes & No")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textTertiary)
+                            }
+
+                            let rows: [(PFDynamicJournalDoc.ImpactItem, Double)] = dash.unlocked.compactMap { item in
+                                let v: Double? = impactMetric == "hrv" ? item.hrvDiff : (impactMetric == "sleep" ? item.sleepDiff : item.recoveryDiff)
+                                guard let val = v else { return nil }
+                                return (item, val)
+                            }.sorted { abs($0.1) > abs($1.1) }
+
+                            let unit = impactMetric == "hrv" ? " ms" : (impactMetric == "sleep" ? " pts" : "%")
+                            let maxAbs = max(impactMetric == "recovery" ? 15.0 : 6.0, rows.map { abs($0.1) }.max() ?? 15.0)
+
+                            if rows.isEmpty {
+                                Text("Log 5 Yes and 5 No days to unlock personal \(impactMetric.uppercased()) impact bars.")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                            } else {
+                                ForEach(rows.prefix(8), id: \.0.id) { item, val in
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack {
+                                            Text(item.label)
+                                                .font(StrandFont.caption.weight(.semibold))
+                                                .foregroundStyle(StrandPalette.textPrimary)
+                                            Text("\(item.nYes)Y / \(item.nNo)N")
+                                                .font(StrandFont.caption)
+                                                .foregroundStyle(StrandPalette.textTertiary)
+                                            Spacer()
+                                            Text(String(format: "%+.1f%@", val, unit))
+                                                .font(StrandFont.caption.weight(.bold))
+                                                .foregroundStyle(val >= 0 ? PFColor.positive : PFColor.critical)
+                                        }
+                                        GeometryReader { geo in
+                                            let half = geo.size.width / 2.0
+                                            let barW = max(4.0, min(half, (abs(val) / maxAbs) * half))
+                                            ZStack(alignment: .center) {
+                                                RoundedRectangle(cornerRadius: 4).fill(StrandPalette.hairline.opacity(0.35))
+                                                HStack(spacing: 0) {
+                                                    if val < 0 {
+                                                        Spacer(minLength: 0)
+                                                        RoundedRectangle(cornerRadius: 4).fill(PFColor.critical).frame(width: barW)
+                                                        Rectangle().fill(StrandPalette.textTertiary.opacity(0.5)).frame(width: 1)
+                                                        Spacer().frame(width: half)
+                                                    } else {
+                                                        Spacer().frame(width: half)
+                                                        Rectangle().fill(StrandPalette.textTertiary.opacity(0.5)).frame(width: 1)
+                                                        RoundedRectangle(cornerRadius: 4).fill(PFColor.positive).frame(width: barW)
+                                                        Spacer(minLength: 0)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .frame(height: 8)
+                                    }
                                 }
                             }
-                            if item.id != doc.prompts.last?.id {
+
+                            if !dash.unlocking.isEmpty {
                                 Divider().overlay(StrandPalette.hairline)
+                                Text("Unlocking soon (need 5 Yes & 5 No)")
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                ForEach(dash.unlocking.prefix(4)) { u in
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack {
+                                            Text(u.label).font(StrandFont.caption.weight(.medium)).foregroundStyle(StrandPalette.textPrimary)
+                                            Spacer()
+                                            Text("\(u.progressPct)%").font(StrandFont.caption).foregroundStyle(PFColor.sky)
+                                        }
+                                        ProgressView(value: Double(u.progressPct) / 100.0)
+                                            .tint(PFColor.sky)
+                                        if let st = u.statusText {
+                                            Text(st).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
+                    .accessibilityIdentifier("pf-whoop-impact-dashboard")
                 }
-                .accessibilityIdentifier("pf-dynamic-journal-prompts")
 
-                // Tier 2 & Tier 3 Insights
-                if let insights = doc.insights, (!insights.confirmed.isEmpty || !insights.earlySignals.isEmpty) {
-                    PFCard("Recovery signals", icon: "chart.bar.xaxis") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(insights.confirmed.prefix(6)) { row in
-                                insightRowView(row, tag: "Confirmed")
-                            }
-                            ForEach(insights.earlySignals.prefix(6)) { row in
-                                insightRowView(row, tag: "Early")
+                // 4. Optional Contextual Check-In & Daily Note
+                if !doc.prompts.isEmpty {
+                    PFCard("Coach check-in & note", icon: "text.bubble.fill") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(doc.prompts) { item in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text(item.title ?? "Note")
+                                            .font(StrandFont.subhead.weight(.semibold))
+                                            .foregroundStyle(StrandPalette.textPrimary)
+                                        Spacer()
+                                        Text(item.answer != nil ? "Logged ✓" : "Optional")
+                                            .font(StrandFont.caption.weight(.semibold))
+                                            .foregroundStyle(item.answer != nil ? PFColor.positive : StrandPalette.textTertiary)
+                                    }
+                                    if let q = item.prompt {
+                                        Text(q)
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    if item.kind == "free_text" {
+                                        HStack(spacing: 8) {
+                                            TextField("Travel, pain, fueling, or anything unusual…", text: Binding(
+                                                get: { noteDrafts[item.id] ?? item.answer ?? "" },
+                                                set: { noteDrafts[item.id] = $0 }
+                                            ))
+                                            .textFieldStyle(.roundedBorder)
+                                            Button("Save") {
+                                                let val = (noteDrafts[item.id] ?? item.answer ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                                                Task { await store.saveAnswer(id: item.id, answer: val) }
+                                            }
+                                            .buttonStyle(.borderedProminent)
+                                        }
+                                    } else {
+                                        ScrollView(.horizontal, showsIndicators: false) {
+                                            HStack(spacing: 8) {
+                                                ForEach(item.options, id: \.self) { opt in
+                                                    let selected = item.answer == opt
+                                                    Button {
+                                                        Task { await store.saveAnswer(id: item.id, answer: selected ? "" : opt) }
+                                                    } label: {
+                                                        Text(opt)
+                                                            .font(StrandFont.caption.weight(.semibold))
+                                                            .padding(.horizontal, 12)
+                                                            .padding(.vertical, 7)
+                                                            .background(Capsule().fill(selected ? PFColor.positive : StrandPalette.hairline.opacity(0.5)))
+                                                            .foregroundStyle(selected ? Color.black : StrandPalette.textPrimary)
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if item.id != doc.prompts.last?.id {
+                                    Divider().overlay(StrandPalette.hairline)
+                                }
                             }
                         }
                     }
+                    .accessibilityIdentifier("pf-dynamic-journal-prompts")
                 }
 
-                // Auto-Retired Constant Habits
+                // 5. Auto-Retired Constant Habits
                 if !doc.retiredHabits.isEmpty {
-                    DisclosureGroup("Paused habits (\(doc.retiredHabits.count))", isExpanded: $showRetired) {
+                    DisclosureGroup("Paused constant habits (\(doc.retiredHabits.count))", isExpanded: $showRetired) {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(doc.retiredHabits) { h in
                                 HStack {
@@ -409,7 +563,7 @@ struct PFDynamicJournalSection: View {
                     .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
                 }
             } else if store.isLoading {
-                ProgressView("Loading dynamic journal…")
+                ProgressView("Loading journal…")
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
             } else if let err = store.errorMessage {
@@ -419,6 +573,33 @@ struct PFDynamicJournalSection: View {
         .task {
             if store.doc == nil { await store.refresh() }
         }
+    }
+
+    private func habitToggleButton(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(StrandFont.caption.weight(.bold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(selected ? (title == "Yes" ? PFColor.positive : PFColor.sky) : StrandPalette.hairline.opacity(0.45)))
+                .foregroundStyle(selected ? Color.black : StrandPalette.textPrimary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func metricChip(_ title: String, key: String) -> some View {
+        let active = impactMetric == key
+        return Button {
+            impactMetric = key
+        } label: {
+            Text(title)
+                .font(StrandFont.caption.weight(.bold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(active ? PFColor.positive : StrandPalette.hairline.opacity(0.45)))
+                .foregroundStyle(active ? Color.black : StrandPalette.textPrimary)
+        }
+        .buttonStyle(.plain)
     }
 
     private func insightRowView(_ row: PFDynamicJournalDoc.InsightRow, tag: String) -> some View {

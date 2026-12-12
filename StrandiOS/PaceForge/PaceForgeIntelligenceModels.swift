@@ -8,6 +8,9 @@ struct PFDynamicJournalDoc: Decodable, Equatable {
     let version: Int?
     let asOf: String?
     let mode: String?
+    let whoopHabits: [WhoopHabit]
+    let impactDashboard: ImpactDashboard?
+    let habitCatalog: [CatalogHabit]
     let prompts: [PromptItem]
     let dailySynthesis: Synthesis?
     let insights: InsightsBlock?
@@ -17,10 +20,109 @@ struct PFDynamicJournalDoc: Decodable, Equatable {
         case version
         case asOf = "as_of"
         case mode
+        case whoopHabits = "whoop_habits"
+        case impactDashboard = "impact_dashboard"
+        case habitCatalog = "habit_catalog"
         case prompts
         case dailySynthesis = "daily_synthesis"
         case insights
         case retiredHabits = "retired_habits"
+    }
+
+    struct WhoopHabit: Decodable, Identifiable, Equatable {
+        let id: String
+        let key: String
+        let label: String
+        let question: String
+        let category: String?
+        let answer: String?
+        let nYes: Int
+        let nNo: Int
+        let unlocked: Bool
+        let progressPct: Int
+        let recoveryDiff: Double?
+        let hrvDiff: Double?
+        let sleepDiff: Double?
+        let statusBadge: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id, key, label, question, category, answer, unlocked
+            case nYes = "n_yes"
+            case nNo = "n_no"
+            case progressPct = "progress_pct"
+            case recoveryDiff = "recovery_diff"
+            case hrvDiff = "hrv_diff"
+            case sleepDiff = "sleep_diff"
+            case statusBadge = "status_badge"
+        }
+    }
+
+    struct ImpactItem: Decodable, Identifiable, Equatable {
+        var id: String { key }
+        let key: String
+        let label: String
+        let category: String?
+        let nYes: Int
+        let nNo: Int
+        let recoveryDiff: Double?
+        let hrvDiff: Double?
+        let sleepDiff: Double?
+        let direction: String?
+        let summary: String?
+
+        enum CodingKeys: String, CodingKey {
+            case key, label, category, direction, summary
+            case nYes = "n_yes"
+            case nNo = "n_no"
+            case recoveryDiff = "recovery_diff"
+            case hrvDiff = "hrv_diff"
+            case sleepDiff = "sleep_diff"
+        }
+    }
+
+    struct UnlockingItem: Decodable, Identifiable, Equatable {
+        var id: String { key }
+        let key: String
+        let label: String
+        let category: String?
+        let nYes: Int
+        let nNo: Int
+        let progressPct: Int
+        let statusText: String?
+
+        enum CodingKeys: String, CodingKey {
+            case key, label, category
+            case nYes = "n_yes"
+            case nNo = "n_no"
+            case progressPct = "progress_pct"
+            case statusText = "status_text"
+        }
+    }
+
+    struct ImpactDashboard: Decodable, Equatable {
+        let minEach: Int?
+        let unlocked: [ImpactItem]
+        let unlocking: [UnlockingItem]
+
+        enum CodingKeys: String, CodingKey {
+            case minEach = "min_each"
+            case unlocked, unlocking
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            minEach = try? c.decodeIfPresent(Int.self, forKey: .minEach)
+            unlocked = (try? c.decode([ImpactItem].self, forKey: .unlocked)) ?? []
+            unlocking = (try? c.decode([UnlockingItem].self, forKey: .unlocking)) ?? []
+        }
+    }
+
+    struct CatalogHabit: Decodable, Identifiable, Equatable {
+        var id: String { key }
+        let key: String
+        let label: String
+        let category: String?
+        let active: Bool
     }
 
     struct PromptItem: Decodable, Identifiable, Equatable {
@@ -105,6 +207,9 @@ struct PFDynamicJournalDoc: Decodable, Equatable {
         version = try c.decodeIfPresent(Int.self, forKey: .version)
         asOf = try c.decodeIfPresent(String.self, forKey: .asOf)
         mode = try c.decodeIfPresent(String.self, forKey: .mode)
+        whoopHabits = (try? c.decode([WhoopHabit].self, forKey: .whoopHabits)) ?? []
+        impactDashboard = try? c.decodeIfPresent(ImpactDashboard.self, forKey: .impactDashboard)
+        habitCatalog = (try? c.decode([CatalogHabit].self, forKey: .habitCatalog)) ?? []
         prompts = (try? c.decode([PromptItem].self, forKey: .prompts)) ?? []
         dailySynthesis = try c.decodeIfPresent(Synthesis.self, forKey: .dailySynthesis)
         insights = try c.decodeIfPresent(InsightsBlock.self, forKey: .insights)
@@ -971,6 +1076,28 @@ final class PFDynamicJournalStore: ObservableObject {
             await refresh()
         } catch {
             errorMessage = "Could not save answer."
+        }
+    }
+
+    func toggleHabit(key: String) async {
+        let body: [String: Any] = ["action": "toggle", "key": key]
+        do {
+            _ = try await SelfHostedPushClient.paceForgePostReturningStatus("api/journal/habits", body: body)
+            await refresh()
+        } catch {
+            errorMessage = "Could not update habits."
+        }
+    }
+
+    func addCustomHabit(label: String) async {
+        let clean = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        let body: [String: Any] = ["action": "add_custom", "label": clean]
+        do {
+            _ = try await SelfHostedPushClient.paceForgePostReturningStatus("api/journal/habits", body: body)
+            await refresh()
+        } catch {
+            errorMessage = "Could not add custom habit."
         }
     }
 }
