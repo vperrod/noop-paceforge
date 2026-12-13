@@ -1183,4 +1183,261 @@ final class PFStrengthLogStore: ObservableObject {
         }
     }
 }
+
+// MARK: - Actionable Today Cockpit & 4-Pillar Weekly/Monthly Assessments
+
+struct PFTodayCockpitDoc: Decodable, Equatable {
+    struct GarminStrip: Decodable, Equatable {
+        let readiness: String?
+        let noopRecovery: String?
+        let bodyBatteryPeak: Double?
+        let daysToRace: Int?
+        let raceName: String?
+
+        enum CodingKeys: String, CodingKey {
+            case readiness
+            case noopRecovery = "noop_recovery"
+            case bodyBatteryPeak = "body_battery_peak"
+            case daysToRace = "days_to_race"
+            case raceName = "race_name"
+        }
+    }
+
+    struct MorningBrief: Decodable, Equatable {
+        let verdict: String?
+        let why: String?
+        let circadianPeak: String?
+        let quadrant: String?
+
+        enum CodingKeys: String, CodingKey {
+            case verdict, why, quadrant
+            case circadianPeak = "circadian_peak"
+        }
+    }
+
+    struct DaytimeStatus: Decodable, Equatable {
+        let available: Bool
+        let restoredMin: Int?
+        let stressedMin: Int?
+        let resilienceScore: Double?
+        let resilienceTier: String?
+
+        enum CodingKeys: String, CodingKey {
+            case available
+            case restoredMin = "restored_min"
+            case stressedMin = "stressed_min"
+            case resilienceScore = "resilience_score"
+            case resilienceTier = "resilience_tier"
+        }
+    }
+
+    struct RaceFocus: Decodable, Equatable {
+        let active: Bool
+        let raceName: String?
+        let daysOut: Int?
+        let goalTime: String?
+        let adrenalineCap: String?
+        let topLeaks: [String]
+
+        enum CodingKeys: String, CodingKey {
+            case active
+            case raceName = "race_name"
+            case daysOut = "days_out"
+            case goalTime = "goal_time"
+            case adrenalineCap = "adrenaline_cap"
+            case topLeaks = "top_leaks"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            active = (try? c.decode(Bool.self, forKey: .active)) ?? false
+            raceName = try? c.decodeIfPresent(String.self, forKey: .raceName)
+            daysOut = try? c.decodeIfPresent(Int.self, forKey: .daysOut)
+            goalTime = try? c.decodeIfPresent(String.self, forKey: .goalTime)
+            adrenalineCap = try? c.decodeIfPresent(String.self, forKey: .adrenalineCap)
+            topLeaks = (try? c.decode([String].self, forKey: .topLeaks)) ?? []
+        }
+    }
+
+    struct SportPulse: Decodable, Equatable {
+        let available: Bool
+        let loadFocusSummary: String?
+        let loadFocusVerdict: String?
+        let durabilityScore: Double?
+        let durabilityTier: String?
+        let criticalSpeed: String?
+        let speedAt140Kmh: Double?
+        let hrr60Bpm: Double?
+        let hrr120Bpm: Double?
+        let topMuscleLoad: String?
+        let raceFocus: RaceFocus?
+
+        enum CodingKeys: String, CodingKey {
+            case available
+            case loadFocusSummary = "load_focus_summary"
+            case loadFocusVerdict = "load_focus_verdict"
+            case durabilityScore = "durability_score"
+            case durabilityTier = "durability_tier"
+            case criticalSpeed = "critical_speed"
+            case speedAt140Kmh = "speed_at_140_kmh"
+            case hrr60Bpm = "hrr60_bpm"
+            case hrr120Bpm = "hrr120_bpm"
+            case topMuscleLoad = "top_muscle_load"
+            case raceFocus = "race_focus"
+        }
+    }
+
+    struct Lever: Decodable, Identifiable, Equatable {
+        var id: String { action }
+        let action: String
+        let impact: String?
+        let evidence: String?
+    }
+
+    struct TonightPlan: Decodable, Equatable {
+        let headline: String?
+        let targetSleepHours: Double?
+        let sleepDebtHours: Double?
+        let levers: [Lever]
+
+        enum CodingKeys: String, CodingKey {
+            case headline, levers
+            case targetSleepHours = "target_sleep_hours"
+            case sleepDebtHours = "sleep_debt_hours"
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            headline = try? c.decodeIfPresent(String.self, forKey: .headline)
+            targetSleepHours = try? c.decodeIfPresent(Double.self, forKey: .targetSleepHours)
+            sleepDebtHours = try? c.decodeIfPresent(Double.self, forKey: .sleepDebtHours)
+            levers = (try? c.decode([Lever].self, forKey: .levers)) ?? []
+        }
+    }
+
+    let asOf: String?
+    let garminStrip: GarminStrip?
+    let morningBrief: MorningBrief?
+    let daytimeStatus: DaytimeStatus?
+    let sportPulse: SportPulse?
+    let tonightPlan: TonightPlan?
+
+    enum CodingKeys: String, CodingKey {
+        case asOf = "as_of"
+        case garminStrip = "garmin_strip"
+        case morningBrief = "morning_brief"
+        case daytimeStatus = "daytime_status"
+        case sportPulse = "sport_pulse"
+        case tonightPlan = "tonight_plan"
+    }
+}
+
+struct PFPeriodAssessmentDoc: Decodable, Equatable {
+    struct Scorecard: Decodable, Equatable {
+        let sessionsCount: Int?
+        let totalHours: Double?
+        let totalDistanceKm: Double?
+        let avgMechanicalLoad: Double?
+        let avgEpoc: Double?
+        let ctl: Double?
+        let atl: Double?
+        let tsb: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case ctl, atl, tsb
+            case sessionsCount = "sessions_count"
+            case totalHours = "total_hours"
+            case totalDistanceKm = "total_distance_km"
+            case avgMechanicalLoad = "avg_mechanical_load"
+            case avgEpoc = "avg_epoc"
+        }
+    }
+
+    struct SessionItem: Decodable, Identifiable, Equatable {
+        var id: String { "\(activityId)-\(date)" }
+        let activityId: String
+        let date: String
+        let name: String
+        let durationMin: Double?
+        let avgHr: Int?
+        let mechanicalLoad: Double?
+        let epoc: Double?
+        let hrr60Bpm: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case date, name, epoc
+            case activityId = "activity_id"
+            case durationMin = "duration_min"
+            case avgHr = "avg_hr"
+            case mechanicalLoad = "mechanical_load"
+            case hrr60Bpm = "hrr60_bpm"
+        }
+    }
+
+    struct SportPerf: Decodable, Equatable {
+        let sessions: [SessionItem]
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            sessions = (try? c.decode([SessionItem].self, forKey: .sessions)) ?? []
+        }
+        enum CodingKeys: String, CodingKey { case sessions }
+    }
+
+    struct PrioritiesBlock: Decodable, Equatable {
+        let nextPeriodPriorities: [String]
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            nextPeriodPriorities = (try? c.decode([String].self, forKey: .nextPeriodPriorities)) ?? []
+        }
+        enum CodingKeys: String, CodingKey { case nextPeriodPriorities = "next_period_priorities" }
+    }
+
+    let kind: String?
+    let periodKey: String?
+    let periodLabel: String?
+    let pillar1: Scorecard?
+    let pillar2: SportPerf?
+    let pillar4: PrioritiesBlock?
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case periodKey = "period_key"
+        case periodLabel = "period_label"
+        case pillar1 = "pillar_1_scorecard"
+        case pillar2 = "pillar_2_sport_performance"
+        case pillar4 = "pillar_4_journal_and_priorities"
+    }
+}
+
+@MainActor
+final class PFTodayCockpitStore: ObservableObject {
+    static let shared = PFTodayCockpitStore()
+    @Published var doc: PFTodayCockpitDoc?
+
+    func refresh() async {
+        let res = await PFAPI.fetchDoc("api/today/cockpit")
+        if let data = res.data, let parsed = try? JSONDecoder().decode(PFTodayCockpitDoc.self, from: data) {
+            doc = parsed
+        }
+    }
+}
+
+@MainActor
+final class PFPeriodAssessmentStore: ObservableObject {
+    static let shared = PFPeriodAssessmentStore()
+    @Published var weekly: PFPeriodAssessmentDoc?
+    @Published var monthly: PFPeriodAssessmentDoc?
+
+    func refresh() async {
+        async let wRes = PFAPI.fetchDoc("api/assessments/weekly")
+        async let mRes = PFAPI.fetchDoc("api/assessments/monthly")
+        let (wr, mr) = await (wRes, mRes)
+        if let data = wr.data, let parsed = try? JSONDecoder().decode(PFPeriodAssessmentDoc.self, from: data) {
+            weekly = parsed
+        }
+        if let data = mr.data, let parsed = try? JSONDecoder().decode(PFPeriodAssessmentDoc.self, from: data) {
+            monthly = parsed
+        }
+    }
+}
 #endif

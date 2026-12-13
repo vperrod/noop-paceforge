@@ -1498,4 +1498,286 @@ struct PFProactiveJournalBannerCard: View {
     }
 }
 
+// MARK: - 14. Today: Actionable Cockpit (Garmin Strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
+
+struct PFActionableTodayCockpitSection: View {
+    @ObservedObject private var store = PFTodayCockpitStore.shared
+
+    var body: some View {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.doc == nil { await store.refresh() }
+            }
+            if let doc = store.doc {
+                VStack(alignment: .leading, spacing: 12) {
+                    // 1. Compact 1-Line Garmin Strip (never merged with WHOOP)
+                    if let gs = doc.garminStrip {
+                        HStack(spacing: 8) {
+                            Text("Garmin")
+                                .font(StrandFont.caption.weight(.bold))
+                                .foregroundStyle(PFColor.sky)
+                            if let r = gs.readiness {
+                                Text("Readiness \(r)")
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                            }
+                            if let bb = gs.bodyBatteryPeak {
+                                Text("· BB \(Int(bb.rounded()))")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                            }
+                            Spacer()
+                            if let d = gs.daysToRace, d >= 0 {
+                                Text("\(d)d to race")
+                                    .font(StrandFont.caption.weight(.bold))
+                                    .foregroundStyle(PFColor.warning)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(NoopLook.card))
+                        .accessibilityIdentifier("pf-today-garmin-strip")
+                    }
+
+                    // 2. Morning Brief (Why Today's Score Happened + Circadian Peak)
+                    if let mb = doc.morningBrief {
+                        PFCard("Morning brief · Why & action", icon: "sparkles") {
+                            VStack(alignment: .leading, spacing: 6) {
+                                if let v = mb.verdict, !v.isEmpty {
+                                    Text(v)
+                                        .font(StrandFont.subhead.weight(.bold))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                if let w = mb.why, !w.isEmpty {
+                                    Text(w)
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                if let pk = mb.circadianPeak {
+                                    HStack {
+                                        Text("Circadian peak training window")
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textTertiary)
+                                        Spacer()
+                                        Text(pk)
+                                            .font(StrandFont.caption.weight(.bold))
+                                            .foregroundStyle(PFColor.sky)
+                                    }
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("pf-today-morning-brief")
+                    }
+
+                    // 3. Sport Performance Pulse (RIGHT ON TODAY!)
+                    if let sp = doc.sportPulse, sp.available {
+                        PFCard("Sport performance pulse", icon: "figure.run") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 8) {
+                                    if let d = sp.durabilityScore {
+                                        cockpitTile("Durability", value: "\(Int(d.rounded()))", sub: sp.durabilityTier, color: PFColor.positive)
+                                    }
+                                    if let cs = sp.criticalSpeed {
+                                        cockpitTile("Crit Speed", value: cs, sub: sp.speedAt140Kmh != nil ? String(format: "%.1f @140", sp.speedAt140Kmh!) : nil, color: PFColor.sky)
+                                    }
+                                    if let h60 = sp.hrr60Bpm {
+                                        cockpitTile("HRR-60", value: "\(Int(h60.rounded()))", sub: sp.hrr120Bpm != nil ? "120s: \(Int(sp.hrr120Bpm!.rounded()))" : "bpm", color: PFColor.positive)
+                                    }
+                                }
+                                if let lf = sp.loadFocusSummary {
+                                    HStack {
+                                        Text("28d Load Focus")
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                        Spacer()
+                                        Text(lf)
+                                            .font(StrandFont.caption.weight(.semibold))
+                                            .foregroundStyle(StrandPalette.textPrimary)
+                                    }
+                                }
+                                if let ml = sp.topMuscleLoad {
+                                    HStack {
+                                        Text("Local muscle load")
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                        Spacer()
+                                        Text(ml)
+                                            .font(StrandFont.caption.weight(.semibold))
+                                            .foregroundStyle(PFColor.warning)
+                                    }
+                                }
+                                if let rf = sp.raceFocus, rf.active {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("\(rf.raceName ?? "Race") · \(rf.daysOut ?? 0)d out (Goal \(rf.goalTime ?? "—"))")
+                                            .font(StrandFont.caption.weight(.bold))
+                                            .foregroundStyle(PFColor.warning)
+                                        if !rf.topLeaks.isEmpty {
+                                            Text("Compromised leaks: \(rf.topLeaks.joined(separator: " · "))")
+                                                .font(StrandFont.caption)
+                                                .foregroundStyle(StrandPalette.textPrimary)
+                                        }
+                                    }
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(PFColor.warning.opacity(0.12)))
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("pf-today-sport-pulse")
+                    }
+
+                    // 4. Tonight's Recovery Game Plan (Evening Report + Top 3 Proven Journal Levers)
+                    if let tp = doc.tonightPlan {
+                        PFCard("Tonight's recovery game plan", icon: "moon.stars.fill") {
+                            VStack(alignment: .leading, spacing: 6) {
+                                if let hl = tp.headline {
+                                    Text(hl)
+                                        .font(StrandFont.subhead.weight(.semibold))
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                }
+                                ForEach(tp.levers.prefix(3)) { lv in
+                                    HStack {
+                                        Text("✓ \(lv.action)")
+                                            .font(StrandFont.caption.weight(.medium))
+                                            .foregroundStyle(StrandPalette.textPrimary)
+                                        Spacer()
+                                        Text("\(lv.impact ?? "")")
+                                            .font(StrandFont.caption.weight(.bold))
+                                            .foregroundStyle(PFColor.critical)
+                                    }
+                                }
+                                if let ds = doc.daytimeStatus, ds.available {
+                                    Divider().overlay(StrandPalette.hairline)
+                                    HStack {
+                                        Text("Daytime restorative · 14d resilience")
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                        Spacer()
+                                        Text("\(ds.restoredMin ?? 0)m · \(Int((ds.resilienceScore ?? 0).rounded()))/100")
+                                            .font(StrandFont.caption.weight(.semibold))
+                                            .foregroundStyle(PFColor.positive)
+                                    }
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("pf-today-tonight-plan")
+                    }
+                }
+            }
+        }
+    }
+
+    private func cockpitTile(_ title: String, value: String, sub: String?, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary).lineLimit(1)
+            Text(value).font(StrandFont.subhead.weight(.bold)).foregroundStyle(color).lineLimit(1)
+            if let sub, !sub.isEmpty {
+                Text(sub).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.3)))
+    }
+}
+
+// MARK: - 15. Plan → Reports: Complete 4-Pillar WHOOP Weekly & Monthly Assessments
+
+struct PFPeriodAssessmentsCard: View {
+    @ObservedObject private var store = PFPeriodAssessmentStore.shared
+    @State private var mode: String = "weekly"
+
+    var body: some View {
+        ZStack {
+            Color.clear.frame(width: 0, height: 0).task {
+                if store.weekly == nil { await store.refresh() }
+            }
+            let active = mode == "monthly" ? store.monthly : store.weekly
+            if let doc = active {
+                PFCard("4-Pillar Performance Assessment", icon: "chart.bar.doc.horizontal.fill") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            periodChip("Weekly", key: "weekly")
+                            periodChip("Monthly (30d)", key: "monthly")
+                            Spacer()
+                            Text(doc.periodLabel ?? "")
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textTertiary)
+                        }
+                        if let p1 = doc.pillar1 {
+                            HStack(spacing: 8) {
+                                pTile("Sessions", value: "\(p1.sessionsCount ?? 0)", sub: String(format: "%.1fh", p1.totalHours ?? 0), color: PFColor.positive)
+                                pTile("Avg Mech", value: p1.avgMechanicalLoad != nil ? "\(Int(p1.avgMechanicalLoad!.rounded()))" : "—", sub: p1.avgEpoc != nil ? "EPOC \(Int(p1.avgEpoc!.rounded()))" : nil, color: PFColor.warning)
+                                pTile("CTL / TSB", value: p1.ctl != nil ? "\(Int(p1.ctl!.rounded()))" : "—", sub: p1.tsb != nil ? String(format: "%+.1f TSB", p1.tsb!) : nil, color: PFColor.sky)
+                            }
+                        }
+                        if let p4 = doc.pillar4, !p4.nextPeriodPriorities.isEmpty {
+                            Divider().overlay(StrandPalette.hairline)
+                            Text("Top priorities")
+                                .font(StrandFont.caption.weight(.bold))
+                                .foregroundStyle(StrandPalette.textSecondary)
+                            ForEach(p4.nextPeriodPriorities.prefix(4), id: \.self) { pr in
+                                Text("• \(pr)")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        if let p2 = doc.pillar2, !p2.sessions.isEmpty {
+                            Divider().overlay(StrandPalette.hairline)
+                            Text("Training ledger (\(p2.sessions.count) workouts)")
+                                .font(StrandFont.caption.weight(.bold))
+                                .foregroundStyle(StrandPalette.textSecondary)
+                            ForEach(p2.sessions.prefix(6)) { s in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(s.name).font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textPrimary).lineLimit(1)
+                                        Text("\(s.date) · \(Int((s.durationMin ?? 0).rounded()))m").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                                    }
+                                    Spacer()
+                                    let mech = s.mechanicalLoad != nil ? "M:\(Int(s.mechanicalLoad!.rounded()))" : ""
+                                    let ep = s.epoc != nil ? " E:\(Int(s.epoc!.rounded()))" : ""
+                                    let h60 = s.hrr60Bpm != nil ? " HRR:\(Int(s.hrr60Bpm!.rounded()))" : ""
+                                    Text((mech + ep + h60).trimmingCharacters(in: .whitespaces))
+                                        .font(StrandFont.caption.weight(.bold))
+                                        .foregroundStyle(PFColor.sky)
+                                }
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-period-assessments-card")
+            }
+        }
+    }
+
+    private func periodChip(_ title: String, key: String) -> some View {
+        let on = mode == key
+        return Button { mode = key } label: {
+            Text(title)
+                .font(StrandFont.caption.weight(.bold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(on ? PFColor.positive : StrandPalette.hairline.opacity(0.45)))
+                .foregroundStyle(on ? Color.black : StrandPalette.textPrimary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func pTile(_ title: String, value: String, sub: String?, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary).lineLimit(1)
+            Text(value).font(StrandFont.subhead.weight(.bold)).foregroundStyle(color).lineLimit(1)
+            if let sub, !sub.isEmpty {
+                Text(sub).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(StrandPalette.hairline.opacity(0.3)))
+    }
+}
+
 #endif

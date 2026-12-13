@@ -7,6 +7,7 @@ struct PFPlanReportsChip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            PFPeriodAssessmentsCard()
             switch store.state {
             case .loading:
                 PFDocPlaceholder529(kind: .loading)
