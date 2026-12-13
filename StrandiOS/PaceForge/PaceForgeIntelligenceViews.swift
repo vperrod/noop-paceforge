@@ -1480,6 +1480,14 @@ struct PFProactiveJournalBannerCard: View {
                                 Text("\(done)/\(total)")
                                     .font(StrandFont.caption.weight(.semibold))
                                     .foregroundStyle(StrandPalette.textTertiary)
+                                Button {
+                                    NotificationCenter.default.post(name: .pfSelectTab, object: 4)
+                                } label: {
+                                    Text("Impacts →")
+                                        .font(StrandFont.caption.weight(.bold))
+                                        .foregroundStyle(PFColor.sky)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }

@@ -244,6 +244,11 @@ struct RootTabView: View {
                 NoopDiag.screen("tab.\(tabName(tab))")
                 NoopDiag.crumb("nav.tab \(tabName(tab))")
             }
+            .onReceive(NotificationCenter.default.publisher(for: .pfSelectTab)) { note in
+                if let tab = note.object as? Int {
+                    withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selectedTab = tab }
+                }
+            }
             #if DEBUG
             // `-NoopPerfAutopilot` walks the tabs itself (NoopPerfAutopilot).
             .onReceive(NotificationCenter.default.publisher(for: .noopPerfSelectTab)) { note in

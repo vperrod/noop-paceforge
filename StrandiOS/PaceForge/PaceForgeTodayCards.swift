@@ -22,16 +22,11 @@ struct PFTodayCards: View {
     let onReadWhy: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if drawsChrome {
-                PFProactiveJournalBannerCard()
-            }
-            PFSnapshotHost(drawsChrome: drawsChrome, content: { snapshot in
-                AnyView(PFTodayCardsColumn(snapshot: snapshot, cards: cards, showsHiddenRow: showsHiddenRow,
-                                           trainingRow: showsTrainingRow ? PFTrainingSlot(lastWorkout: lastWorkout) : nil,
-                                           onOpenNeedsYou: onOpenNeedsYou, onReadWhy: onReadWhy))
-            })
-        }
+        PFSnapshotHost(drawsChrome: drawsChrome, content: { snapshot in
+            AnyView(PFTodayCardsColumn(snapshot: snapshot, cards: cards, showsHiddenRow: showsHiddenRow,
+                                       trainingRow: showsTrainingRow ? PFTrainingSlot(lastWorkout: lastWorkout) : nil,
+                                       onOpenNeedsYou: onOpenNeedsYou, onReadWhy: onReadWhy))
+        })
         .containerIdentifier(containerID)
     }
 }

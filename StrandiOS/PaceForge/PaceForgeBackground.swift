@@ -4,6 +4,7 @@ import UserNotifications
 
 extension Notification.Name {
     static let pfOpenToday = Notification.Name("noop.paceforge.openToday")
+    static let pfSelectTab = Notification.Name("noop.paceforge.selectTab")
     /// A tapped PaceForge notification: scroll NOOP Today to the Needs you card, or open one activity's results.
     static let pfShowNeedsYou = Notification.Name("noop.paceforge.showNeedsYou")
     static let pfShowAlertActivity = Notification.Name("noop.paceforge.showAlertActivity")

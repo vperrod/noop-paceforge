@@ -17,6 +17,10 @@ struct PFNeedsStripView543: View {
 
     @ObservedObject private var model = PFUnified.model
     @State private var isOpen = false
+    @State private var dismissedStrip = false
+
+    private var dismissKey: String { "plan529.needsDismissed.\(week).\(count)" }
+    private var isDismissed: Bool { dismissedStrip || UserDefaults.standard.bool(forKey: dismissKey) }
 
     private var liveQuestions: [PFNeedsItem] { (model.snapshot?.needsYou ?? []).filter { $0.kind == .workoutQuestions } }
     private var entries: [PFNeedsEntry543] {
@@ -27,49 +31,58 @@ struct PFNeedsStripView543: View {
     private var count: Int { entries.count }
 
     var body: some View {
-        if count > 0 {
+        if count > 0 && !isDismissed {
             let headline = PFNeedsStrip543.headline(count: count)
             let actions = PFNeedsStrip543.actionsLine(entries)
-            Button { isOpen = true } label: {
-                HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "bell.badge")
-                        .font(PFPlanFont543.text(20, weight: .semibold))
-                        .foregroundStyle(PFWeekColor529.amber)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(headline)
-                            .font(PFPlanFont543.text(17, weight: .bold))
-                            .foregroundStyle(NoopLook.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if !actions.isEmpty {
-                            Text(actions)
-                                .font(PFPlanFont543.text(15, weight: .regular))
-                                .foregroundStyle(NoopLook.textSecondary)
+            HStack(alignment: .center, spacing: 8) {
+                Button { isOpen = true } label: {
+                    HStack(alignment: .center, spacing: 12) {
+                        Image(systemName: "bell.badge")
+                            .font(PFPlanFont543.text(18, weight: .semibold))
+                            .foregroundStyle(PFWeekColor529.amber)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(headline)
+                                .font(PFPlanFont543.text(16, weight: .bold))
+                                .foregroundStyle(NoopLook.textPrimary)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if !actions.isEmpty {
+                                Text(actions)
+                                    .font(PFPlanFont543.text(14, weight: .regular))
+                                    .foregroundStyle(NoopLook.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(NoopLook.textSecondary)
+                            .accessibilityHidden(true)
                     }
-                    .multilineTextAlignment(.leading)
-                    Spacer(minLength: 6)
-                    Text("Open")
-                        .font(PFPlanFont543.text(16, weight: .semibold))
-                        .foregroundStyle(NoopLook.textPrimary)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(NoopLook.textSecondary)
-                        .accessibilityHidden(true)
+                    .contentShape(Rectangle())
                 }
-                .frame(minHeight: 44)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
-                .overlay(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous)
-                    .stroke(PFWeekColor529.amber.opacity(0.6), lineWidth: 1))
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+
+                Button {
+                    UserDefaults.standard.set(true, forKey: dismissKey)
+                    dismissedStrip = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(NoopLook.textSecondary.opacity(0.75))
+                        .padding(4)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss alert")
+                .accessibilityIdentifier("plan529-needs-dismiss")
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(headline + (actions.isEmpty ? "" : ". " + actions))
-            .accessibilityHint("Opens the list")
+            .frame(minHeight: 44)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+            .overlay(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous)
+                .stroke(PFWeekColor529.amber.opacity(0.6), lineWidth: 1))
             .accessibilityIdentifier("plan529-needs-strip")
             .background { Color.clear.sheet(isPresented: $isOpen) { PFNeedsYouSheet543(week: week, doc: doc, hooks: hooks, decisions: decisions) } }
         }

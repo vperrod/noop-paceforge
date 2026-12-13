@@ -35,15 +35,12 @@ enum PFInboxRouter529 {
             PFDeepLink529.open(.sheet(.inbox))
         case .review(let week):
             PFDeepLink529.open(.sheet(.review(week: week ?? PFISOWeek529.previous(PFAPI.todayISO))))
-        case .journalMorning:
-            PFDeepLink529.open(.sheet(.journalMorning))
-        case .journalAfternoon:
-            PFDeepLink529.open(.sheet(.journalAfternoon))
-        case .journalEvening:
-            PFDeepLink529.open(.sheet(.journalEvening))
+        case .journalMorning, .journalAfternoon, .journalEvening:
+            // Open our WHOOP-grade Journal tab directly instead of the legacy 7-question sheet.
+            NotificationCenter.default.post(name: .pfSelectTab, object: 4)
         case .coachNoticed, .today:
-            // The Coach noticed card sits near the top of Today.
-            PFDeepLink.openToday()
+            // Open today's daily report sheet so the tap always lands on real readable content.
+            PFDeepLink529.open(.sheet(.dailyReport(date: PFAPI.todayISO)))
         case .stress:
             land(.stress)
         case .heartRate:

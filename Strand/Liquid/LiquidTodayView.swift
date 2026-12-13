@@ -993,26 +993,25 @@ struct LiquidTodayView: View {
         let openNeedsYou = { showNeedsYouSheet = true }
         // The proposals row opens Plan > Week, on the week the changes are about, with the changes at the top.
         let readWhy = { PFProposalWeek529.openWeekWithChanges() }
-        // 1. Rings Hero
+        // 1. Rings Hero (Charge / Effort / Rest)
         if hasHero { heroCard }
-        // 2. Calm Vitals Status + Bilateral Systemic vs Local Muscle Recovery (immediately visible above the fold)
-        PFSymptomAndBilateralCard()
-        // 3. Today's Call + Planned Session + Race/Last-Workout Row
+        // 2. Proactive Morning Journal (ONLY visible when Yesterday's habits aren't logged yet; auto-hides when done)
+        PFProactiveJournalBannerCard()
+        // 3. Today's Call + Planned Session + Race/Last-Workout Row (clean, no duplicate alert clutter)
         if shows(.call) || shows(.todayCard) || shows(.trainingRow) {
-            let mainCards: [PFTodayCard] = (shows(.call) ? [.theCall, .needsYou] : []) + (shows(.todayCard) ? [.today] : [])
+            let mainCards: [PFTodayCard] = (shows(.call) ? [.theCall] : []) + (shows(.todayCard) ? [.today] : [])
             PFTodayCards(cards: mainCards, showsHiddenRow: false, showsTrainingRow: shows(.trainingRow),
                          lastWorkout: nil, containerID: "pf-today-cards-main",
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
-        // 4. Compact Dynamic AI Check-In card (opens live prompts / takeaway)
-        PFDynamicJournalTodayCard()
         if mountStage >= 1 && hasHero && chargeLegacyRRGap {
             ChargeLegacyRRGapNote()
         }
-        // 5. All deeper native dashboard blocks tucked cleanly behind one disclosure so Today stays calm and scannable
+        // 4. All deeper native dashboard & vitals blocks tucked cleanly behind one disclosure so Today stays calm and purposeful
         if mountStage >= 2 {
             DisclosureGroup(isExpanded: $showMoreTodayDetails) {
                 VStack(alignment: .leading, spacing: 12) {
+                    PFSymptomAndBilateralCard()
                     if hasHero { lookMonitorRow(includesHealth: false) }
                     if hasHero && shows(.dayGraph) { MyDayTodayCard(day: selectedLogicalDay) }
                     if selectedDayOffset == 0 && shows(.stressMonitor) { LookStressMonitorSection(chartOnly: true, todayScore: stress) }
