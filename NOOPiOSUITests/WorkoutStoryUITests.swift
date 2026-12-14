@@ -19,6 +19,15 @@ final class WorkoutStoryUITests: XCTestCase {
                    "whoop": ["samples": [[0, 102], [10, 112], [20, 107]], "gap_s": 30]],
             "blocks": [["id": "Synthetic-block", "label": "Synthetic original chart block", "basis": "estimated", "estimated": true,
                         "garmin": ["avg": 105, "peak": 110]]]]
+        if chartVariant == "review-assessment" {
+            let key = "api/workout-story?activity_id=9000000001"
+            var story = try XCTUnwrap(files[key] as? [String: Any])
+            story["review_assessment"] = [
+                ["heading": "Your result", "text": "Synthetic pace target met."],
+                ["heading": "Next time", "text": "Repeat the same recovery."],
+            ]
+            files[key] = story
+        }
         if chartVariant == "empty-detail" {
             charts["performance"] = ["series": [], "weeks": []]
             charts["zones"] = ["time_in_zone": ["whoop": ["1": 100.0, "2": 200.0]]]
@@ -360,6 +369,19 @@ final class WorkoutStoryUITests: XCTestCase {
         notes.typeText("Three sets at 20 kg")
         app.buttons["pf-workout-correction-save"].tap()
         XCTAssertTrue(notes.waitForNonExistence(timeout: 15), "A notes-only correction should be saved and queued.")
+    }
+
+    func testReviewAssessmentKeepsFullAnalysisAvailable() throws {
+        let app = try launch(chartVariant: "review-assessment")
+        openResults(of: "s-mon", in: app)
+        let result = app.element("pf-review-section-0")
+        XCTAssertTrue(result.waitForExistence(timeout: 30))
+        XCTAssertTrue(result.label.contains("Synthetic pace target met"))
+        let details = app.element("pf-review-details")
+        XCTAssertTrue(reveal(details, in: app))
+        attach(app, "Review assessment")
+        details.tap()
+        XCTAssertTrue(app.element("pf-story-verdict").waitForExistence(timeout: 10))
     }
 
     func testARunsResultsShowACollapsedReviewTheStoryAndTechnique() throws {

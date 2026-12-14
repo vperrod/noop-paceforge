@@ -104,6 +104,7 @@ struct PFWorkoutStory {
     let strengthLog: [LogLine]
     /// The written reading of the measured pieces, when the server has one.
     let reading: String?
+    var reviewAssessment: [ReviewSection] = []
     var coaching: PFWorkoutCoachAssessment? = nil
     var coachingStatus: String? = nil
     var hasStructuredCoaching = false
@@ -185,6 +186,11 @@ struct PFWorkoutStory {
                 return LogLine(name: name, detail: row["detail"].text)
             },
             reading: j["reading"]["text"].text,
+            reviewAssessment: j["review_assessment"].array.compactMap { row -> ReviewSection? in
+                guard let heading = row["heading"].text, !heading.isEmpty,
+                      let text = row["text"].text, !text.isEmpty else { return nil }
+                return ReviewSection(heading: heading, text: text)
+            },
             coaching: PFWorkoutCoachAssessment(j["reading"]["structured"], names: names),
             coachingStatus: j["coaching_status"].text,
             hasStructuredCoaching: j["reading"]["structured"].exists,

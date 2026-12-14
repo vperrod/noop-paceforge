@@ -57,6 +57,7 @@ struct PFResultsSheet: View {
     @EnvironmentObject private var model: PFModel
     @Environment(\.dismiss) private var dismiss
     @State private var results: PFSessionResults?
+    private let reviewHiding = PFHiding()
     @State private var workoutTab: PFWorkoutDetailTab = .review
     @StateObject private var storyLoader = PFWorkoutStoryLoader()
     @StateObject private var chartsLoader = PFWorkoutChartsLoader()
@@ -216,9 +217,29 @@ struct PFResultsSheet: View {
                      id: { $0.rawValue }, title: { $0.title })
         switch workoutTab {
         case .review:
-            coachCard(results.analysis)
-            if let md = results.analysis, !md.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                PFStructuredCoachStudyCard(markdown: md)
+            if let story = storyLoader.story, !story.reviewAssessment.isEmpty {
+                PFCard("Coach assessment", icon: "sparkles") {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(Array(story.reviewAssessment.enumerated()), id: \.offset) { index, section in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(section.heading)
+                                    .font(StrandFont.subhead.weight(.semibold))
+                                    .foregroundStyle(PFWeekColor529.blue)
+                                    .accessibilityAddTraits(.isHeader)
+                                Text(reviewHiding.text(section.text))
+                                    .font(index == 0 ? StrandFont.body.weight(.semibold) : StrandFont.body)
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("pf-review-section-\(index)")
+                            }
+                        }
+                        DisclosureGroup("Full analysis and evidence") { reviewDetails(results) }
+                            .accessibilityIdentifier("pf-review-details")
+                    }
+                }
+                .id(activeActivityID)
+            } else {
+                reviewDetails(results)
             }
             if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
                     await model.refresh()
@@ -460,6 +481,13 @@ struct PFResultsSheet: View {
             commentStatus = "Your sent comment remains with this workout."
         } catch {
             commentStatus = "Couldn't send. Your draft is kept. \(PFAPI.failureDetail(error))"
+        }
+    }
+
+    @ViewBuilder private func reviewDetails(_ results: PFSessionResults) -> some View {
+        coachCard(results.analysis)
+        if let md = results.analysis, !md.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            PFStructuredCoachStudyCard(markdown: md)
         }
     }
 
