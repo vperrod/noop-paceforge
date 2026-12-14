@@ -333,13 +333,64 @@ struct LookTrendChart: View {
     /// 6M labels every month; the year view has twelve segments, so only the line and the month letters stay.
     private var showsSegmentLabels: Bool { window.spans.count <= 7 }
 
+    @State private var selectedDate: Date?
+
+    private var day: Date {
+        guard let selectedDate else { return window.end }
+        return max(window.start, min(window.end, calendar.startOfDay(for: selectedDate)))
+    }
+
+    private var readout: String {
+        let date = day.formatted(date: .abbreviated, time: .omitted)
+        guard let point = window.points.last(where: { calendar.isDate($0.date, inSameDayAs: day) })
+        else { return "\(date) · No reading" }
+        return "\(date) · \(LookFormat.number(point.value, decimals: metric.decimals)) \(metric.unit)"
+    }
+
     var body: some View {
+        VStack(spacing: 8) {
+            if #available(iOS 17, macOS 14, *) {
+                plot.chartXSelection(value: Binding<Date?>(
+                    get: { selectedDate },
+                    set: { if let date = $0 { selectedDate = date } }
+                ))
+            } else {
+                plot
+            }
+            if !window.points.isEmpty {
+                Text(readout)
+                    .font(LookFont.text(15, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .accessibilityLabel(metric.title)
+                    .accessibilityValue(readout)
+                    .accessibilityAdjustableAction { direction in
+                        let step = direction == .increment ? 1 : -1
+                        if let next = calendar.date(byAdding: .day, value: step, to: day) {
+                            selectedDate = max(window.start, min(window.end, next))
+                        }
+                    }
+                    .accessibilityIdentifier("look-trend-reading")
+            }
+        }
+        .onChange(of: window.start) { _ in selectedDate = nil }
+        .onChange(of: window.end) { _ in selectedDate = nil }
+        .onChange(of: metric.id) { _ in selectedDate = nil }
+    }
+
+    private var plot: some View {
         Chart {
             bandMarks
             seriesMarks
             averageMarks
             segmentMarks
+            if !window.points.isEmpty {
+                RuleMark(x: .value("Selected day", day))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                    .foregroundStyle(NoopLook.textPrimary)
+            }
         }
+        .chartXScale(domain: window.start...(calendar.date(byAdding: .day, value: 1, to: window.end) ?? window.end))
         .chartYScale(domain: window.yDomain)
         // Room for the last date label, which the chart edge cut off ("1" for "14").
         .chartXScale(range: .plotDimension(endPadding: 14))
@@ -375,14 +426,32 @@ struct LookTrendChart: View {
         }
     }
 
+    // A missing calendar day must break the line, including across daylight saving.
+    private var dailySegments: [Int] {
+        var segment = 0
+        return window.points.indices.map { i in
+            if i > 0, let next = calendar.date(byAdding: .day, value: 1, to: window.points[i - 1].date),
+               calendar.startOfDay(for: next) < calendar.startOfDay(for: window.points[i].date) {
+                segment += 1
+            }
+            return segment
+        }
+    }
+
     @ChartContentBuilder private var seriesMarks: some ChartContent {
         switch metric.style {
         case .line:
-            ForEach(Array(window.points.enumerated()), id: \.offset) { _, p in
+            let segments = dailySegments
+            ForEach(Array(window.points.enumerated()), id: \.offset) { i, p in
                 LineMark(x: .value("Day", p.date), y: .value("Value", p.value),
-                         series: .value("Series", "daily"))
-                    .lineStyle(StrokeStyle(lineWidth: 1.4, lineJoin: .round))
+                         series: .value("Series", "daily-\(segments[i])"))
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineJoin: .round))
                     .foregroundStyle(NoopLook.trendLine)
+                if window.points.count <= 31 || calendar.isDate(p.date, inSameDayAs: day) {
+                    PointMark(x: .value("Day", p.date), y: .value("Value", p.value))
+                        .symbolSize(calendar.isDate(p.date, inSameDayAs: day) ? 58 : 18)
+                        .foregroundStyle(NoopLook.trendLine)
+                }
             }
         case .bars:
             ForEach(Array(window.points.enumerated()), id: \.offset) { _, p in

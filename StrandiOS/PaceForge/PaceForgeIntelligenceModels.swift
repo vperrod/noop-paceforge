@@ -1204,6 +1204,7 @@ struct PFTodayCockpitDoc: Decodable, Equatable {
     }
 
     struct MorningBrief: Decodable, Equatable {
+        let sourceLabel: String?
         let verdict: String?
         let why: String?
         let circadianPeak: String?
@@ -1211,6 +1212,7 @@ struct PFTodayCockpitDoc: Decodable, Equatable {
 
         enum CodingKeys: String, CodingKey {
             case verdict, why, quadrant
+            case sourceLabel = "source_label"
             case circadianPeak = "circadian_peak"
         }
     }
@@ -1327,6 +1329,13 @@ struct PFTodayCockpitDoc: Decodable, Equatable {
         }
         let rows: [Reading]
         let note: String
+        let end: String?
+        let strapStepsReceived: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case rows, note, end
+            case strapStepsReceived = "strap_steps_received"
+        }
     }
 
     let deviceCoverage: DeviceCoverage?

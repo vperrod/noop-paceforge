@@ -1501,6 +1501,42 @@ struct PFProactiveJournalBannerCard: View {
 
 // MARK: - 14. Today: Actionable Cockpit (Garmin Strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
 
+private struct PFStrapStepCheck: View {
+    @EnvironmentObject private var repo: Repository
+    let day: String
+    let received: Bool
+    @State private var checking = false
+    @State private var result: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Strap steps · \(day)").fontWeight(.semibold)
+            Text(received ? "Server · Daily total received" : "Server · No daily total on file")
+            Text(repo.strapDay(day)?.steps == nil ? "iPhone · No strap total on file" : "iPhone · Strap total available")
+            if let result { Text(result) }
+            Button(checking ? "Checking…" : "Check motion data on iPhone") {
+                checking = true
+                Task { @MainActor in
+                    defer { checking = false }
+                    let calendar = Calendar.current
+                    let end = calendar.startOfDay(for: Date())
+                    guard let start = calendar.date(byAdding: .day, value: -1, to: end),
+                          Repository.localDayKey(start) == day else {
+                        result = "Dates differ. Refresh Today before comparing."
+                        return
+                    }
+                    let ticks = await repo.strapStepTicks(from: Int(start.timeIntervalSince1970),
+                                                         to: Int(end.timeIntervalSince1970) - 1)
+                    result = ticks == nil ? "No usable counter data found on this phone."
+                        : "Motion counter available. The daily total is calculated separately."
+                }
+            }
+            .disabled(checking)
+            .frame(minHeight: 44)
+        }
+    }
+}
+
 struct PFActionableTodayCockpitSection: View {
     private let hiding = PFHiding()
     @ObservedObject private var store = PFTodayCockpitStore.shared
@@ -1526,6 +1562,11 @@ struct PFActionableTodayCockpitSection: View {
                                         .foregroundStyle(NoopLook.textPrimary)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .accessibilityIdentifier("pf-today-call-verdict")
+                                }
+                                if let source = mb.sourceLabel {
+                                    Text("Source · \(source)")
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textSecondary)
                                 }
                                 if let w = mb.why, !w.isEmpty, w != mb.verdict {
                                     Text(hiding.text(w))
@@ -1613,6 +1654,9 @@ struct PFActionableTodayCockpitSection: View {
                         }
                         .monospacedDigit()
                         Text(coverage.note).foregroundStyle(StrandPalette.textSecondary)
+                        if let end = coverage.end, let received = coverage.strapStepsReceived {
+                            PFStrapStepCheck(day: end, received: received).id(end)
+                        }
                     }
                     .font(StrandFont.caption)
                     .padding(.vertical, 8)

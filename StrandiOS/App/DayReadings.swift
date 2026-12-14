@@ -31,7 +31,6 @@ struct DayReadings: Equatable, Sendable {
     var noopSleepPerformance: Double?
     var garminSleepFactor: Double?
     var garminSleepFactorStatus: String?
-    var sleepScoreUsed: String?
     var lastNightNeedText: String?
     var tonightNeedText: String?
     var tonightBedtime: String?
@@ -42,7 +41,6 @@ struct DayReadings: Equatable, Sendable {
     var paceforgeBand: String?
     var garminReadiness: Double?
     var garminLevel: String?
-    var readinessUsed: String?
     var paceforgeDrivers: [String] = []
     var garminFactors: [Factor] = []
     var garminRecoveryTimeH: Double?
@@ -73,7 +71,6 @@ enum DayReadingsParse {
         out.garminSleepScore = number(score["garmin_sleep_score"])
         out.noopSleepPerformance = number(score["noop_sleep_performance"])
         out.garminSleepFactor = number(score["garmin_readiness_sleep_factor"])
-        out.sleepScoreUsed = labelled["sleep_score_used_in_the_brief"].text
         let need = labelled["sleep_need"]
         out.lastNightNeedText = need["last_night_need_text"].text
         out.tonightNeedText = need["tonight_need_text"].text
@@ -87,7 +84,6 @@ enum DayReadingsParse {
         out.paceforgeBand = readiness["paceforge_recovery"]["band"].text
         out.garminReadiness = number(readiness["garmin_training_readiness"]["score"])
         out.garminLevel = readiness["garmin_training_readiness"]["level"].text
-        out.readinessUsed = labelled["readiness_used_for_the_call"].text
     }
 
     private static func parseSources(_ list: PFJ, into out: inout DayReadings) {
@@ -267,7 +263,6 @@ private struct ReadingCell: View {
     let unit: String
     var color: Color?
     var bandText: String?
-    var tag: String?
     let meaning: String
     let why: String
     var drivers: [String] = []
@@ -299,9 +294,6 @@ private struct ReadingCell: View {
                 .foregroundStyle(StrandPalette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if let tag {
-                Text(tag).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary).lineLimit(1)
-            }
         }
     }
 
@@ -468,17 +460,14 @@ private struct SleepReadingsReady: View {
         VStack(alignment: .leading, spacing: 10) {
             ReadingCell(key: "paceforge_sleep_score", source: .paceforge, name: "PaceForge sleep score",
                         value: readingInt(readings.paceforgeSleepScore), unit: "/100",
-                        tag: readings.sleepScoreUsed == "paceforge_sleep_score" ? "quoted in the brief" : nil,
                         meaning: "Calculated from Garmin's sleep data: hours against the sleep you need, consistency, efficiency and sleep stress.",
                         why: "PaceForge has no sleep score for last night: it needs the watch's sleep record, which has not arrived.")
             ReadingCell(key: "garmin_sleep_score", source: .garmin, name: "Garmin sleep score",
                         value: readingInt(readings.garminSleepScore), unit: "/100",
-                        tag: readings.sleepScoreUsed == "garmin_sleep_score" ? "quoted in the brief" : nil,
                         meaning: "Garmin's own score for the same night, from its own model.",
                         why: "Garmin has not scored last night: the watch does it after it syncs.")
             ReadingCell(key: "noop_sleep_performance", source: .noop, name: "NOOP sleep performance (Rest)",
                         value: readingInt(readings.noopSleepPerformance), unit: "%",
-                        tag: readings.sleepScoreUsed == "noop_sleep_performance" ? "quoted in the brief" : nil,
                         meaning: "The strap's own version, from the night it recorded: how much of the sleep you need it saw. NOOP's Rest ring is this number.",
                         why: "NOOP has no sleep performance for last night: the strap has not synced a scored night.")
             ReadingCell(key: "garmin_readiness_sleep_factor", source: .garmin, name: "Garmin readiness, last night's sleep factor",
@@ -639,21 +628,18 @@ private struct RecoveryReadingsReady: View {
         VStack(alignment: .leading, spacing: 10) {
             ReadingCell(key: "noop_charge", source: .noop, name: "NOOP Charge", value: readingInt(charge), unit: "/100",
                         color: charge.map { NoopLook.chargeColor($0) },
-                        tag: readings.readinessUsed == "noop_charge" ? "used for today's call" : nil,
                         meaning: "The strap's recovery for the day, with its Effort and Rest.",
                         why: "NOOP has not scored Charge for this morning: the strap has not synced a scored night.",
                         drivers: noopDrivers, minis: noopMinis)
             ReadingCell(key: "paceforge_recovery", source: .paceforge, name: "PaceForge recovery",
                         value: readingInt(readings.paceforgeRecovery), unit: "/100",
                         color: ReadingBand.color(band: readings.paceforgeBand), bandText: readings.paceforgeBand?.lowercased(),
-                        tag: readings.readinessUsed == "paceforge_recovery" ? "used for today's call" : nil,
                         meaning: "HRV, resting heart rate and sleep against your own baselines, from Garmin data.",
                         why: "PaceForge has no recovery for this morning: it needs last night from the watch.",
                         drivers: readings.paceforgeDrivers)
             ReadingCell(key: "garmin_training_readiness", source: .garmin, name: "Garmin training readiness",
                         value: readingInt(readings.garminReadiness), unit: "/100",
                         color: ReadingBand.color(garminLevel: readings.garminLevel), bandText: readings.garminLevel?.lowercased(),
-                        tag: readings.readinessUsed == "garmin_training_readiness" ? "used for today's call" : nil,
                         meaning: "Garmin's score for how ready you are to train: it also weighs load and recovery time.",
                         why: "Garmin has no training readiness for this morning: the watch has not produced one.",
                         drivers: garminDrivers)
