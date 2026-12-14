@@ -121,6 +121,21 @@ struct PFSessionEditDraft: Equatable {
 
     var hasChanges: Bool { changedDate != nil || changedMinutes != nil || changedRPE != nil }
 
+    /// Reuse the exact change set sent to calendar-edit, including blank-as-unchanged.
+    var previewLines: [String] {
+        var lines: [String] = []
+        if let changedDate { lines.append("Day: \(originalDate) → \(changedDate)") }
+        if let changedMinutes {
+            let from = originalMinutes.map { "\($0) → " } ?? ""
+            lines.append("Duration: \(from)\(changedMinutes) min")
+        }
+        if let changedRPE {
+            let from = originalRPE.map { "\($0) → " } ?? ""
+            lines.append("Effort: \(from)\(changedRPE)/10")
+        }
+        return lines
+    }
+
     /// The sentence that says what is wrong with the form, or nil when it can be sent.
     func problem(today: String) -> String? {
         if !PFJobInputs.isDay(date) { return "Pick a day." }

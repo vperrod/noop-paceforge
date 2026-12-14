@@ -1504,11 +1504,15 @@ struct PFActionableTodayCockpitSection: View {
     @ObservedObject private var store = PFTodayCockpitStore.shared
 
     var body: some View {
-        ZStack {
+        VStack(alignment: .leading, spacing: 8) {
             Color.clear.frame(width: 0, height: 0).task {
-                if store.doc == nil { await store.refresh() }
+                await store.refresh()
             }
-            if let doc = store.doc {
+            if store.unavailable {
+                Button("Today’s details could not refresh · Retry") { Task { await store.refresh() } }
+                    .font(StrandFont.subhead)
+            }
+            if let doc = store.doc, doc.asOf == PFAPI.todayISO {
                 VStack(alignment: .leading, spacing: 12) {
                     // 1. Compact 1-Line Garmin Strip (never merged with WHOOP)
                     if let gs = doc.garminStrip {
@@ -1541,14 +1545,8 @@ struct PFActionableTodayCockpitSection: View {
 
                     // 2. Morning Brief (Why Today's Score Happened + Circadian Peak)
                     if let mb = doc.morningBrief {
-                        PFCard("Morning brief · Why & action", icon: "sparkles") {
+                        PFCard("What informed today’s call", icon: "sparkles") {
                             VStack(alignment: .leading, spacing: 6) {
-                                if let v = mb.verdict, !v.isEmpty {
-                                    Text(v)
-                                        .font(StrandFont.subhead.weight(.bold))
-                                        .foregroundStyle(StrandPalette.textPrimary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
                                 if let w = mb.why, !w.isEmpty {
                                     Text(w)
                                         .font(StrandFont.caption)
@@ -1557,7 +1555,7 @@ struct PFActionableTodayCockpitSection: View {
                                 }
                                 if let pk = mb.circadianPeak {
                                     HStack {
-                                        Text("Circadian peak training window")
+                                        Text("Estimated window")
                                             .font(StrandFont.caption)
                                             .foregroundStyle(StrandPalette.textTertiary)
                                         Spacer()
@@ -1630,16 +1628,16 @@ struct PFActionableTodayCockpitSection: View {
 
                     // 4. Tonight's Recovery Game Plan (Evening Report + Top 3 Proven Journal Levers)
                     if let tp = doc.tonightPlan {
-                        PFCard("Tonight's recovery game plan", icon: "moon.stars.fill") {
+                        PFCard("Tonight and journal patterns", icon: "moon.stars.fill") {
                             VStack(alignment: .leading, spacing: 6) {
                                 if let hl = tp.headline {
                                     Text(hl)
                                         .font(StrandFont.subhead.weight(.semibold))
                                         .foregroundStyle(StrandPalette.textPrimary)
                                 }
-                                ForEach(tp.levers.prefix(3)) { lv in
+                                ForEach(tp.levers) { lv in
                                     HStack {
-                                        Text("✓ \(lv.action)")
+                                        Text(lv.action + (lv.evidence.map { " · " + $0 } ?? ""))
                                             .font(StrandFont.caption.weight(.medium))
                                             .foregroundStyle(StrandPalette.textPrimary)
                                         Spacer()
@@ -1690,22 +1688,25 @@ struct PFPeriodAssessmentsCard: View {
     @State private var mode: String = "weekly"
 
     var body: some View {
-        ZStack {
+        VStack(alignment: .leading, spacing: 8) {
             Color.clear.frame(width: 0, height: 0).task {
-                if store.weekly == nil { await store.refresh() }
+                await store.refresh()
+            }
+            HStack {
+                periodChip("Weekly", key: "weekly")
+                periodChip("Last 30 days", key: "monthly")
+            }
+            if store.failed {
+                Button("Some reports could not refresh · Retry") { Task { await store.refresh() } }
+                    .font(StrandFont.subhead)
             }
             let active = mode == "monthly" ? store.monthly : store.weekly
             if let doc = active {
-                PFCard("4-Pillar Performance Assessment", icon: "chart.bar.doc.horizontal.fill") {
+                PFCard(doc.periodLabel ?? "Training review", icon: "chart.bar.doc.horizontal.fill") {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 8) {
-                            periodChip("Weekly", key: "weekly")
-                            periodChip("Monthly (30d)", key: "monthly")
-                            Spacer()
-                            Text(doc.periodLabel ?? "")
-                                .font(StrandFont.caption)
-                                .foregroundStyle(StrandPalette.textTertiary)
-                        }
+                        Text(doc.pillar3?.coverage ?? "Recovery coverage unavailable")
+                            .font(StrandFont.caption)
+                            .foregroundStyle(StrandPalette.textSecondary)
                         if let p1 = doc.pillar1 {
                             HStack(spacing: 8) {
                                 pTile("Sessions", value: "\(p1.sessionsCount ?? 0)", sub: String(format: "%.1fh", p1.totalHours ?? 0), color: PFColor.positive)
@@ -1715,10 +1716,10 @@ struct PFPeriodAssessmentsCard: View {
                         }
                         if let p4 = doc.pillar4, !p4.nextPeriodPriorities.isEmpty {
                             Divider().overlay(StrandPalette.hairline)
-                            Text("Top priorities")
+                            Text("What to review")
                                 .font(StrandFont.caption.weight(.bold))
                                 .foregroundStyle(StrandPalette.textSecondary)
-                            ForEach(p4.nextPeriodPriorities.prefix(4), id: \.self) { pr in
+                            ForEach(Array(p4.nextPeriodPriorities.enumerated()), id: \.offset) { _, pr in
                                 Text("• \(pr)")
                                     .font(StrandFont.caption)
                                     .foregroundStyle(StrandPalette.textPrimary)
@@ -1727,24 +1728,24 @@ struct PFPeriodAssessmentsCard: View {
                         }
                         if let p2 = doc.pillar2, !p2.sessions.isEmpty {
                             Divider().overlay(StrandPalette.hairline)
-                            Text("Training ledger (\(p2.sessions.count) workouts)")
-                                .font(StrandFont.caption.weight(.bold))
-                                .foregroundStyle(StrandPalette.textSecondary)
-                            ForEach(p2.sessions.prefix(6)) { s in
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(s.name).font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textPrimary).lineLimit(1)
-                                        Text("\(s.date) · \(Int((s.durationMin ?? 0).rounded()))m").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                            DisclosureGroup("All workouts (\(p2.sessions.count))") {
+                                ForEach(p2.sessions) { s in
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(s.name).font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textPrimary).lineLimit(1)
+                                            Text("\(s.date) · \(Int((s.durationMin ?? 0).rounded()))m").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                                        }
+                                        Spacer()
+                                        let mech = s.mechanicalLoad != nil ? "M:\(Int(s.mechanicalLoad!.rounded()))" : ""
+                                        let ep = s.epoc != nil ? " E:\(Int(s.epoc!.rounded()))" : ""
+                                        let h60 = s.hrr60Bpm != nil ? " HRR:\(Int(s.hrr60Bpm!.rounded()))" : ""
+                                        Text((mech + ep + h60).trimmingCharacters(in: .whitespaces))
+                                            .font(StrandFont.caption.weight(.bold))
+                                            .foregroundStyle(PFColor.sky)
                                     }
-                                    Spacer()
-                                    let mech = s.mechanicalLoad != nil ? "M:\(Int(s.mechanicalLoad!.rounded()))" : ""
-                                    let ep = s.epoc != nil ? " E:\(Int(s.epoc!.rounded()))" : ""
-                                    let h60 = s.hrr60Bpm != nil ? " HRR:\(Int(s.hrr60Bpm!.rounded()))" : ""
-                                    Text((mech + ep + h60).trimmingCharacters(in: .whitespaces))
-                                        .font(StrandFont.caption.weight(.bold))
-                                        .foregroundStyle(PFColor.sky)
                                 }
                             }
+                            .font(StrandFont.subhead)
                         }
                     }
                 }

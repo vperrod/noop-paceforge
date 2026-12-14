@@ -129,7 +129,7 @@ struct PFSessionSheet529: View {
         VStack(alignment: .leading, spacing: 12) {
             header(item, date: date, day: day, isDone: isDone, proxy: proxy)
             PFCoachSessionNote542(item: item, idPrefix: "plan529-sheet-coach", showsMustLine: false)
-            if !isDone { PFWatchChip529(sessionID: item.sessionId) }
+            if !isDone { PFWatchChip529(sessionID: item.sessionId, showsUnknown: true) }
             if !isDone, let id = item.sessionId, let recordings = item.linkableRecordings, !recordings.isEmpty {
                 PFLinkRecordingCard545(sessionID: id, sessionTitle: item.title ?? "The session", recordings: recordings) {
                     await store.refresh()

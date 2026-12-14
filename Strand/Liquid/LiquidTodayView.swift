@@ -993,26 +993,14 @@ struct LiquidTodayView: View {
         let openNeedsYou = { showNeedsYouSheet = true }
         // The proposals row opens Plan > Week, on the week the changes are about, with the changes at the top.
         let readWhy = { PFProposalWeek529.openWeekWithChanges() }
-        // 1. Rings Hero (Sleep / Recovery / Strain)
-        if hasHero { heroCard }
-        // 2. Actionable Today Cockpit (1-line Garmin strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
-        PFActionableTodayCockpitSection()
-        // 3. Proactive Morning Journal (ONLY visible when Yesterday's habits aren't logged yet; auto-hides when done)
-        PFProactiveJournalBannerCard()
-        // 4. My Day + Live Stress Monitor (promoted directly into WHOOP Today flow)
-        if mountStage >= 1 && hasHero && shows(.dayGraph) {
-            MyDayTodayCard(day: selectedLogicalDay)
-        }
-        if mountStage >= 1 && selectedDayOffset == 0 && shows(.stressMonitor) {
-            LookStressMonitorSection(chartOnly: true, todayScore: stress)
-        }
-        // 5. Today's Planned Session & Race/Last-Workout Row
         if shows(.todayCard) || shows(.trainingRow) {
-            let mainCards: [PFTodayCard] = (shows(.todayCard) ? [.today] : [])
+            let mainCards: [PFTodayCard] = (shows(.todayCard) ? [.today, .theCall, .needsYou] : [.needsYou])
             PFTodayCards(cards: mainCards, showsHiddenRow: false, showsTrainingRow: shows(.trainingRow),
                          lastWorkout: nil, containerID: "pf-today-cards-main",
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
+        if hasHero { heroCard }
+        PFProactiveJournalBannerCard()
         if mountStage >= 1 && hasHero && chargeLegacyRRGap {
             ChargeLegacyRRGapNote()
         }
@@ -1020,6 +1008,9 @@ struct LiquidTodayView: View {
         if mountStage >= 2 {
             DisclosureGroup(isExpanded: $showMoreTodayDetails) {
                 VStack(alignment: .leading, spacing: 12) {
+                    PFActionableTodayCockpitSection()
+                    if hasHero && shows(.dayGraph) { MyDayTodayCard(day: selectedLogicalDay) }
+                    if shows(.stressMonitor) { LookStressMonitorSection(chartOnly: true, todayScore: stress) }
                     PFSymptomAndBilateralCard()
                     if hasHero { lookMonitorRow(includesHealth: false) }
                     dashboardHeader
@@ -1033,7 +1024,7 @@ struct LiquidTodayView: View {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(NoopLook.textSecondary)
-                    Text("More Today details & dashboard")
+                    Text("Recovery, stress and sport details")
                         .font(LookFont.text(14, weight: .semibold))
                         .foregroundStyle(NoopLook.textPrimary)
                     Spacer()

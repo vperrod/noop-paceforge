@@ -108,6 +108,7 @@ struct PFWorkoutStory {
     var coachingStatus: String? = nil
     var hasStructuredCoaching = false
     var assessmentKind: String? = nil
+    var provisionalMatch = false
     var pendingEvidence: String? = nil
     let correction: PFWorkoutCorrection?
     let sharedReview: Bool
@@ -189,6 +190,7 @@ struct PFWorkoutStory {
             coachingStatus: j["coaching_status"].text,
             hasStructuredCoaching: j["reading"]["structured"].exists,
             assessmentKind: j["reading"]["assessment_kind"].text,
+            provisionalMatch: j["association"]["confidence"].text == "provisional",
             pendingEvidence: j["pending_evidence"].text,
             correction: PFWorkoutCorrection(j["correction"]),
             sharedReview: j["shared_review"].bool == true)

@@ -1359,7 +1359,7 @@ struct PFPeriodAssessmentDoc: Decodable, Equatable {
         let date: String
         let name: String
         let durationMin: Double?
-        let avgHr: Int?
+        let avgHr: Double?
         let mechanicalLoad: Double?
         let epoc: Double?
         let hrr60Bpm: Double?
@@ -1395,6 +1395,10 @@ struct PFPeriodAssessmentDoc: Decodable, Equatable {
     let kind: String?
     let periodKey: String?
     let periodLabel: String?
+    struct Recovery: Decodable, Equatable {
+        let coverage: String?
+    }
+    let pillar3: Recovery?
     let pillar1: Scorecard?
     let pillar2: SportPerf?
     let pillar4: PrioritiesBlock?
@@ -1403,6 +1407,7 @@ struct PFPeriodAssessmentDoc: Decodable, Equatable {
         case kind
         case periodKey = "period_key"
         case periodLabel = "period_label"
+        case pillar3 = "pillar_3_autonomic_sleep"
         case pillar1 = "pillar_1_scorecard"
         case pillar2 = "pillar_2_sport_performance"
         case pillar4 = "pillar_4_journal_and_priorities"
@@ -1413,12 +1418,14 @@ struct PFPeriodAssessmentDoc: Decodable, Equatable {
 final class PFTodayCockpitStore: ObservableObject {
     static let shared = PFTodayCockpitStore()
     @Published var doc: PFTodayCockpitDoc?
+    @Published var unavailable = false
 
     func refresh() async {
         let res = await PFAPI.fetchDoc("api/today/cockpit")
-        if let data = res.data, let parsed = try? JSONDecoder().decode(PFTodayCockpitDoc.self, from: data) {
-            doc = parsed
-        }
+        guard !Task.isCancelled else { return }
+        let parsed = res.data.flatMap { try? JSONDecoder().decode(PFTodayCockpitDoc.self, from: $0) }
+        doc = parsed?.asOf == PFAPI.todayISO ? parsed : nil
+        unavailable = res.failed || doc == nil
     }
 }
 
@@ -1427,17 +1434,20 @@ final class PFPeriodAssessmentStore: ObservableObject {
     static let shared = PFPeriodAssessmentStore()
     @Published var weekly: PFPeriodAssessmentDoc?
     @Published var monthly: PFPeriodAssessmentDoc?
+    @Published var failed = false
+    private var loading = false
 
     func refresh() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
         async let wRes = PFAPI.fetchDoc("api/assessments/weekly")
         async let mRes = PFAPI.fetchDoc("api/assessments/monthly")
         let (wr, mr) = await (wRes, mRes)
-        if let data = wr.data, let parsed = try? JSONDecoder().decode(PFPeriodAssessmentDoc.self, from: data) {
-            weekly = parsed
-        }
-        if let data = mr.data, let parsed = try? JSONDecoder().decode(PFPeriodAssessmentDoc.self, from: data) {
-            monthly = parsed
-        }
+        guard !Task.isCancelled else { return }
+        weekly = wr.data.flatMap { try? JSONDecoder().decode(PFPeriodAssessmentDoc.self, from: $0) }
+        monthly = mr.data.flatMap { try? JSONDecoder().decode(PFPeriodAssessmentDoc.self, from: $0) }
+        failed = wr.failed || mr.failed || weekly == nil || monthly == nil
     }
 }
 #endif

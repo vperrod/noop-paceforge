@@ -45,9 +45,8 @@ enum PFWatchStatus529 {
     static func line(_ session: PFWatchStatusDoc.Session) -> Line? {
         switch session.state ?? "" {
         case "on_watch":
-            // "On your watch" needs the read-back as evidence; without it the honest line is the one for a session Garmin Connect holds.
-            guard let evidence = session.evidence, ["garmin_calendar_readback", "garmin_library_readback"].contains(evidence) else { return sentToConnect }
-            return Line(text: "On your watch", detail: nil, tone: .onWatch)
+            guard session.evidence == "garmin_calendar_readback" else { return sentToConnect }
+            return Line(text: "On Garmin calendar", detail: "Check your watch to confirm device sync.", tone: .onWatch)
         case "sent_to_connect":
             return sentToConnect
         case "not_sent":

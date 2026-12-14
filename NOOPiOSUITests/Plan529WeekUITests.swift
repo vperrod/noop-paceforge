@@ -86,6 +86,18 @@ final class Plan529WeekUITests: XCTestCase {
         XCTAssertTrue(reveal(app.element("plan529-hours-title"), in: app), "The hours should show as one bar.")
     }
 
+    func testWeekStripOpensWednesdayWithoutChangingThePlan() throws {
+        let app = try launchWeek("2026-W47")
+        let day = app.element("plan-day-2026-11-18")
+        XCTAssertTrue(reveal(day, in: app))
+        day.tap()
+        let row = app.element("pf-workout-448dbb84")
+        let visible = NSPredicate(format: "hittable == true")
+        let ready = XCTNSPredicateExpectation(predicate: visible, object: row)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+        attach(app, "Selected Wednesday")
+    }
+
     func testEveryWorkoutIsOneRowAndItsWhyHowHardAndBadMorningLineAreOnItsScreen() throws {
         let app = try launchWeek("2026-W47")
         let row = app.element("pf-workout-448dbb84")

@@ -56,6 +56,7 @@ struct PFSessionActionBar529<Leading: View>: View {
     @State private var isEditing = false
     @State private var newDate: Date
     @State private var asksToSkip = false
+    @State private var asksToEase = false
     @State private var asksToDrop = false
     @State private var note: String?
     @State private var canUndoSkip = false
@@ -117,6 +118,14 @@ struct PFSessionActionBar529<Leading: View>: View {
         }
         .confirmationDialog("Drop this optional session?", isPresented: $asksToDrop, titleVisibility: .visible) {
             Button("Drop session", role: .destructive) { Task { await drop() } }
+        }
+        .background {
+            Color.clear.confirmationDialog("Make \(target.title) easier?", isPresented: $asksToEase, titleVisibility: .visible) {
+                Button("Apply adjustment") { Task { await makeEasier() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(target.isToday ? "This tells Coach you feel tired and can change today’s plan." : "Coach can change the plan for \(PFFormat.dayTitle(target.date)).")
+            }
         }
         // Its own host view: stacked presentation modifiers on one view can leave only the last one working.
         .background {
@@ -194,7 +203,7 @@ struct PFSessionActionBar529<Leading: View>: View {
         case .optional: Task { await run(.sessionState, PFJobInputs.sessionOptional(sessionID: target.sessionId), done: "Now optional.") }
         case .accept: Task { await run(.sessionState, PFJobInputs.sessionAccept(sessionID: target.sessionId), done: "Accepted.") }
         case .drop: asksToDrop = true
-        case .easier: Task { await makeEasier() }
+        case .easier: asksToEase = true
         case .details: isEditing = true
         case .askCoach: onAskCoach()
         case .judged: onJudged()
@@ -206,7 +215,7 @@ struct PFSessionActionBar529<Leading: View>: View {
             DatePicker("Move to", selection: $newDate, in: window, displayedComponents: .date)
                 .datePickerStyle(.compact)
                 .font(PFPlanFont543.text(16, weight: .regular))
-            Text("Moving to another day of the same week needs no question.")
+            Text("Move \(target.title) from \(PFFormat.dayTitle(target.date)) to \(PFFormat.dayTitle(newDay)).")
                 .font(PFPlanFont543.text(15, weight: .regular))
                 .foregroundStyle(NoopLook.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -79,6 +79,7 @@ final class PFDocStore529<Doc: Decodable & Equatable>: ObservableObject {
             return
         }
         guard let parsed = try? PFPlan529Decoder.make().decode(Doc.self, from: data) else {
+            isStale = doc != nil
             if doc == nil { state = .failed }
             return
         }

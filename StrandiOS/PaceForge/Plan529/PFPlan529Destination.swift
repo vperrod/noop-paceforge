@@ -32,6 +32,7 @@ struct PFPlan529Destination: View {
                     .padding(.top, 8)
                     .padding(.bottom, NoopMetrics.tabBarClearance)
             }
+            .modifier(PFWeekScrollHost())
             .lookScreenBackground()
             .navigationTitle("Week")
             .navigationBarTitleDisplayMode(.inline)

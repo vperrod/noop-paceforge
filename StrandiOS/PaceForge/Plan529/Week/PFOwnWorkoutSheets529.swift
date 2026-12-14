@@ -144,7 +144,16 @@ struct PFSessionEditSheet529: View {
                     .keyboardType(.numberPad)
                     .accessibilityIdentifier("plan529-edit-rpe")
             }
-            if let liveProblem { PFWeekSub529(text: liveProblem) }
+            if let liveProblem {
+                PFWeekSub529(text: liveProblem)
+            } else if draft.hasChanges {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Review changes").font(.headline)
+                    ForEach(draft.previewLines, id: \.self) { line in Text(line).font(.body) }
+                    PFWeekSub529(text: "Saving updates the plan. Check watch delivery separately.")
+                }
+                .accessibilityIdentifier("plan529-edit-preview")
+            }
             PFEditMessage529(runner: runner)
             PFWeekButton529(title: runner.isBusy ? "Saving" : "Save changes", isProminent: true,
                             isDisabled: runner.isBusy || !draft.hasChanges || liveProblem != nil, identifier: "plan529-edit-save") {

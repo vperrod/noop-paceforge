@@ -99,12 +99,12 @@ final class PaceForgeFullGapNativeTests: XCTestCase {
                                  reason: reason, evidence: evidence)
     }
 
-    func testOnWatchWithTheReadbackSaysOnYourWatch() {
-        XCTAssertEqual(PFWatchStatus529.line(session("on_watch", evidence: "garmin_library_readback"))?.text, "On your watch")
+    func testLibraryReadbackCannotConfirmWatchDelivery() {
+        XCTAssertEqual(PFWatchStatus529.line(session("on_watch", evidence: "garmin_library_readback")), PFWatchStatus529.sentToConnect)
     }
 
-    func testOnWatchWithTheCalendarReadbackSaysOnYourWatch() {
-        XCTAssertEqual(PFWatchStatus529.line(session("on_watch", evidence: "garmin_calendar_readback"))?.text, "On your watch")
+    func testCalendarReadbackConfirmsOnlyTheCalendar() {
+        XCTAssertEqual(PFWatchStatus529.line(session("on_watch", evidence: "garmin_calendar_readback"))?.text, "On Garmin calendar")
     }
 
     func testOnWatchWithoutTheReadbackDoesNotClaimTheWatch() {

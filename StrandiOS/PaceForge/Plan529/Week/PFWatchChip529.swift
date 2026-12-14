@@ -11,22 +11,26 @@ enum PFWatchStatusStore529 {
 
 struct PFWatchChip529: View {
     let sessionID: String?
+    var showsUnknown = false
 
     @ObservedObject private var store = PFWatchStatusStore529.shared
 
     var body: some View {
-        content
+        VStack(alignment: .leading, spacing: 0) { content }
             .task { await store.refreshIfStale(maxAge: 120) }
     }
 
     @ViewBuilder private var content: some View {
         if let id = sessionID, let session = store.doc?.session(id), let line = PFWatchStatus529.line(session) {
-            if store.isStale {
+            if store.isStale || !store.isFromServer || (session.state == "on_watch" && store.doc?.readback != "fresh") {
                 row(text: "Watch status could not be refreshed", detail: "Open this again with a connection to see where it stands.",
                     color: NoopLook.textSecondary, id: id)
             } else {
                 row(text: line.text, detail: line.detail, color: color(line.tone), id: id)
             }
+        } else if showsUnknown, let id = sessionID {
+            row(text: "Watch delivery unconfirmed", detail: "Check the session on your watch before starting.",
+                color: NoopLook.textSecondary, id: id)
         }
     }
 

@@ -1,9 +1,23 @@
 import SwiftUI
 import StrandDesign
 
+extension EnvironmentValues {
+    @Entry var planScrollProxy: ScrollViewProxy? = nil
+}
+
+struct PFWeekScrollHost: ViewModifier {
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.environment(\.planScrollProxy, proxy)
+        }
+    }
+}
+
 /// W1 (build 543, drawing 3.1): the coming (or current) week. The week's name with the plus button, the strip of what needs you, the progress
 /// line with the Week notes bar, then every day with one row per session. Everything that used to sit above Monday is under Week notes.
 struct PFWeekComing529: View {
+    @Environment(\.planScrollProxy) private var proxy
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let week: String
     let doc: PFPlanWeekDoc
     let header: PFWeekHeader529
@@ -44,33 +58,20 @@ struct PFWeekComing529: View {
                 if !days.isEmpty {
                     let allSessions = days.flatMap { $0.items ?? [] }.filter { PFPlanRow543.isSession($0) }
                     let doneSessions = allSessions.filter { ($0.status ?? "").lowercased() == "done" || ($0.status ?? "").lowercased() == "completed" }
-                    HStack(spacing: 4) {
-                        ForEach(days, id: \.date) { d in
-                            let today = isToday(d)
-                            let dItems = (d.items ?? []).filter { PFPlanRow543.isSession($0) }
-                            let dDone = !dItems.isEmpty && dItems.allSatisfy { ($0.status ?? "").lowercased() == "done" || ($0.status ?? "").lowercased() == "completed" }
-                            VStack(spacing: 3) {
-                                Text(String((d.dow ?? d.title ?? " ").prefix(1)).uppercased())
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(today ? PFWeekColor529.teal : NoopLook.textSecondary)
-                                Text(String((d.date ?? "").suffix(2)))
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(NoopLook.textPrimary)
-                                Circle()
-                                    .fill(dDone ? PFColor.positive : (today ? PFWeekColor529.teal : (!dItems.isEmpty ? PFWeekColor529.amber.opacity(0.8) : NoopLook.textSecondary.opacity(0.25))))
-                                    .frame(width: 7, height: 7)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 3) {
+                            ForEach(days, id: \.date) { day in
+                                if let date = day.date { dayButton(day, date: date) }
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(today ? PFWeekColor529.teal.opacity(0.14) : Color.white.opacity(0.03)))
                         }
                     }
+                    let partial = allSessions.filter { $0.status == "partial" }.count
                     if !allSessions.isEmpty {
                         HStack(spacing: 8) {
                             ProgressView(value: Double(doneSessions.count) / Double(max(1, allSessions.count)))
                                 .tint(PFColor.positive)
-                            Text("\(doneSessions.count)/\(allSessions.count) done")
-                                .font(.system(size: 11, weight: .bold))
+                            Text("\(doneSessions.count)/\(allSessions.count) done" + (partial > 0 ? " · \(partial) partial" : ""))
+                                .font(.caption.bold())
                                 .foregroundStyle(NoopLook.textSecondary)
                         }
                     }
@@ -87,6 +88,32 @@ struct PFWeekComing529: View {
                 PFDeepLink529.open(.sheet(.changeToday))
             }
         }
+    }
+
+    private func dayButton(_ day: PFPlanWeekDoc.Day, date: String) -> some View {
+        let sessions = (day.items ?? []).filter { PFPlanRow543.isSession($0) }
+        let done = sessions.filter { ["done", "completed"].contains(($0.status ?? "").lowercased()) }.count
+        let partial = sessions.contains { $0.status == "partial" } || (done > 0 && done < sessions.count)
+        let complete = !sessions.isEmpty && done == sessions.count
+        let today = isToday(day)
+        let status = sessions.isEmpty ? "Rest" : (partial ? "Partial" : (complete ? "Complete" : "Scheduled"))
+        return Button {
+            withAnimation(reduceMotion ? nil : .default) { proxy?.scrollTo(date, anchor: .top) }
+        } label: {
+            VStack(spacing: 4) {
+                Text(String((day.dow ?? day.title ?? "").prefix(1)).uppercased()).font(.caption)
+                Text(String(date.suffix(2))).font(.subheadline.bold())
+                Image(systemName: complete ? "checkmark.circle.fill" : (partial ? "circle.lefthalf.filled" : (sessions.isEmpty ? "minus" : "circle")))
+                    .font(.caption).foregroundStyle(complete ? PFColor.positive : NoopLook.textSecondary)
+            }
+            .foregroundStyle(today ? PFWeekColor529.teal : NoopLook.textPrimary)
+            .frame(minWidth: 44, minHeight: 64)
+            .background(RoundedRectangle(cornerRadius: 9).fill(today ? PFWeekColor529.teal.opacity(0.14) : Color.clear))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel((today ? "Today, " : "") + PFFormat.dayTitle(date))
+        .accessibilityValue(status + ", \(done) of \(sessions.count) complete")
+        .accessibilityIdentifier("plan-day-" + date)
     }
 
     private func isToday(_ day: PFPlanWeekDoc.Day) -> Bool {

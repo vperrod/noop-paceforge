@@ -172,7 +172,7 @@ enum PFTodayCallParse {
     static func fallback(from snapshot: PFSnapshot) -> PFTodayCall {
         var out = PFTodayCall()
         out.date = snapshot.todayISO
-        if let brief = snapshot.today.brief {
+        if let brief = snapshot.today.brief, brief.date == snapshot.todayISO {
             out.call = PFTodayCall.Call(verdict: brief.headline, reason: brief.notes.first ?? "", source: nil)
         }
         if let race = snapshot.races(on: snapshot.todayISO).first {

@@ -216,8 +216,18 @@ struct PFResultsSheet: View {
                      id: { $0.rawValue }, title: { $0.title })
         switch workoutTab {
         case .review:
+            if storyLoader.story?.provisionalMatch == true {
+                Label("Workout match unconfirmed. Check the linked session before comparing it with your plan.", systemImage: "link.badge.plus")
+                    .font(StrandFont.subhead)
+                    .foregroundStyle(PFColor.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("pf-review-provisional")
+                if let activity, PFActivityEditRules.recordingID(activity.id) != nil {
+                    PFMatchControl(activity: activity, sessions: currentSnapshot.sessions) { showMatch($0, of: activity) }
+                }
+            }
             coachCard(results.analysis)
-            if let md = results.analysis, !md.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if storyLoader.story?.readyCoaching == nil, storyLoader.story?.coachingPending != true, let md = results.analysis, !md.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 PFStructuredCoachStudyCard(markdown: md)
             }
             if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
@@ -264,7 +274,7 @@ struct PFResultsSheet: View {
                     await reloadWorkoutEvidence(activity.id)
                 }
             }
-            if let activity, PFActivityEditRules.recordingID(activity.id) != nil {
+            if storyLoader.story?.provisionalMatch != true, let activity, PFActivityEditRules.recordingID(activity.id) != nil {
                 PFMatchControl(activity: activity, sessions: currentSnapshot.sessions) { showMatch($0, of: activity) }
             }
         case .execution:

@@ -34,6 +34,7 @@ struct PFCoachComposer: View {
     @StateObject private var tracker = PFJobTracker()
     @State private var mode = PFComposerMode.question
     @State private var draft = ""
+    @State private var confirmingChange = false
     @State private var sending = false
     @State private var chatStatus: String?
     @State private var reply: String?
@@ -72,6 +73,15 @@ struct PFCoachComposer: View {
                 changeOutput
             }
         }
+        .alert("Apply this request to your plan?", isPresented: $confirmingChange) {
+            Button("Cancel", role: .cancel) {}
+            Button("Apply request") {
+                let request = draft
+                Task { await sendChange(request) }
+            }
+        } message: {
+            Text("“\(draft)”\n\nCoach may change your plan immediately. Check the affected days and watch delivery afterwards.")
+        }
         .id(PFChatPrefill.scrollID)
         .containerIdentifier("pf-coach-composer")
         .task(id: prefill.text) {
@@ -103,7 +113,8 @@ struct PFCoachComposer: View {
                 .frame(minHeight: 48)
                 .accessibilityIdentifier("pf-chat-input")
             Button {
-                Task { await send() }
+                if mode == .changePlan { confirmingChange = true }
+                else { Task { await sendMessage() } }
             } label: {
                 if isBusy {
                     ProgressView().tint(StrandPalette.accent).frame(width: 44, height: 44)
@@ -171,13 +182,6 @@ struct PFCoachComposer: View {
         }
     }
 
-    private func send() async {
-        switch mode {
-        case .question: await sendMessage()
-        case .changePlan: await sendChange()
-        }
-    }
-
     // MARK: Question
 
     @ViewBuilder private var questionOutput: some View {
@@ -189,7 +193,7 @@ struct PFCoachComposer: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("pf-chat-status")
         } else {
-            Text("Your Coach uses your latest synced PaceForge and NOOP data.")
+            Text(PFFormat.timeOfDay(snapshot.generatedAt).map { "Plan snapshot · " + String((snapshot.generatedAt ?? "").prefix(10)) + " at " + $0 } ?? "Sync time unavailable. Check your recordings before asking about a new session.")
                 .font(StrandFont.caption)
                 .foregroundStyle(StrandPalette.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -303,6 +307,7 @@ struct PFCoachComposer: View {
                     .accessibilityIdentifier("pf-changed-days-none")
             } else {
                 Text("Changed days").strandOverline()
+                Text("Open a session to check watch delivery.").font(StrandFont.caption)
                 ForEach(changedDays, id: \.self) { day in
                     NavigationLink(value: TabRoute.planDay(day)) {
                         HStack {
@@ -336,8 +341,8 @@ struct PFCoachComposer: View {
         }
     }
 
-    @MainActor private func sendChange() async {
-        guard let inputs = PFJobInputs.coach(draft) else { return }
+    @MainActor private func sendChange(_ request: String) async {
+        guard !isBusy, mode == .changePlan, let inputs = PFJobInputs.coach(request) else { return }
         let previous = model.snapshot?.coach.chat.last(where: { $0.role == "coach" })?.ts
         let before = model.snapshot?.needsYou ?? []
         let weeksBefore = model.snapshot?.weeks ?? snapshot.weeks
@@ -345,7 +350,7 @@ struct PFCoachComposer: View {
         filed = []
         changedDays = []
         guard case .success = await tracker.run(.coach, inputs: inputs) else { return }
-        draft = ""
+        if draft == request { draft = "" }
         await model.refresh()
         reply = PFCoachInstruction.reply(in: model.snapshot?.coach.chat ?? [], after: previous)
         filed = PFCoachInstruction.newProposals(before: before, after: model.snapshot?.needsYou ?? [])

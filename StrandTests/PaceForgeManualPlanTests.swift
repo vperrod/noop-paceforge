@@ -66,6 +66,20 @@ final class PaceForgeManualPlanTests: XCTestCase {
         XCTAssertNil(PFSessionEditDraft(date: "2030-03-15", minutes: 45, rpe: 5).inputs(sessionID: "s1", today: today))
     }
 
+    func testPreviewOnlyListsChangesThatWillBeSent() {
+        var draft = PFSessionEditDraft(date: "2030-03-15", minutes: 45, rpe: 5)
+        draft.minutesText = "25"
+        draft.rpeText = ""
+        XCTAssertEqual(draft.previewLines, ["Duration: 45 → 25 min"])
+        draft.date = "2030-03-16"
+        draft.rpeText = "3"
+        XCTAssertEqual(draft.previewLines, ["Day: 2030-03-15 → 2030-03-16", "Duration: 45 → 25 min", "Effort: 5 → 3/10"])
+        draft.date = "2030-03-15"
+        draft.minutesText = "45"
+        draft.rpeText = "5"
+        XCTAssertTrue(draft.previewLines.isEmpty)
+    }
+
     func testAnUntouchedEditFormSaysNothingChanged() {
         XCTAssertEqual(PFSessionEditDraft(date: "2030-03-15", minutes: 45, rpe: 5).problem(today: today), "Nothing has changed.")
     }

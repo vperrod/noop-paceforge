@@ -63,9 +63,11 @@ struct CalendarHostView: View {
             await PFUnified.model.refresh()
             if chip == .season { await PFCoachPanelsStore.shared.refresh() }
             if chip == .week { await PFWeekPlanStore.shared.refresh() }
+            if chip == .reports { await PFPeriodAssessmentStore.shared.refresh() }
         }, lazy: true, topBackground: liquidScaffoldSky()) {
             CalendarColumn(selection: selection)
         }
+        .modifier(PFWeekScrollHost())
         // A deep link (PFDeepLink529) asks for a chip; `initial` covers the tab being built only after the request.
         .onChange(of: router.chipRequest, initial: true) { _, request in
             guard let request else { return }
