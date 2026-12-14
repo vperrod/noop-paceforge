@@ -41,8 +41,7 @@ private struct PFTodayCardsColumn: View {
     @ObservedObject private var dismissals = PFDismissStore.shared
 
     var body: some View {
-        let current = snapshot.todayCall.flatMap { $0.date == snapshot.todayISO ? $0 : nil }
-        let info = current ?? PFTodayCallParse.fallback(from: snapshot)
+        let info = snapshot.todayCall ?? PFTodayCallParse.fallback(from: snapshot)
         let hasLiveAlerts = snapshot.alerts.contains { alert in
             alert.isLive && !PFDismissLogic.isHidden(key: PFDismissKey.alertKey(alert), text: PFDismissKey.alertText(alert),
                                                      today: snapshot.todayISO, local: dismissals.local, server: snapshot.dismissed)
@@ -236,14 +235,7 @@ private struct PFTodaySlotCard: View {
     var body: some View {
         PFCard("Today", icon: "calendar") {
             VStack(alignment: .leading, spacing: 4) {
-                let sessions = snapshot.today.sessions.filter { $0.kind != "rest" && $0.status != "rest" }
-                if info.today.kind != "race", !sessions.isEmpty {
-                    ForEach(sessions.filter { !$0.hasResults } + sessions.filter { $0.hasResults }) { session in
-                        sessionButton(session)
-                    }
-                } else {
-                    todayRow
-                }
+                todayRow
                 if let race = info.nextRace, info.today.kind != "race" { raceRow(race) }
             }
         }
@@ -258,36 +250,6 @@ private struct PFTodaySlotCard: View {
         .sheet(item: $sessionToOpen) { workout in PFTodaySessionSheet(workout: workout, snapshot: snapshot) }
     }
 
-    private func sessionButton(_ session: PFWorkout) -> some View {
-        let duration = session.durationMin.map { "\(Safe.int($0.rounded())) min" }
-        let status = session.status == "partial" ? "Partial" : (session.hasResults ? "Completed" : nil)
-        let action = session.hasResults ? "Review workout" : "View session"
-        return Button { sessionToOpen = session } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                Text(session.name ?? info.today.title ?? "Session")
-                    .font(StrandFont.title2.weight(.bold))
-                    .foregroundStyle(StrandPalette.textPrimary)
-                let meta = [status, duration, session.briefing?.purpose].compactMap { $0 }.joined(separator: " · ")
-                if !meta.isEmpty {
-                    Text(meta).font(StrandFont.subhead).foregroundStyle(StrandPalette.textSecondary)
-                }
-                HStack {
-                    Text(action)
-                    Spacer()
-                    Image(systemName: "arrow.right").accessibilityHidden(true)
-                }
-                .font(StrandFont.subhead.weight(.semibold))
-                .foregroundStyle(StrandPalette.accent)
-                .frame(minHeight: 44)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .multilineTextAlignment(.leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("pf-today-session")
-    }
-
     @ViewBuilder private var todayRow: some View {
         switch info.today.kind {
         case "race":
@@ -300,10 +262,6 @@ private struct PFTodaySlotCard: View {
             rowButton(icon: "figure.run", title: info.today.title ?? planned?.name ?? "Session",
                       detail: info.today.detail ?? "Planned for today", id: "pf-today-session",
                       isEnabled: planned != nil) { sessionToOpen = planned }
-        case "none":
-            rowButton(icon: "calendar", title: "Check today’s plan", detail: "No confirmed session yet.", id: "pf-today-unknown") {
-                PFDeepLink529.open(.chip(.week))
-            }
         default:
             rowButton(icon: "moon.zzz", title: "Rest day", detail: "Nothing scheduled. Recovery is training.", id: "pf-today-rest",
                       isEnabled: false) {}
@@ -384,8 +342,6 @@ struct PFTodaySessionSheet: View {
         } else {
             NavigationStack {
                 ScrollView {
-                    PFWatchChip529(sessionID: workout.coachSessionID ?? workout.id, showsUnknown: true)
-                        .padding(.horizontal, 16)
                     PFWorkoutDetail(workout: workout)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)

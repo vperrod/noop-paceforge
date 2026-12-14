@@ -51,6 +51,8 @@ struct PFStructuredCoachStudyCard: View {
                 curTitle = pfUnescapeHTML(line.replacingOccurrences(of: "### ", with: "").replacingOccurrences(of: "## ", with: ""))
             } else {
                 let cleaned = pfUnescapeHTML(line)
+                    .replacingOccurrences(of: "The recording-to-prescription link is provisional.", with: "")
+                    .replacingOccurrences(of: "The workout link is provisional: it was selected automatically by compatible date/type/volume.", with: "")
                     .replacingOccurrences(of: "Verdict: ", with: "")
                     .replacingOccurrences(of: "**", with: "")
                     .trimmingCharacters(in: .whitespaces)
@@ -68,10 +70,7 @@ struct PFStructuredCoachStudyCard: View {
     }
 
     private var primarySections: [Section] {
-        let matched = sections.filter { section in
-            highlightHeadings.contains(section.heading) ||
-                section.lines.contains { $0.localizedCaseInsensitiveContains("provisional") }
-        }
+        let matched = sections.filter { highlightHeadings.contains($0.heading) }
         return matched.isEmpty ? Array(sections.prefix(2)) : matched
     }
 

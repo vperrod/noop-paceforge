@@ -993,27 +993,36 @@ struct LiquidTodayView: View {
         let openNeedsYou = { showNeedsYouSheet = true }
         // The proposals row opens Plan > Week, on the week the changes are about, with the changes at the top.
         let readWhy = { PFProposalWeek529.openWeekWithChanges() }
+        // 1. Rings Hero (Sleep / Recovery / Strain)
+        if hasHero { heroCard }
+        // 2. Actionable Today Cockpit (1-line Garmin strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
+        PFActionableTodayCockpitSection()
+        // 3. Proactive Morning Journal (ONLY visible when Yesterday's habits aren't logged yet; auto-hides when done)
+        PFProactiveJournalBannerCard()
+        // 4. My Day + Live Stress Monitor (promoted directly into WHOOP Today flow)
+        if mountStage >= 1 && hasHero && shows(.dayGraph) {
+            MyDayTodayCard(day: selectedLogicalDay)
+        }
+        if mountStage >= 1 && selectedDayOffset == 0 && shows(.stressMonitor) {
+            LookStressMonitorSection(chartOnly: true, todayScore: stress)
+        }
+        // 5. Today's Planned Session & Race/Last-Workout Row
         if shows(.todayCard) || shows(.trainingRow) {
-            let mainCards: [PFTodayCard] = (shows(.todayCard) ? [.today, .theCall, .needsYou] : [.needsYou])
+            let mainCards: [PFTodayCard] = (shows(.todayCard) ? [.today] : [])
             PFTodayCards(cards: mainCards, showsHiddenRow: false, showsTrainingRow: shows(.trainingRow),
                          lastWorkout: nil, containerID: "pf-today-cards-main",
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
-        if hasHero { heroCard }
-        PFProactiveJournalBannerCard()
         if mountStage >= 1 && hasHero && chargeLegacyRRGap {
             ChargeLegacyRRGapNote()
         }
         // 6. Deeper native dashboard blocks
         if mountStage >= 2 {
+            dashboardHeader
             DisclosureGroup(isExpanded: $showMoreTodayDetails) {
                 VStack(alignment: .leading, spacing: 12) {
-                    PFActionableTodayCockpitSection()
-                    if hasHero && shows(.dayGraph) { MyDayTodayCard(day: selectedLogicalDay) }
-                    if shows(.stressMonitor) { LookStressMonitorSection(chartOnly: true, todayScore: stress) }
                     PFSymptomAndBilateralCard()
                     if hasHero { lookMonitorRow(includesHealth: false) }
-                    dashboardHeader
                     hiddenKeySectionsRow
                     strapBlocks(order, withHero: false, skipping: [.hero, .journal])
                     if hasHero { LookHealthTile() }
@@ -1024,11 +1033,13 @@ struct LiquidTodayView: View {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(NoopLook.textSecondary)
-                    Text("Recovery, stress and sport details")
+                    Text("Health monitors and daily metrics")
                         .font(LookFont.text(14, weight: .semibold))
                         .foregroundStyle(NoopLook.textPrimary)
                     Spacer()
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .padding(14)
             .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
@@ -1079,7 +1090,7 @@ struct LiquidTodayView: View {
                     Image(systemName: "pencil").font(.system(size: 13, weight: .semibold))
                 }
                 .foregroundStyle(NoopLook.textPrimary)
-                .frame(minHeight: 32)
+                .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Customize My Dashboard")
