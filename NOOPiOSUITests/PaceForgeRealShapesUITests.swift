@@ -8,7 +8,7 @@ import XCTest
 /// crash names the step that caused it; the CI step after the run prints the crash report.
 final class PaceForgeRealShapesUITests: XCTestCase {
 
-    private func launch(screen: String? = nil, extra: [String] = []) throws -> XCUIApplication {
+    private func launch(screen: String? = nil, extra: [String] = [], cockpitDay: String? = nil) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append("--demo-seed")
         if let screen { app.launchArguments.append(contentsOf: ["--demo-screen", screen]) }
@@ -19,6 +19,24 @@ final class PaceForgeRealShapesUITests: XCTestCase {
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         var files = try XCTUnwrap(root["docs"] as? [String: Any])
         files["today"] = root["today"]
+        if let cockpitDay {
+            files["api/today/cockpit"] = [
+                "as_of": cockpitDay,
+                "morning_brief": [
+                    "verdict": "Keep the run easy.",
+                    "source_label": "Daily coach brief",
+                    "why": "Recovery improved, but readiness is still moderate."
+                ],
+                "device_coverage": [
+                    "rows": [
+                        ["label": "Heart rate", "strap": 28, "garmin": 30],
+                        ["label": "Sleep", "strap": 25, "garmin": 29],
+                        ["label": "Blood oxygen", "strap": 0, "garmin": 27]
+                    ],
+                    "note": "Days with readings in the last 30 complete days."
+                ]
+            ] as [String: Any]
+        }
         let data = try JSONSerialization.data(withJSONObject: files)
         app.launchEnvironment["PF_FIXTURE_JSON"] = String(decoding: data, as: UTF8.self)
         app.launch()
@@ -65,6 +83,40 @@ final class PaceForgeRealShapesUITests: XCTestCase {
     }
 
     // MARK: The screens
+
+    func testTodayShowsTheBriefSourceAndBothDeviceCounts() throws {
+        let app = try launch(cockpitDay: "2030-03-13")
+        func show(_ item: XCUIElement) -> Bool {
+            for _ in 0..<6 {
+                if item.waitForExistence(timeout: 2), item.isHittable { return true }
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+            }
+            return item.exists && item.isHittable
+        }
+        let verdict = element(app, "pf-today-call-verdict")
+        XCTAssertTrue(verdict.waitForExistence(timeout: 20))
+        XCTAssertEqual(verdict.label, "Keep the run easy.")
+        attach(app, "Today with dated brief")
+        XCTAssertTrue(show(app.staticTexts["Source · Daily coach brief"]))
+        let evidence = element(app, "pf-today-evidence")
+        XCTAssertTrue(show(evidence))
+        evidence.tap()
+        let coverage = element(app, "pf-device-coverage")
+        XCTAssertTrue(show(coverage))
+        coverage.tap()
+        let oxygen = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Blood oxygen, strap 0 days, Garmin 27 days")).firstMatch
+        XCTAssertTrue(show(oxygen))
+        attach(app, "Today with both device counts")
+    }
+
+    func testTodayRejectsAnOldBrief() throws {
+        let app = try launch(cockpitDay: "2030-03-12")
+        XCTAssertTrue(app.buttons["Today’s details could not refresh · Retry"].waitForExistence(timeout: 20))
+        XCTAssertFalse(element(app, "pf-today-call-verdict").exists)
+    }
 
     func testTheTabsSurviveRealShapedDocuments() throws {
         let app = try launch()
