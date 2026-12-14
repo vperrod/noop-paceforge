@@ -330,9 +330,6 @@ struct LookTrendChart: View {
         }
     }
 
-    /// 6M labels every month; the year view has twelve segments, so only the line and the month letters stay.
-    private var showsSegmentLabels: Bool { window.spans.count <= 7 }
-
     @State private var selectedDate: Date?
 
     private var day: Date {
@@ -371,6 +368,17 @@ struct LookTrendChart: View {
                         }
                     }
                     .accessibilityIdentifier("look-trend-reading")
+                // Keep the selected month's summary clear of the daily trace on narrow screens.
+                if let span = window.spans.first(where: { $0.from <= day && day <= $0.to }) {
+                    HStack(spacing: 6) {
+                        Text(day.formatted(.dateTime.month(.abbreviated)) + " avg")
+                            .font(LookFont.text(14, weight: .semibold))
+                            .foregroundStyle(NoopLook.textSecondary)
+                        segmentValue(span)
+                        segmentChange(span)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
         .onChange(of: window.start) { _ in selectedDate = nil }
@@ -476,12 +484,6 @@ struct LookTrendChart: View {
                      y: .value("Average", span.segment.average))
                 .lineStyle(StrokeStyle(lineWidth: 3.2, lineCap: .round))
                 .foregroundStyle(segmentColor(span))
-                .annotation(position: .top, alignment: .leading, spacing: 3) {
-                    if showsSegmentLabels { segmentValue(span) }
-                }
-                .annotation(position: .bottom, alignment: .leading, spacing: 3) {
-                    if showsSegmentLabels { segmentChange(span) }
-                }
         }
     }
 

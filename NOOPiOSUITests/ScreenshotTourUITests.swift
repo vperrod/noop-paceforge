@@ -89,7 +89,7 @@ final class ScreenshotTourUITests: XCTestCase {
         // Train
         app.shellTab("Train").tap()
         XCTAssertTrue(element(app, "train-host").waitForExistence(timeout: 30), "The Train screen should open.")
-        for (index, chip) in ["hyrox", "running", "strength", "bike", "workouts", "athlete"].enumerated() {
+        for (index, chip) in ["workouts", "hyrox", "running", "strength", "bike"].enumerated() {
             if tapIfThere(app, "train-chip-\(chip)") { attach(app, "2\(index)-train-\(chip)") }
         }
 

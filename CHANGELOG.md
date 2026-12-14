@@ -21,7 +21,7 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 - Today keeps the six dials together and shows the dated recommendation with its source when available. Expand the evidence to compare 30 days of device coverage.
 - Check yesterday’s strap step total and motion data on the phone without sending raw counters to the server.
-- Inspect individual days in trend charts and see gaps when readings are missing. Hourly stress details distinguish exercise from missing data.
+- Tap a trend to see the day and its monthly average below the chart. Missing days leave gaps. Hourly stress details distinguish exercise from missing data.
 - Preview changes to the weekly plan and check watch delivery status. Workout views retain the layout from build 578.
 
 ## Unreleased — complete workout coaching review

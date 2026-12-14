@@ -112,10 +112,10 @@ final class UnifiedNavUITests: XCTestCase {
 
     // MARK: Train
 
-    func testTrainHasSixChipsAndEachMounts() throws {
+    func testTrainHasFiveChipsAndEachMounts() throws {
         let app = try launch()
         open("Train", host: "train-host", in: app)
-        for chip in ["hyrox", "running", "strength", "bike", "workouts", "athlete"] {
+        for chip in ["workouts", "hyrox", "running", "strength", "bike"] {
             choose(chip, prefix: "train", in: app)
             XCTAssertTrue(element(app, "train-chip-content-\(chip)").waitForExistence(timeout: 30), "The \(chip) chip should mount.")
         }

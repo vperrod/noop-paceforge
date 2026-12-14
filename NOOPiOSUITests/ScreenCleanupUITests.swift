@@ -58,10 +58,9 @@ final class ScreenCleanupUITests: XCTestCase {
 
     // MARK: Rows and chips
 
-    /// (tab, chip, row under the chip or nil, the container that proves the screen opened). Rhythm and Alarms are rows of the Sleep chip,
-    /// the Athlete screen is the Athlete chip of Train.
+    /// (tab, chip, row under the chip or nil, the container that proves the screen opened). Rhythm and Alarms are rows of the Sleep chip.
     private static let screens: [(tab: String, chip: String, row: String?, screen: String)] = [
-        ("Train", "train-chip-athlete", nil, "athlete-host"),
+        ("Train", "train-chip-running", nil, "train-chip-content-running"),
         ("Health", "health-chip-sleep", "health-sleep-rhythm", "screen-rhythm"),
         ("Health", "health-chip-sleep", "health-sleep-alarms", "screen-alarms"),
     ]
