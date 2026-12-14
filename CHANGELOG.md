@@ -17,6 +17,11 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 580 (iPhone test candidate)
+
+- Review leads with the workout result and next step when the server provides an assessment. Expand Full analysis and evidence to see the original coaching detail.
+- Existing workout tabs, charts and actions stay in place. Older workout stories keep their existing presentation.
+
 ## 12.0.13 build 579 (iPhone test candidate)
 
 - Today keeps the six dials together and shows the dated recommendation with its source when available. Expand the evidence to compare 30 days of device coverage.
