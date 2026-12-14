@@ -1591,6 +1591,35 @@ struct PFActionableTodayCockpitSection: View {
                 .accessibilityIdentifier("pf-today-garmin-strip")
             }
 
+            if let coverage = doc.deviceCoverage, !coverage.rows.isEmpty {
+                DisclosureGroup("Device coverage · 30 days") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 10) {
+                            GridRow {
+                                Text("Days").gridColumnAlignment(.leading)
+                                Text("Strap")
+                                Text("Garmin")
+                            }
+                            .foregroundStyle(StrandPalette.textSecondary)
+                            ForEach(coverage.rows, id: \.label) { row in
+                                GridRow {
+                                    Text(row.label)
+                                    Text(String(row.strap))
+                                    Text(String(row.garmin))
+                                }
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("\(row.label), strap \(row.strap) days, Garmin \(row.garmin) days")
+                            }
+                        }
+                        .monospacedDigit()
+                        Text(coverage.note).foregroundStyle(StrandPalette.textSecondary)
+                    }
+                    .font(StrandFont.caption)
+                    .padding(.vertical, 8)
+                }
+                .accessibilityIdentifier("pf-device-coverage")
+            }
+
             // Performance measures stay separate from the recommendation.
             if let sp = doc.sportPulse, sp.available {
                 PFCard("Sport performance pulse", icon: "figure.run") {

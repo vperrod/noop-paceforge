@@ -1319,6 +1319,17 @@ struct PFTodayCockpitDoc: Decodable, Equatable {
     let garminStrip: GarminStrip?
     let morningBrief: MorningBrief?
     let daytimeStatus: DaytimeStatus?
+    struct DeviceCoverage: Decodable, Equatable {
+        struct Reading: Decodable, Equatable {
+            let label: String
+            let strap: Int
+            let garmin: Int
+        }
+        let rows: [Reading]
+        let note: String
+    }
+
+    let deviceCoverage: DeviceCoverage?
     let sportPulse: SportPulse?
     let tonightPlan: TonightPlan?
 
@@ -1327,6 +1338,7 @@ struct PFTodayCockpitDoc: Decodable, Equatable {
         case garminStrip = "garmin_strip"
         case morningBrief = "morning_brief"
         case daytimeStatus = "daytime_status"
+        case deviceCoverage = "device_coverage"
         case sportPulse = "sport_pulse"
         case tonightPlan = "tonight_plan"
     }
