@@ -346,14 +346,7 @@ struct LookTrendChart: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if #available(iOS 17, macOS 14, *) {
-                plot.chartXSelection(value: Binding<Date?>(
-                    get: { selectedDate },
-                    set: { if let date = $0 { selectedDate = date } }
-                ))
-            } else {
-                plot
-            }
+            plot
             if !window.points.isEmpty {
                 Text(readout)
                     .font(LookFont.text(15, weight: .semibold))
@@ -386,6 +379,25 @@ struct LookTrendChart: View {
         .onChange(of: metric.id) { _ in selectedDate = nil }
     }
 
+    private var axisDates: [Date] {
+        switch window.range {
+        case .week, .month:
+            return window.xTickDates(calendar: calendar)
+        case .sixMonths, .year:
+            // Space labels across the entire window, including months without readings.
+            let step = window.range == .year ? 2 : 1
+            return stride(from: 0, to: 6 * step, by: step).compactMap { offset in
+                calendar.date(byAdding: .month, value: -offset, to: window.end)
+            }.reversed()
+        }
+    }
+
+    private func select(_ point: CGPoint, in frame: CGRect, proxy: ChartProxy) {
+        guard frame.contains(point),
+              let date: Date = proxy.value(atX: point.x - frame.minX) else { return }
+        selectedDate = calendar.startOfDay(for: date)
+    }
+
     private var plot: some View {
         Chart {
             bandMarks
@@ -401,7 +413,22 @@ struct LookTrendChart: View {
         .chartXScale(domain: window.start...(calendar.date(byAdding: .day, value: 1, to: window.end) ?? window.end))
         .chartYScale(domain: window.yDomain)
         // Room for the last date label, which the chart edge cut off ("1" for "14").
-        .chartXScale(range: .plotDimension(endPadding: 14))
+        .chartXScale(range: .plotDimension(startPadding: 10, endPadding: 22))
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                let frame = proxy.plotRectCompat(in: geo)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                        select(tap.location, in: frame, proxy: proxy)
+                    })
+                    .simultaneousGesture(DragGesture(minimumDistance: 10).onChanged { drag in
+                        guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
+                        select(drag.location, in: frame, proxy: proxy)
+                    })
+                    .accessibilityHidden(true)
+            }
+        }
         .chartYAxis {
             AxisMarks(position: .leading, values: window.yTicks) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(NoopLook.divider)
@@ -415,7 +442,7 @@ struct LookTrendChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: window.xTickDates(calendar: calendar)) { _ in
+            AxisMarks(values: axisDates) { _ in
                 AxisValueLabel(format: xFormat)
                     .font(LookFont.text(13, weight: .regular))
                     .foregroundStyle(NoopLook.textTertiary)
