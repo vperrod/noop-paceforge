@@ -154,7 +154,7 @@ final class Plan529WeekUITests: XCTestCase {
     func testArrowsMoveToTheFinishedWeekAndItsReport() throws {
         let app = try launchWeek("2026-W47")
         // The page under the arrows loads after the arrows draw; an arrow tapped while it swaps in is lost.
-        XCTAssertTrue(app.element("plan529-week-notes").waitForExistence(timeout: 30), "The week should have loaded.")
+        XCTAssertTrue(app.element("plan-day-2026-11-18").waitForExistence(timeout: 30), "The week should have loaded.")
         app.element("plan529-week-prev").tap()
         XCTAssertTrue(app.element("plan529-verdict").waitForExistence(timeout: 20), "A finished week should be its report.")
         XCTAssertEqual(app.element("plan529-week-label").label, "Week 46 \u{00B7} 9\u{2013}15 Nov")
@@ -188,8 +188,9 @@ final class Plan529WeekUITests: XCTestCase {
         XCTAssertTrue(reveal(look, in: app), "The report should end with the decision for next week.")
         XCTAssertTrue(app.element("plan529-accept-next").exists, "Accept next week should be offered while changes wait.")
         look.tap()
-        XCTAssertTrue(app.element("plan529-week-notes").waitForExistence(timeout: 20), "Open the plan should open next week.")
+        XCTAssertTrue(app.element("plan-day-2026-11-18").waitForExistence(timeout: 20), "Open the plan should open next week.")
         XCTAssertEqual(app.element("plan529-week-label").label, "Week 47 \u{00B7} 16\u{2013}22 Nov")
+        attach(app, "Next week from the weekly report")
     }
 
     func testReportLinksToTheWeeklyReadingScreen() throws {
