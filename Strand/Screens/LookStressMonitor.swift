@@ -23,6 +23,7 @@ struct LookStressMonitorSection: View {
     @AppStorage(HideScoresPrefs.scoresKey) private var hideScores = false
 
     @State private var result: DaytimeStress.Result?
+    @State private var selectedHour: Int?
     @State private var loaded = false
     @State private var dayStart = Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970)
 
@@ -104,6 +105,9 @@ struct LookStressMonitorSection: View {
         let runs = StressMonitorLogic.runs(hours)
         let masked = StressMonitorLogic.maskedStarts(hours)
         let dayStart = self.dayStart
+        let ordered = hours.sorted { $0.startTs < $1.startTs }
+        let index = ordered.firstIndex { $0.startTs == selectedHour } ?? max(0, ordered.count - 1)
+        let selected = !chartOnly && !ordered.isEmpty ? ordered[index] : nil
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(chartOnly ? "STRESS MONITOR" : "THROUGH THE DAY")
@@ -157,6 +161,13 @@ struct LookStressMonitorSection: View {
                     context.fill(Path(roundedRect: CGRect(x: x, y: 3 + plotHeight - 3, width: width, height: 3), cornerRadius: 1.5),
                                  with: .color(NoopLook.effort.opacity(0.7)))
                 }
+                if let selected {
+                    let x = left + CGFloat(StressMonitorLogic.xFraction(ts: selected.startTs, dayStart: dayStart)) * plotWidth
+                    var cursor = Path()
+                    cursor.move(to: CGPoint(x: x, y: 3))
+                    cursor.addLine(to: CGPoint(x: x, y: 3 + plotHeight))
+                    context.stroke(cursor, with: .color(NoopLook.textSecondary), lineWidth: 1)
+                }
                 for run in runs {
                     if run.count == 1, let only = run.first {
                         let p = point(only)
@@ -173,8 +184,29 @@ struct LookStressMonitorSection: View {
                     }
                 }
             }
-            .frame(height: chartOnly ? 120 : 190)
+            .frame(height: chartOnly ? 132 : 200)
             .accessibilityHidden(true)
+            if let selected, !hideScores {
+                let stamp = Date(timeIntervalSince1970: TimeInterval(selected.startTs))
+                let value = selected.masked ? "Activity excluded" : (selected.level.map { StressMonitorLogic.levelText($0) + " / 3" } ?? "No reading")
+                HStack {
+                    Text(stamp, style: .time)
+                    Spacer()
+                    Text(value)
+                }
+                .font(LookFont.text(15, weight: .semibold))
+                .foregroundStyle(NoopLook.textPrimary)
+                .monospacedDigit()
+                if ordered.count > 1 {
+                    Slider(value: Binding(get: { Double(index) }, set: { next in
+                        selectedHour = ordered[min(max(Int(next.rounded()), 0), ordered.count - 1)].startTs
+                    }), in: 0...Double(ordered.count - 1), step: 1)
+                    .tint(NoopLook.effort)
+                    .accessibilityLabel("Explore hourly strap stress")
+                    .accessibilityValue(Text(stamp, style: .time) + Text(", " + value))
+                    .accessibilityIdentifier("stress-hour-selector")
+                }
+            }
             HStack(spacing: 6) {
                 RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(NoopLook.effort.opacity(0.7)).frame(width: 14, height: 3)
                 Text("Hours you were moving are left out, not scored as stress.")
@@ -186,7 +218,7 @@ struct LookStressMonitorSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
         .hiddenWhenPrivate(.scores, name: String(localized: "Stress"))
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: chartOnly ? .ignore : .contain)
         .accessibilityLabel("Stress through the day, \(runs.reduce(0) { $0 + $1.count }) scored hours")
         .accessibilityIdentifier(chartOnly ? "today-stress-chart" : "look-stress-chart")
     }

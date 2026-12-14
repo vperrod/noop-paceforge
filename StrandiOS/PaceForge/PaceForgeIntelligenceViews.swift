@@ -1119,13 +1119,14 @@ struct PFWhoopAutonomicAndLoadFocusCard: View {
                     .accessibilityIdentifier("pf-whoop-autonomic")
                 }
 
-                if let lf = store.doc?.loadFocus, lf.available {
-                    PFCard("Training load focus (28d)", icon: "chart.bar.fill") {
+                if let lf = store.doc?.loadFocus, lf.available,
+                   let low = lf.lowAerobicPct, let high = lf.highAerobicPct, let anaerobic = lf.anaerobicPct {
+                    PFCard("PaceForge load estimate · 28 days", icon: "chart.bar.fill") {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
-                                autonomicTile("Low Aerobic", value: "\(Int((lf.lowAerobicPct ?? 0).rounded()))%", sub: "Z1–Z2 base", color: PFColor.positive)
-                                autonomicTile("High Aerobic", value: "\(Int((lf.highAerobicPct ?? 0).rounded()))%", sub: "Threshold", color: PFColor.warning)
-                                autonomicTile("Anaerobic", value: "\(Int((lf.anaerobicPct ?? 0).rounded()))%", sub: "Stations/VO2", color: PFColor.sky)
+                                autonomicTile("Low Aerobic", value: "\(Int(low.rounded()))%", sub: "Z1–Z2 base", color: PFColor.positive)
+                                autonomicTile("High Aerobic", value: "\(Int(high.rounded()))%", sub: "Threshold", color: PFColor.warning)
+                                autonomicTile("Anaerobic", value: "\(Int(anaerobic.rounded()))%", sub: "Stations/VO2", color: PFColor.sky)
                             }
                             if let v = lf.verdict, !v.isEmpty {
                                 Text(v)
@@ -1501,6 +1502,7 @@ struct PFProactiveJournalBannerCard: View {
 // MARK: - 14. Today: Actionable Cockpit (Garmin Strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
 
 struct PFActionableTodayCockpitSection: View {
+    private let hiding = PFHiding()
     @ObservedObject private var store = PFTodayCockpitStore.shared
 
     var body: some View {
@@ -1514,42 +1516,20 @@ struct PFActionableTodayCockpitSection: View {
             }
             if let doc = store.doc, doc.asOf == PFAPI.todayISO {
                 VStack(alignment: .leading, spacing: 12) {
-                    // 1. Compact 1-Line Garmin Strip (never merged with WHOOP)
-                    if let gs = doc.garminStrip {
-                        HStack(spacing: 8) {
-                            Text("Garmin")
-                                .font(StrandFont.caption.weight(.bold))
-                                .foregroundStyle(PFColor.sky)
-                            if let r = gs.readiness {
-                                Text("Readiness \(r)")
-                                    .font(StrandFont.caption.weight(.semibold))
-                                    .foregroundStyle(StrandPalette.textPrimary)
-                            }
-                            if let bb = gs.bodyBatteryPeak {
-                                Text("· BB \(Int(bb.rounded()))")
-                                    .font(StrandFont.caption)
-                                    .foregroundStyle(StrandPalette.textSecondary)
-                            }
-                            Spacer()
-                            if let d = gs.daysToRace, d >= 0 {
-                                Text("\(d)d to race")
-                                    .font(StrandFont.caption.weight(.bold))
-                                    .foregroundStyle(PFColor.warning)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(NoopLook.card))
-                        .accessibilityIdentifier("pf-today-garmin-strip")
-                    }
-
-                    // 2. Morning Brief (Why Today's Score Happened + Circadian Peak)
+                    // Keep the dated call visible before the detailed measurements.
                     if let mb = doc.morningBrief {
-                        PFCard("What informed today’s call", icon: "sparkles") {
+                        PFCard("Today’s call", icon: "sparkles") {
                             VStack(alignment: .leading, spacing: 6) {
-                                if let w = mb.why, !w.isEmpty {
-                                    Text(w)
-                                        .font(StrandFont.caption)
+                                if let verdict = mb.verdict, !verdict.isEmpty {
+                                    Text(hiding.text(verdict))
+                                        .font(LookFont.text(17, weight: .semibold))
+                                        .foregroundStyle(NoopLook.textPrimary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .accessibilityIdentifier("pf-today-call-verdict")
+                                }
+                                if let w = mb.why, !w.isEmpty, w != mb.verdict {
+                                    Text(hiding.text(w))
+                                        .font(LookFont.text(14, weight: .medium))
                                         .foregroundStyle(StrandPalette.textSecondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
@@ -1569,102 +1549,142 @@ struct PFActionableTodayCockpitSection: View {
                         .accessibilityIdentifier("pf-today-morning-brief")
                     }
 
-                    // 3. Sport Performance Pulse (RIGHT ON TODAY!)
-                    if let sp = doc.sportPulse, sp.available {
-                        PFCard("Sport performance pulse", icon: "figure.run") {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(spacing: 8) {
-                                    if let d = sp.durabilityScore {
-                                        cockpitTile("Durability", value: "\(Int(d.rounded()))", sub: sp.durabilityTier, color: PFColor.positive)
-                                    }
-                                    if let cs = sp.criticalSpeed {
-                                        cockpitTile("Crit Speed", value: cs, sub: sp.speedAt140Kmh != nil ? String(format: "%.1f @140", sp.speedAt140Kmh!) : nil, color: PFColor.sky)
-                                    }
-                                    if let h60 = sp.hrr60Bpm {
-                                        cockpitTile("HRR-60", value: "\(Int(h60.rounded()))", sub: sp.hrr120Bpm != nil ? "120s: \(Int(sp.hrr120Bpm!.rounded()))" : "bpm", color: PFColor.positive)
-                                    }
-                                }
-                                if let lf = sp.loadFocusSummary {
-                                    HStack {
-                                        Text("28d Load Focus")
-                                            .font(StrandFont.caption)
-                                            .foregroundStyle(StrandPalette.textSecondary)
-                                        Spacer()
-                                        Text(lf)
-                                            .font(StrandFont.caption.weight(.semibold))
-                                            .foregroundStyle(StrandPalette.textPrimary)
-                                    }
-                                }
-                                if let ml = sp.topMuscleLoad {
-                                    HStack {
-                                        Text("Local muscle load")
-                                            .font(StrandFont.caption)
-                                            .foregroundStyle(StrandPalette.textSecondary)
-                                        Spacer()
-                                        Text(ml)
-                                            .font(StrandFont.caption.weight(.semibold))
-                                            .foregroundStyle(PFColor.warning)
-                                    }
-                                }
-                                if let rf = sp.raceFocus, rf.active {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text("\(rf.raceName ?? "Race") · \(rf.daysOut ?? 0)d out (Goal \(rf.goalTime ?? "—"))")
-                                            .font(StrandFont.caption.weight(.bold))
-                                            .foregroundStyle(PFColor.warning)
-                                        if !rf.topLeaks.isEmpty {
-                                            Text("Compromised leaks: \(rf.topLeaks.joined(separator: " · "))")
-                                                .font(StrandFont.caption)
-                                                .foregroundStyle(StrandPalette.textPrimary)
-                                        }
-                                    }
-                                    .padding(8)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(PFColor.warning.opacity(0.12)))
-                                }
-                            }
-                        }
-                        .accessibilityIdentifier("pf-today-sport-pulse")
+                    DisclosureGroup("Performance evidence and recovery") {
+                        evidence(doc)
                     }
-
-                    // 4. Tonight's Recovery Game Plan (Evening Report + Top 3 Proven Journal Levers)
-                    if let tp = doc.tonightPlan {
-                        PFCard("Tonight and journal patterns", icon: "moon.stars.fill") {
-                            VStack(alignment: .leading, spacing: 6) {
-                                if let hl = tp.headline {
-                                    Text(hl)
-                                        .font(StrandFont.subhead.weight(.semibold))
-                                        .foregroundStyle(StrandPalette.textPrimary)
-                                }
-                                ForEach(tp.levers) { lv in
-                                    HStack {
-                                        Text(lv.action + (lv.evidence.map { " · " + $0 } ?? ""))
-                                            .font(StrandFont.caption.weight(.medium))
-                                            .foregroundStyle(StrandPalette.textPrimary)
-                                        Spacer()
-                                        Text("\(lv.impact ?? "")")
-                                            .font(StrandFont.caption.weight(.bold))
-                                            .foregroundStyle(PFColor.critical)
-                                    }
-                                }
-                                if let ds = doc.daytimeStatus, ds.available {
-                                    Divider().overlay(StrandPalette.hairline)
-                                    HStack {
-                                        Text("Daytime restorative · 14d resilience")
-                                            .font(StrandFont.caption)
-                                            .foregroundStyle(StrandPalette.textSecondary)
-                                        Spacer()
-                                        Text("\(ds.restoredMin ?? 0)m · \(Int((ds.resilienceScore ?? 0).rounded()))/100")
-                                            .font(StrandFont.caption.weight(.semibold))
-                                            .foregroundStyle(PFColor.positive)
-                                    }
-                                }
-                            }
-                        }
-                        .accessibilityIdentifier("pf-today-tonight-plan")
-                    }
+                    .padding(14)
+                    .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+                    .accessibilityIdentifier("pf-today-evidence")
                 }
             }
         }
+    }
+
+    private func evidence(_ doc: PFTodayCockpitDoc) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // These are watch readings, separate from PaceForge recovery.
+            if let gs = doc.garminStrip, gs.readiness != nil || gs.bodyBatteryPeak != nil || gs.daysToRace != nil {
+                HStack(spacing: 8) {
+                    Text("Garmin")
+                        .font(StrandFont.caption.weight(.bold))
+                        .foregroundStyle(PFColor.sky)
+                    if let r = gs.readiness {
+                        Text("Readiness \(r)")
+                            .font(StrandFont.caption.weight(.semibold))
+                            .foregroundStyle(StrandPalette.textPrimary)
+                    }
+                    if let bb = gs.bodyBatteryPeak {
+                        Text("Body Battery \(Int(bb.rounded()))")
+                            .font(StrandFont.caption)
+                            .foregroundStyle(StrandPalette.textSecondary)
+                    }
+                    Spacer()
+                    if let d = gs.daysToRace, d >= 0 {
+                        Text("\(d)d to race")
+                            .font(StrandFont.caption.weight(.bold))
+                            .foregroundStyle(PFColor.warning)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(NoopLook.card))
+                .accessibilityIdentifier("pf-today-garmin-strip")
+            }
+
+            // Performance measures stay separate from the recommendation.
+            if let sp = doc.sportPulse, sp.available {
+                PFCard("Sport performance pulse", icon: "figure.run") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            if let d = sp.durabilityScore {
+                                cockpitTile("Durability", value: "\(Int(d.rounded()))", sub: sp.durabilityTier, color: PFColor.positive)
+                            }
+                            if let cs = sp.criticalSpeed, cs != "—" {
+                                cockpitTile("Crit Speed", value: cs, sub: sp.speedAt140Kmh != nil ? String(format: "%.1f @140", sp.speedAt140Kmh!) : nil, color: PFColor.sky)
+                            }
+                            if let h60 = sp.hrr60Bpm {
+                                cockpitTile("HRR-60", value: "\(Int(h60.rounded()))", sub: sp.hrr120Bpm != nil ? "120s: \(Int(sp.hrr120Bpm!.rounded()))" : "bpm", color: PFColor.positive)
+                            }
+                        }
+                        if let lf = sp.loadFocusSummary {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("PaceForge estimate · 28 days")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                Text(lf)
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                            }
+                        }
+                        if let ml = sp.topMuscleLoad {
+                            HStack {
+                                Text("Local muscle load")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                Spacer()
+                                Text(ml)
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(PFColor.warning)
+                            }
+                        }
+                        if let rf = sp.raceFocus, rf.active {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("\(rf.raceName ?? "Race") · \(rf.daysOut ?? 0)d out (Goal \(rf.goalTime ?? "—"))")
+                                    .font(StrandFont.caption.weight(.bold))
+                                    .foregroundStyle(PFColor.warning)
+                                if !rf.topLeaks.isEmpty {
+                                    Text("Compromised leaks: \(rf.topLeaks.joined(separator: " · "))")
+                                        .font(StrandFont.caption)
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                }
+                            }
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(PFColor.warning.opacity(0.12)))
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-today-sport-pulse")
+            }
+
+            // Journal associations are observational.
+            if let tp = doc.tonightPlan, tp.headline != nil || !tp.levers.isEmpty || doc.daytimeStatus?.available == true {
+                PFCard("Tonight and journal patterns", icon: "moon.stars.fill") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let hl = tp.headline {
+                            Text(hl)
+                                .font(StrandFont.subhead.weight(.semibold))
+                                .foregroundStyle(StrandPalette.textPrimary)
+                        }
+                        ForEach(tp.levers) { lv in
+                            HStack {
+                                Text(lv.action + (lv.evidence.map { " · " + $0 } ?? ""))
+                                    .font(StrandFont.caption.weight(.medium))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                Spacer()
+                                Text("\(lv.impact ?? "")")
+                                    .font(StrandFont.caption.weight(.bold))
+                                    .foregroundStyle(PFColor.critical)
+                            }
+                        }
+                        if let ds = doc.daytimeStatus, ds.available, let restored = ds.restoredMin, let score = ds.resilienceScore {
+                            Divider().overlay(StrandPalette.hairline)
+                            HStack {
+                                Text("Daytime restorative · 14d resilience")
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                Spacer()
+                                Text("\(restored)m · \(Int(score.rounded()))/100")
+                                    .font(StrandFont.caption.weight(.semibold))
+                                    .foregroundStyle(PFColor.positive)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pf-today-tonight-plan")
+            }
+        }
+        .hiddenWhenPrivate(.scores, name: String(localized: "Performance evidence"))
     }
 
     private func cockpitTile(_ title: String, value: String, sub: String?, color: Color) -> some View {
