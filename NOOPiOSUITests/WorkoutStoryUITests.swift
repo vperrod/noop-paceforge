@@ -398,7 +398,6 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "The story should list a row for the main piece.")
         XCTAssertTrue(app.element("pf-story-well").exists, "What went well / what didn't should show.")
         XCTAssertTrue(app.element("pf-story-readout-hr_drift").exists, "The readouts should show.")
-        XCTAssertTrue(app.element("pf-story-technique").exists, "A run should carry the technique card.")
         XCTAssertFalse(app.element("plan529-did-row-0").exists, "The separate asked-against-did table is folded into the story.")
         let reading = app.element("pf-story-reading")
         XCTAssertTrue(reading.exists, "The server's reading should have its own card.")
@@ -407,12 +406,23 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertFalse(app.element("pf-story-row-3").label.contains("\u{2248}"), "A piece that could not be placed shows no time.")
         XCTAssertTrue(reveal(reading, in: app), "The reading should scroll into view.")
         attach(app, "A2 Reading above the heart-rate card")
-        XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
-        attach(app, "B Run heart-rate chart with the pieces")
         XCTAssertTrue(reveal(app.element("pf-story-row-1"), in: app), "The piece rows should scroll into view.")
         attach(app, "C Run piece rows")
         XCTAssertTrue(reveal(app.element("pf-story-row-3"), in: app), "The unplaced piece should still be listed.")
         attach(app, "C2 Unplaced piece row")
+
+        // Review owns the story rows. The device chart and running technique live under Execution.
+        let execution = app.element("workout-tab-execution")
+        for _ in 0..<12 where !execution.isHittable {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.74))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        XCTAssertTrue(execution.isHittable, "The existing Execution tab should be reachable.")
+        execution.tap()
+        XCTAssertTrue(app.element("pf-story-technique").waitForExistence(timeout: 10), "A run should carry the technique card.")
+        XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
+        attach(app, "B Run heart-rate chart with the pieces")
         XCTAssertTrue(reveal(app.element("pf-story-technique-cadence"), in: app), "The technique charts should scroll into view.")
         attach(app, "D Run technique")
     }
