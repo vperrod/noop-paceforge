@@ -84,6 +84,11 @@ final class PaceForgeRealShapesUITests: XCTestCase {
 
     // MARK: The screens
 
+    // SwiftUI can propagate the enclosing card's identifier to its children.
+    private func labelled(_ app: XCUIApplication, _ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
     func testTodayShowsTheBriefSourceAndBothDeviceCounts() throws {
         let app = try launch(cockpitDay: "2030-03-13")
         func show(_ item: XCUIElement) -> Bool {
@@ -95,19 +100,18 @@ final class PaceForgeRealShapesUITests: XCTestCase {
             }
             return item.exists && item.isHittable
         }
-        let verdict = element(app, "pf-today-call-verdict")
+        let verdict = labelled(app, "Keep the run easy.")
         XCTAssertTrue(verdict.waitForExistence(timeout: 20))
         XCTAssertEqual(verdict.label, "Keep the run easy.")
         attach(app, "Today with dated brief")
-        XCTAssertTrue(show(app.staticTexts["Source · Daily coach brief"]))
+        XCTAssertTrue(show(labelled(app, "Source · Daily coach brief")))
         let evidence = element(app, "pf-today-evidence")
         XCTAssertTrue(show(evidence))
         evidence.tap()
-        let coverage = element(app, "pf-device-coverage")
+        let coverage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Device coverage")).firstMatch
         XCTAssertTrue(show(coverage))
         coverage.tap()
-        let oxygen = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == %@", "Blood oxygen, strap 0 days, Garmin 27 days")).firstMatch
+        let oxygen = labelled(app, "Blood oxygen, strap 0 days, Garmin 27 days")
         XCTAssertTrue(show(oxygen))
         attach(app, "Today with both device counts")
     }
@@ -115,7 +119,7 @@ final class PaceForgeRealShapesUITests: XCTestCase {
     func testTodayRejectsAnOldBrief() throws {
         let app = try launch(cockpitDay: "2030-03-12")
         XCTAssertTrue(app.buttons["Today’s details could not refresh · Retry"].waitForExistence(timeout: 20))
-        XCTAssertFalse(element(app, "pf-today-call-verdict").exists)
+        XCTAssertFalse(labelled(app, "Keep the run easy.").exists)
     }
 
     func testTheTabsSurviveRealShapedDocuments() throws {
