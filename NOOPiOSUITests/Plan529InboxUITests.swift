@@ -97,24 +97,36 @@ final class Plan529InboxUITests: XCTestCase {
         attach(app, "A2 04 all read")
     }
 
-    func testThePlanTabAndTheCoachButtonCarryADotWhileSomethingIsUnread() throws {
+    func testPlanAndMoreAnnounceTheirUnreadDots() throws {
         let app = try launch()
         let plan = app.shellTab("Plan")
         XCTAssertTrue(plan.waitForExistence(timeout: 30))
         let dot = NSPredicate(format: "value == 'New'")
         expectation(for: dot, evaluatedWith: plan)
-        expectation(for: dot, evaluatedWith: app.coachButton)
+        expectation(for: dot, evaluatedWith: app.element("look-tab-more"))
         waitForExpectations(timeout: 30)
         attach(app, "A2 05 dots")
         openInbox(app)
         app.element("plan529-inbox-mark-all").tap()
+        app.element("today-inbox-done").tap()
         let none = NSPredicate(format: "value != 'New'")
         expectation(for: none, evaluatedWith: plan)
-        expectation(for: none, evaluatedWith: app.coachButton)
+        expectation(for: none, evaluatedWith: app.element("look-tab-more"))
         waitForExpectations(timeout: 15)
     }
 
     // MARK: Where a tap goes
+
+    func testCoachNoteOpensTheExactObservation() throws {
+        let app = try launch()
+        openInbox(app)
+        let note = row(app, "coach:synthetic_note:2030-03-13")
+        XCTAssertTrue(note.waitForExistence(timeout: 20))
+        note.tap()
+        let detail = app.element("pf-coach-note-body")
+        XCTAssertTrue(detail.waitForExistence(timeout: 20))
+        XCTAssertTrue(detail.label.contains("Expected after a hard week."))
+    }
 
     func testATapMarksTheLineReadAndOpensWhatItIsAbout() throws {
         let app = try launch()

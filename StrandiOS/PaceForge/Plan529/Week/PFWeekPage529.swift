@@ -57,6 +57,7 @@ struct PFWeekPage529: View {
     let header: PFWeekHeader529
     let goToWeek: (String) -> Void
 
+    @ObservedObject private var links = PFPlan529Router.shared
     @StateObject private var store: PFDocStore529<PFPlanWeekDoc>
     @StateObject private var decisions = PFWeekDecisions529()
     /// Only asked to refresh, never read here: observing it re-evaluated the whole page on every publish of the other documents.
@@ -97,6 +98,13 @@ struct PFWeekPage529: View {
                 PFWeekState529(kind: .failed, message: "The week could not be loaded.", retry: { Task { await store.refresh() } })
             case .loaded(let doc):
                 if store.isStale { PFWeekSub529(text: "Showing the copy saved on this phone. PaceForge could not be reached.") }
+                if links.changesWeek == week {
+                    if !(doc.changes ?? []).isEmpty || !(doc.decided ?? []).isEmpty {
+                        PFWeekChanges529(changes: doc.changes ?? [], decided: doc.decided ?? [], decisions: decisions)
+                    } else {
+                        PFWeekSub529(text: "There are no outstanding changes for this week.")
+                    }
+                }
                 if doc.state == "finished", doc.report != nil {
                     PFWeekReport529(week: week, doc: doc, header: header, hooks: hooks, goToWeek: goToWeek, decisions: decisions)
                 } else {
@@ -114,6 +122,7 @@ struct PFWeekPage529: View {
             await store.refreshIfStale()
             await model.refreshIfStale()
         }
+        .onDisappear { if links.changesWeek == week { links.changesWeek = nil } }
         .onChange(of: store.state) { _, _ in remember() }
         .onReceive(NotificationCenter.default.publisher(for: .pfPlan529Changed)) { _ in
             Task { await store.refresh() }

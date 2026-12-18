@@ -34,6 +34,7 @@ struct PFInboxTabBar529: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 4), spacing: 0) {
             ForEach(entries.indices, id: \.self) { i in
                 let entry = entries[i]
+                let unread = (entry.0 == "plan" && inbox.hasUnreadPlan) || (entry.0 == "more" && inbox.hasUnreadCoach)
                 Button { choose(entry.0) } label: {
                     VStack(spacing: 2) {
                         Image(systemName: entry.2).font(.system(size: 17))
@@ -43,13 +44,14 @@ struct PFInboxTabBar529: View {
                     .foregroundStyle(entry.0 == active ? Color.accentColor : Color.secondary)
                     .contentShape(Rectangle())
                     .overlay(alignment: .topTrailing) {
-                        if (entry.0 == "plan" && inbox.hasUnreadPlan) || (entry.0 == "more" && inbox.hasUnreadCoach) {
+                        if unread {
                             Circle().fill(Color.accentColor).frame(width: 7, height: 7).padding(5)
                         }
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(entry.1)
+                .accessibilityValue(unread ? Text("New") : Text(verbatim: ""))
                 .accessibilityIdentifier("look-tab-" + entry.0)
                 .accessibilityAddTraits(active == entry.0 ? .isSelected : [])
             }

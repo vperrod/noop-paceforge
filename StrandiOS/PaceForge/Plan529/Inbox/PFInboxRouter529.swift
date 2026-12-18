@@ -17,6 +17,7 @@ enum PFInboxRouter529 {
     static func open(link: PFInboxDoc.Link?) {
         switch PFInboxRoute529(link: link) {
         case .week(let week):
+            PFPlan529Router.shared.changesWeek = link?.route == "changes" ? week : nil
             if let week { PFDeepLink529.open(.week(week)) } else { PFDeepLink529.open(.chip(.week)) }
         case .dailyReport(let date):
             PFDeepLink529.open(.sheet(.dailyReport(date: date ?? PFAPI.todayISO)))
@@ -38,9 +39,12 @@ enum PFInboxRouter529 {
         case .journalMorning: PFDeepLink529.open(.sheet(.journalMorning))
         case .journalAfternoon: PFDeepLink529.open(.sheet(.journalAfternoon))
         case .journalEvening: PFDeepLink529.open(.sheet(.journalEvening))
-        case .coachNoticed, .today:
-            // Open today's daily report sheet so the tap always lands on real readable content.
-            PFDeepLink529.open(.sheet(.dailyReport(date: PFAPI.todayISO)))
+        case .today:
+            PFDeepLink.openToday()
+        case .coachNoticed(let id):
+            guard let id, !id.isEmpty else { PFDeepLink529.open(.sheet(.inbox)); return }
+            PFInboxLanding529.shared.noteID = id
+            land(.coachNote)
         case .stress:
             land(.stress)
         case .heartRate:
@@ -64,10 +68,11 @@ final class PFInboxLanding529: ObservableObject {
     static let shared = PFInboxLanding529()
 
     enum Destination: String, Identifiable {
-        case stress, heartRate, effort, question
+        case stress, heartRate, effort, question, coachNote
         var id: String { rawValue }
     }
 
+    @Published var noteID = ""
     @Published var questionID = ""
     @Published var destination: Destination?
 
@@ -97,6 +102,7 @@ struct PFInboxLandingSheet529: View {
 
     @ViewBuilder private var content: some View {
         switch destination {
+        case .coachNote: PFInboxCoachNote529()
         case .question: PFInboxQuestion529()
         case .stress: StressView()
         case .heartRate: FullDayChartView()
@@ -107,6 +113,37 @@ struct PFInboxLandingSheet529: View {
                 HealthView()
             }
         }
+    }
+}
+
+private struct PFInboxCoachNote529: View {
+    @ObservedObject private var store = PFInboxStore529.shared
+    @ObservedObject private var landing = PFInboxLanding529.shared
+    private let hiding = PFHiding()
+    @State private var checked: String?
+
+    var body: some View {
+        let id = landing.noteID
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if let item = store.items.first(where: { $0.link?.route == "coach_noticed" && $0.link?.id == id }) {
+                    Text(hiding.text(item.title ?? item.listTitle ?? "Coach noticed")).font(.headline)
+                    if let body = item.body {
+                        Text(hiding.text(body)).accessibilityIdentifier("pf-coach-note-body")
+                    }
+                    if store.isStale { Text("Saved copy. Pull down to retry.").font(.caption) }
+                } else if checked != id {
+                    ProgressView("Opening coach note…")
+                } else if store.isStale || store.load == .failed {
+                    Text("Couldn’t load the note. Pull down to retry.")
+                } else {
+                    Text("This note is no longer in the inbox.")
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding()
+        }
+        .navigationTitle("Coach noticed")
+        .task(id: id) { await store.refreshIfStale(); if !Task.isCancelled { checked = id } }
+        .refreshable { await store.refresh() }
     }
 }
 

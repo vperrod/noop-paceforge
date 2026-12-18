@@ -73,6 +73,7 @@ final class PFPlan529Router: ObservableObject {
     @Published var sheet: Plan529Route?
     @Published var chipRequest: CalendarChip?
     /// The ISO week the Week chip should open on, until the athlete pages elsewhere. Read by the Week screen.
+    @Published var changesWeek: String?
     @Published var week: String?
 }
 
