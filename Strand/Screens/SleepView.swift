@@ -2223,6 +2223,25 @@ struct SleepView: View {
                                   efficiency: nil, restingHr: nil, avgHrv: nil, stagesJSON: nil)
     }
 
+    private func nightTitle(_ title: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Sleep").strandOverline()
+            Text(title)
+                .font(StrandFont.title2)
+                .foregroundStyle(StrandPalette.textPrimary)
+                .accessibilityIdentifier("sleep-night-heading")
+        }
+    }
+
+    private func nightDate(_ span: String) -> some View {
+        Text(span)
+            .font(StrandFont.caption.weight(.semibold))
+            .foregroundStyle(StrandPalette.textSecondary)
+            .padding(.horizontal, NoopMetrics.space3)
+            .padding(.vertical, NoopMetrics.space2)
+            .background(RoundedRectangle(cornerRadius: 12).fill(StrandPalette.surfaceInset))
+    }
+
     /// Header above the hypnogram with ◀/▶ to browse past nights. ◀ goes older (increasing offset),
     /// ▶ goes newer; each is disabled at its bound. The canonical SectionHeader carries the
     /// hierarchy so the hero reads like every other section. (#160)
@@ -2241,30 +2260,18 @@ struct SleepView: View {
                 .disabled(nightOffset >= lastIndex)
                 .accessibilityLabel("Previous night")
 
-                HStack(alignment: .bottom, spacing: NoopMetrics.space3) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Sleep").strandOverline()
-                        Text(title)
-                            .font(StrandFont.title2)
-                            .foregroundStyle(StrandPalette.textPrimary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .bottom, spacing: NoopMetrics.space3) {
+                        nightTitle(title)
+                        Spacer(minLength: NoopMetrics.space2)
+                        nightDate(trailing)
                     }
-                    Spacer(minLength: NoopMetrics.space2)
-                    Text(trailing)
-                        .font(StrandFont.caption.weight(.semibold))
-                        .foregroundStyle(StrandPalette.textSecondary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, NoopMetrics.space3)
-                        .padding(.vertical, NoopMetrics.space2)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(StrandPalette.surfaceInset)
-                                .overlay {
-                                    Capsule(style: .continuous)
-                                        .stroke(StrandPalette.hairline, lineWidth: 1)
-                                }
-                        )
-                        .padding(.bottom, 1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: NoopMetrics.space2) {
+                        nightTitle(title)
+                        nightDate(trailing)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 

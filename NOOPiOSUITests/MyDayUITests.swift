@@ -110,6 +110,10 @@ final class MyDayUITests: XCTestCase {
         XCTAssertEqual(zoom.label, initialLabel)
         element(app, "look-tab-sleep").tap()
         XCTAssertTrue(element(app, "sleep-source-note").waitForExistence(timeout: 20))
+        let heading = element(app, "sleep-night-heading")
+        XCTAssertTrue(heading.waitForExistence(timeout: 10))
+        XCTAssertGreaterThan(heading.frame.width, 100, "The date cannot squeeze the heading into a column of letters.")
+        XCTAssertLessThan(heading.frame.height, heading.frame.width, "The night heading must remain readable.")
         attach(app, "Larger text Sleep")
     }
 
