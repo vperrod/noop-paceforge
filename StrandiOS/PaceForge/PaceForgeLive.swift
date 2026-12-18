@@ -481,7 +481,10 @@ final class PFModel: ObservableObject {
     private var lastSuccess: Date?
     /// Needs you ids answered successfully: a refresh that started before the answer must not bring them back.
     private var needsAnswered: Set<String> = []
-    private var needsInFlight: Set<String> = []
+    @Published private(set) var savingWorkoutQuestions: Set<String> = []
+    @Published private(set) var lastWorkoutAnswer: [String: String] = [:]
+    @Published private(set) var savedQuestionNotes: [String: String] = [:]
+    @Published private(set) var sendingQuestionIDs: Set<String> = []
     /// Idempotency keys by answer signature, so a retry after a lost reply cannot apply the answer twice.
     private var needsKeys: [String: String] = [:]
     /// The digest of the documents the snapshot on screen was built from, and the day it was built for.
@@ -678,19 +681,27 @@ final class PFModel: ObservableObject {
         }
     }
 
-    /// Sends one Needs you answer. The item leaves the card at once; the server's fresh list replaces it on success, and on any
-    /// failure the item comes back with the reason in `needsNotes`. The reply is read off the main thread.
+    /// Keep the row mounted until the server confirms the save. On failure the
+    /// form retains its draft and shows the reason in needsNotes.
     /// `key` replaces the generated idempotency key (the Plan section uses `accept-<id>`), `refreshes` false leaves the full reload to the
     /// caller (Accept all reloads once at the end). True when the server took the answer; false when it refused or nothing was sent (the
     /// item is already being answered, or no longer in the list).
     @discardableResult
     func submitAnswer(_ answer: PFNeedsAnswer, for item: PFNeedsItem, key explicitKey: String? = nil, refreshes: Bool = true) async -> Bool {
-        guard !needsInFlight.contains(item.id), var current = snapshot,
-              let index = current.needsYou.firstIndex(where: { $0.id == item.id }) else { return false }
-        needsInFlight.insert(item.id)
+        guard !sendingQuestionIDs.contains(item.id),
+              snapshot?.needsYou.contains(where: { $0.id == item.id }) == true else { return false }
+        let recording = item.kind == .workoutQuestions || item.kind == .treadmillPace ? item.activityID : nil
+        if let recording {
+            guard !savingWorkoutQuestions.contains(recording) else { return false }
+            savingWorkoutQuestions.insert(recording)
+            lastWorkoutAnswer[recording] = nil
+        }
+        defer {
+            if let recording { savingWorkoutQuestions.remove(recording) }
+        }
+        sendingQuestionIDs.insert(item.id)
         needsNotes[item.id] = nil
-        current.needsYou.remove(at: index)
-        snapshot = current
+        savedQuestionNotes[item.id] = nil
 
         let signature = answer.signature(for: item.id)
         let key = explicitKey ?? needsKeys[signature] ?? "ios-" + UUID().uuidString.lowercased()
@@ -706,20 +717,26 @@ final class PFModel: ObservableObject {
         } catch {
             outcome = .unreachable
         }
-        needsInFlight.remove(item.id)
+        sendingQuestionIDs.remove(item.id)
 
         guard outcome.isSaved else {
             needsNotes[item.id] = outcome.message
-            if var latest = snapshot, !latest.needsYou.contains(where: { $0.id == item.id }) {
-                latest.needsYou.insert(item, at: min(index, latest.needsYou.count))
-                snapshot = latest
-            }
             return false
         }
         needsKeys[signature] = nil
+        if let recording {
+            switch answer {
+            case .workoutSkip: lastWorkoutAnswer[recording] = "Skipped. The review will use the available evidence."
+            default: lastWorkoutAnswer[recording] = "Answer saved. The next review will use your response."
+            }
+        }
+        savedQuestionNotes[item.id] = outcome.message
+        #if os(iOS)
+        PFInboxStore529.shared.resolveQuestion(item.id)
+        #endif
         needsAnswered.insert(item.id)
-        if let fresh = outcome.fresh, var latest = snapshot {
-            latest.needsYou = fresh.filter { !needsAnswered.contains($0.id) }
+        if var latest = snapshot {
+            latest.needsYou = (outcome.fresh ?? latest.needsYou).filter { !needsAnswered.contains($0.id) }
             snapshot = latest
         }
         // What the answer changed (a pace, a plan) reaches the other cards on the next load. A fixture has no server to ask.

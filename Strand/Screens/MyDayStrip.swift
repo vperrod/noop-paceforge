@@ -18,11 +18,22 @@ struct MyDayStripGeometry: Equatable {
     let dayEnd: Date
     let width: CGFloat
 
+    var clipsOutsideWindow = false
+
+    static func window(start: Date, end: Date, center: Date?, width: CGFloat) -> Self {
+        let span: TimeInterval = 6 * 3600
+        guard let center, end.timeIntervalSince(start) > span else {
+            return Self(dayStart: start, dayEnd: end, width: width)
+        }
+        let left = min(max(start, center.addingTimeInterval(-span / 2)), end.addingTimeInterval(-span))
+        return Self(dayStart: left, dayEnd: left.addingTimeInterval(span), width: width, clipsOutsideWindow: true)
+    }
+
     private var length: Double { max(1, dayEnd.timeIntervalSince(dayStart)) }
 
     func x(for date: Date) -> CGFloat {
         let f = date.timeIntervalSince(dayStart) / length
-        return CGFloat(min(max(f, 0), 1)) * width
+        return CGFloat(clipsOutsideWindow ? f : min(max(f, 0), 1)) * width
     }
 
     func x(forTs ts: Int) -> CGFloat { x(for: Date(timeIntervalSince1970: TimeInterval(ts))) }
@@ -197,6 +208,7 @@ struct MyDayStrip: View {
     var hiddenEventIds: Set<String> = []
     /// The time the finger is on, or nil. Owned by the screen, which scrolls its list to it.
     @Binding var scrubDate: Date?
+    var zoomCenter: Date? = nil
 
     private static let plotHeight: CGFloat = 104
     private static let laneHeight: CGFloat = 12
@@ -207,8 +219,9 @@ struct MyDayStrip: View {
 
     var body: some View {
         GeometryReader { geo in
-            let geometry = MyDayStripGeometry(dayStart: timeline.dayStart, dayEnd: timeline.dayEnd, width: geo.size.width)
+            let geometry = MyDayStripGeometry.window(start: timeline.dayStart, end: timeline.dayEnd, center: zoomCenter, width: geo.size.width)
             Canvas { context, size in
+                context.clip(to: Path(CGRect(origin: .zero, size: size)))
                 draw(&context, size: size, geometry: geometry)
             }
             .contentShape(Rectangle())
@@ -236,7 +249,7 @@ struct MyDayStrip: View {
         context.fill(Path(roundedRect: plot, cornerRadius: 10), with: .color(StrandPalette.surfaceInset))
 
         // Hour hairlines, then the bands behind the lines.
-        for tick in axisTicks() {
+        for tick in axisTicks(geometry) {
             let x = geometry.x(for: tick.date)
             var line = Path()
             line.move(to: CGPoint(x: x, y: plot.minY))
@@ -258,14 +271,14 @@ struct MyDayStrip: View {
         if showStress { drawStress(&context, plot: plot, geometry: geometry) }
         drawHeartRate(&context, plot: plot, geometry: geometry)
 
-        for tick in axisTicks() {
+        for tick in axisTicks(geometry) {
             let x = geometry.x(for: tick.date)
             context.draw(Text(tick.label).font(StrandFont.caption).foregroundColor(StrandPalette.textTertiary),
-                         at: CGPoint(x: min(max(x, 10), size.width - 10), y: lane.maxY + 4), anchor: .top)
+                         at: CGPoint(x: min(max(x, geometry.clipsOutsideWindow ? 30 : 10), size.width - (geometry.clipsOutsideWindow ? 30 : 10)), y: lane.maxY + 4), anchor: .top)
         }
 
         if let f = timeline.nowFraction {
-            let x = CGFloat(f) * size.width
+            let x = geometry.x(for: timeline.dayStart.addingTimeInterval(Double(f) * timeline.dayEnd.timeIntervalSince(timeline.dayStart)))
             var marker = Path()
             marker.move(to: CGPoint(x: x, y: plot.minY))
             marker.addLine(to: CGPoint(x: x, y: lane.maxY))
@@ -410,7 +423,14 @@ struct MyDayStrip: View {
     }
 
     /// 00, 06, 12 and 18 on the local clock, so the labels stay right on a 23 or 25 hour day.
-    private func axisTicks() -> [Tick] {
+    private func axisTicks(_ geometry: MyDayStripGeometry) -> [Tick] {
+        if geometry.clipsOutsideWindow {
+            let formatter = AppClock.hourMinuteFormatter()
+            return [0, 2, 4, 6].map { hour in
+                let date = geometry.dayStart.addingTimeInterval(TimeInterval(hour * 3600))
+                return Tick(date: date, label: formatter.string(from: date))
+            }
+        }
         let calendar = Calendar.current
         return [0, 6, 12, 18].compactMap { hour in
             calendar.date(bySettingHour: hour, minute: 0, second: 0, of: timeline.dayStart)

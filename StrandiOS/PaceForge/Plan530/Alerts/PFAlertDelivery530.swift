@@ -15,8 +15,8 @@ enum PFAlertVerdict530: Equatable {
 enum PFAlertDelivery530 {
     /// At most this many alerts a day outside `capExemptKinds`. The server applies the same cap; the phone keeps it as well.
     static let dailyCap = 6
-    /// The journal questions and the problems only the athlete can fix do not count toward the cap.
-    static let capExemptKinds: Set<String> = ["journal", "problem", "workout"]
+    /// All kinds use the same six slots. Silent items remain in the inbox.
+    static let capExemptKinds: Set<String> = []
     /// What the phone assumes while the server sends no `quiet` block (fewer than seven recorded nights): the clock times of the proposal.
     static let fallbackBedtime = 23 * 60
     static let fallbackWake = 7 * 60

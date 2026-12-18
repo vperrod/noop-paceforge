@@ -273,8 +273,10 @@ private struct PFTodaySlotCard: View {
                       detail: info.today.detail ?? "Planned for today", id: "pf-today-session",
                       isEnabled: planned != nil) { sessionToOpen = planned }
         default:
-            rowButton(icon: "moon.zzz", title: info.planAvailable == false ? "Plan unavailable" : "Rest day",
-                      detail: info.planAvailable == false ? "Refresh to check the plan." : "Nothing scheduled. Recovery is training.", id: "pf-today-rest",
+            let rest = info.resting == true || info.today.kind == "rest"
+            let title = info.planAvailable == false ? "Plan unavailable" : (rest ? "Rest day" : "No session scheduled")
+            rowButton(icon: "moon.zzz", title: title,
+                      detail: info.planAvailable == false ? "Refresh to check the plan." : (info.nextTraining ?? "Check your plan for the next session."), id: "pf-today-rest",
                       isEnabled: false) {}
         }
     }
@@ -673,6 +675,7 @@ struct PFDailyReading: View {
                     PFCard("Coach · " + (info.phase ?? "Today"), icon: "sparkles") {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(verdict).font(.headline).accessibilityIdentifier("pf-today-call-verdict")
+                            if let context = info.context, !context.isEmpty { Text(context) }
                             if let evidence = info.evidence, !evidence.isEmpty { Text(evidence) }
                             if let reason = info.call?.reason, !reason.isEmpty { Text(reason).foregroundStyle(.secondary) }
                             if !info.revisions.isEmpty {

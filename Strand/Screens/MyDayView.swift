@@ -40,6 +40,7 @@ struct MyDayView: View {
     @State private var dayStart: Date
     @State private var loaded: DayTimelineLoader.Loaded?
     @State private var scrubDate: Date?
+    @State private var zoomCenter: Date?
     @State private var highlightedId: String?
     @State private var sheet: Sheet?
     /// Suggestions dismissed on this screen, hidden at once (the dismissal itself is stored by the repository).
@@ -101,7 +102,10 @@ struct MyDayView: View {
                         loadingCard
                     }
                 }
-                .onChangeCompat(of: scrubDate) { newValue in
+                .task(id: scrubDate) {
+                    let newValue = scrubDate
+                    try? await Task.sleep(nanoseconds: 220_000_000)
+                    guard !Task.isCancelled, scrubDate == newValue else { return }
                     guard let current = timeline, let newValue,
                           let target = Self.event(at: newValue, in: current) else { return }
                     guard target.id != highlightedId else { return }
@@ -186,6 +190,7 @@ struct MyDayView: View {
             dayStart = next
             loaded = nil
             scrubDate = nil
+            zoomCenter = nil
             highlightedId = nil
         }
     }
@@ -209,12 +214,23 @@ struct MyDayView: View {
         NoopCard(tint: StrandPalette.metricRose) {
             VStack(alignment: .leading, spacing: NoopMetrics.cardInnerSpacing) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("The day").strandOverline()
+                    Button(zoomCenter == nil ? "6 h" : "Full day") {
+                        if zoomCenter != nil {
+                            zoomCenter = nil
+                        } else {
+                            let fraction = Double(timeline.nowFraction ?? 0.5)
+                            zoomCenter = scrubDate ?? timeline.dayStart.addingTimeInterval(
+                                timeline.dayEnd.timeIntervalSince(timeline.dayStart) * fraction)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("myday-zoom")
                     Spacer()
                     Text(readout(timeline))
                         .font(StrandFont.captionNumber)
                         .foregroundStyle(StrandPalette.textSecondary)
-                        .lineLimit(1)
+                        .lineLimit(3)
                         .minimumScaleFactor(0.8)
                         .accessibilityIdentifier("myday-readout")
                     if scrubDate != nil {
@@ -225,7 +241,7 @@ struct MyDayView: View {
                     }
                 }
                 MyDayStrip(timeline: timeline, showStress: showStress, showSteps: showSteps, showEnergy: showEnergy,
-                           showGarminStress: showGarminStress, hiddenEventIds: dismissedIds, scrubDate: $scrubDate)
+                           showGarminStress: showGarminStress, hiddenEventIds: dismissedIds, scrubDate: $scrubDate, zoomCenter: zoomCenter)
                     .accessibilityIdentifier("myday-strip")
                 chips(timeline)
                 outsideNotes(timeline)
@@ -299,6 +315,9 @@ struct MyDayView: View {
             parts.append("\(Int(p.bpm.rounded())) bpm")
         }
         let ts = Int(scrubDate.timeIntervalSince1970)
+        if showSteps, let point = timeline.stepsCumulative.dropFirst().last(where: { $0.ts <= ts }), ts - point.ts < 900 {
+            parts.append(String(localized: "\(point.cumulative) steps so far"))
+        }
         if showEnergy, let point = Self.nearest(to: ts, in: timeline.energy) { parts.append("Energy \(Int(point.value.rounded()))") }
         if showGarminStress, let point = Self.nearest(to: ts, in: timeline.garminStress) {
             parts.append("Garmin stress \(Int(point.value.rounded()))")

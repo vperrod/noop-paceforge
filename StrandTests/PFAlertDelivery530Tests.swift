@@ -30,11 +30,11 @@ final class PFAlertDelivery530Tests: XCTestCase {
                                    calendar: calendar)
     }
 
-    func testWorkoutSyncAndReviewAlertsIgnoreDailyCapButStillDeduplicate() {
-        XCTAssertEqual(verdict(item("workout-synced:1", kind: "workout"), at: "10:00", today: 99), .deliver)
-        XCTAssertEqual(verdict(item("workout-reviewed:1", kind: "workout"), at: "10:00", today: 99), .deliver)
+    func testWorkoutSyncAndReviewAlertsRespectDailyCapAndDeduplicate() {
+        XCTAssertEqual(verdict(item("workout-synced:1", kind: "workout"), at: "10:00", today: 99), .drop)
+        XCTAssertEqual(verdict(item("workout-reviewed:1", kind: "workout"), at: "10:00", today: 99), .drop)
         XCTAssertEqual(verdict(item("workout-reviewed:1", kind: "workout"), at: "10:00", raised: ["workout-reviewed:1"]), .drop)
-        XCTAssertEqual(verdict(item(kind: "workout"), at: "23:30", today: 99), .hold)
+        XCTAssertEqual(verdict(item(kind: "workout"), at: "23:30", today: 3), .hold)
         XCTAssertEqual(verdict(item(kind: "workout"), at: "10:00", kinds: []), .drop)
     }
 
@@ -203,12 +203,12 @@ final class PFAlertDelivery530Tests: XCTestCase {
         XCTAssertEqual(verdict(item(), at: "10:00", today: 5), .deliver)
     }
 
-    func testAJournalQuestionIsDeliveredOverTheCap() {
-        XCTAssertEqual(verdict(item(kind: "journal", ts: "07:50", window: "morning"), at: "08:00", today: 6), .deliver)
+    func testJournalQuestionStaysSilentAtCap() {
+        XCTAssertEqual(verdict(item(kind: "journal", ts: "07:50", window: "morning"), at: "08:00", today: 6), .drop)
     }
 
-    func testAProblemIsDeliveredOverTheCap() {
-        XCTAssertEqual(verdict(item(kind: "problem"), at: "10:00", today: 6), .deliver)
+    func testProblemStaysSilentAtCap() {
+        XCTAssertEqual(verdict(item(kind: "problem"), at: "10:00", today: 6), .drop)
     }
 
     func testAListUsesUpTheCapAsItGoes() {

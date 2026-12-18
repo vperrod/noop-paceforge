@@ -208,6 +208,9 @@ struct PFWorkoutQuestionFlow543: View {
             if let unit = PFQuestionFlow543.unitWords(question.unit), question.kind == .number {
                 Text("In " + unit).questionSub()
             }
+            if question.key.hasSuffix(".pace_500m_s") {
+                Text("Enter one split or separate intervals with commas. Add monitor strokes/min to each if known, e.g. 1:43@42, 1:45@43.").questionSub()
+            }
             if let parsed = flow.parsedSecondsLine(question) { Text(parsed).questionSub() }
             if question.confirmsPrefill, flow.typed[question.key] != nil, !flow.unknown.contains(question.key) {
                 Text("From your last similar workout. Change it if it was different.").questionSub()

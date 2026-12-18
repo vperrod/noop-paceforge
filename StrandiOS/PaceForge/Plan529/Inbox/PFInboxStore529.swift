@@ -179,6 +179,18 @@ final class PFInboxStore529: ObservableObject {
         setSeen(rows().map(\.id))
     }
 
+    /// Only a server-confirmed answer clears notifications. A follow-up has its own id.
+    func resolveQuestion(_ id: String) {
+        guard !id.isEmpty else { return }
+        let matching = rows().filter { $0.link?.route == "needs_you" && $0.link?.id == id }
+        for row in matching { markRead(row) }
+        let identifiers = ["paceforge.needsyou." + id] + matching.map { "paceforge.inbox." + $0.id }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+        if !PFAPI.isFixture { Task { await refresh() } }
+    }
+
     func markRead(_ row: PFInboxRow529) {
         guard let seen else { return }
         setSeen(PFInboxLogic529.marking(seen, read: [row.id]))

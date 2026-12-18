@@ -7,6 +7,20 @@ import WhoopStore
 @MainActor
 final class DayTimelineLoaderTests: XCTestCase {
 
+    func testSixHourWindowClampsToShortAndLongLocalDays() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        for hours in [23, 24, 25] {
+            let end = start.addingTimeInterval(Double(hours) * 3600)
+            for center in [start, start.addingTimeInterval(36000), end] {
+                let g = MyDayStripGeometry.window(start: start, end: end, center: center, width: 320)
+                XCTAssertGreaterThanOrEqual(g.dayStart, start)
+                XCTAssertLessThanOrEqual(g.dayEnd, end)
+                XCTAssertEqual(g.dayEnd.timeIntervalSince(g.dayStart), 21600)
+                XCTAssertEqual(g.date(forX: g.x(for: center)), center)
+            }
+        }
+    }
+
     private func row(source: String, notes: String?) -> WorkoutRow {
         WorkoutRow(startTs: 1_000, endTs: 2_000, sport: "Running", source: source, durationS: 1_000,
                    energyKcal: nil, avgHr: nil, maxHr: nil, strain: nil, distanceM: nil, zonesJSON: nil,

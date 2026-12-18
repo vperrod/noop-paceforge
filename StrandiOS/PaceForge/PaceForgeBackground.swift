@@ -66,7 +66,13 @@ enum PFAlertLink {
         PFDeepLink.openToday()
         switch route {
         case .needsYou:
-            NotificationCenter.default.post(name: .pfShowNeedsYou, object: nil)
+            if userInfo[PFAlertRoute.kindKey] as? String == PFAlertRoute.needsYouKind,
+               let id = userInfo[PFAlertRoute.idKey] as? String, !id.isEmpty,
+               !id.hasPrefix("proposal:") {
+                PFInboxLanding529.shared.openQuestion(id)
+            } else {
+                NotificationCenter.default.post(name: .pfShowNeedsYou, object: nil)
+            }
         case .activity(let id):
             pendingActivity = PFWantedActivity(id: id, tappedAt: Date())
             NotificationCenter.default.post(name: .pfShowAlertActivity, object: nil)
@@ -143,21 +149,18 @@ enum PaceForgeBackground {
         guard !isDelivering else { return true }
         isDelivering = true
         defer { isDelivering = false }
-        // One notification owner for the shared Coach. When the scheduled brief is enabled it
-        // handles delivery and status; this background refresh must not send a second, differently
-        // routed notification for the same brief. Keep the existing new/updated notices when the
-        // scheduled briefing is off.
-        if CoachBriefScheduler.coachMasterEnabled,
-           !CoachBriefScheduler.isEnabled,
-           let brief = snapshot.today.brief {
-            await notifyIfNew(brief, today: snapshot.todayISO)
-            await notifyIfUpdated(brief, today: snapshot.todayISO)
-        }
-        await notifyNewAlerts(snapshot.alerts)
-        await notifyNewNeedsYou(snapshot.needsYou)
-        // The inbox (build 529) is checked on every background contact with the server (the end of the sync); this refresh is the
-        // fallback for when that does not run. After the two paths above, so an alert they announced is not announced again.
+        // Let the server's mute, quiet and priority decisions take precedence. Only supplement
+        // missing routes from the legacy snapshot (for example a treadmill question).
         await PFInboxNotifier529.checkIfDue(afterServerContact: true)
+        let rows = PFInboxStore529.shared.items
+        let ids = Set(rows.compactMap { $0.id })
+        let questions = Set(rows.compactMap { $0.link?.route == "needs_you" ? $0.link?.id : nil })
+        await notifyNewNeedsYou(snapshot.needsYou.filter { !questions.contains($0.id) })
+        await notifyNewAlerts(snapshot.alerts.filter { !ids.contains("alert:" + $0.id) })
+        if CoachBriefScheduler.coachMasterEnabled, !CoachBriefScheduler.isEnabled,
+           !ids.contains("today:" + snapshot.todayISO), let brief = snapshot.today.brief {
+            await notifyIfNew(brief, today: snapshot.todayISO)
+        }
         return true
     }
 
@@ -173,34 +176,6 @@ enum PaceForgeBackground {
     private static func canNotify() async -> Bool {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         return settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
-    }
-
-    /// Once each time the server rewrites today's brief after new data arrived (its `updated_at` changes).
-    /// The first value seen is only recorded, so a brief that was already updated does not announce itself.
-    private static func notifyIfUpdated(_ brief: PFDailyBrief, today: String) async {
-        guard let updated = brief.updatedAt, brief.date == today else { return }
-        let defaults = UserDefaults.standard
-        guard defaults.string(forKey: lastBriefKey) == today else { return }
-        let last = defaults.string(forKey: lastBriefUpdateKey)
-        guard last != updated else { return }
-        guard last != nil else {
-            defaults.set(updated, forKey: lastBriefUpdateKey)
-            return
-        }
-        guard await canNotify(), await PFReportGate529.isReady(today) else { return }
-        let content = UNMutableNotificationContent()
-        content.title = "Briefing updated"
-        content.body = brief.headline
-        content.sound = .default
-        content.categoryIdentifier = notificationCategory
-        content.userInfo = PFInboxPayload529.dailyReport(date: today)
-        let request = UNNotificationRequest(identifier: "paceforge.brief.update.\(updated)", content: content, trigger: nil)
-        do {
-            try await UNUserNotificationCenter.current().add(request)
-            defaults.set(updated, forKey: lastBriefUpdateKey)
-        } catch {
-            // Leave it pending for a later refresh after delivery can be scheduled.
-        }
     }
 
     /// One local notification for each open alert not seen before. Alerts older than two days are only
@@ -222,11 +197,8 @@ enum PaceForgeBackground {
             content.categoryIdentifier = notificationCategory
             content.userInfo = PFAlertRoute.userInfo(kind: PFAlertRoute.alertKind, id: alert.id, activityID: alert.activityID)
             let request = UNNotificationRequest(identifier: "paceforge.alert.\(alert.id)", content: content, trigger: nil)
-            do {
-                try await UNUserNotificationCenter.current().add(request)
+            if await PFInboxAck530.schedule(id: "alert:" + alert.id, kind: "health", request: request) {
                 remembered.append(alert.id)
-            } catch {
-                // Scheduling failed: retain eligibility on the next refresh.
             }
         }
         defaults.set(Array(remembered.suffix(200)), forKey: notifiedAlertsKey)
@@ -253,11 +225,8 @@ enum PaceForgeBackground {
             content.categoryIdentifier = notificationCategory
             content.userInfo = PFAlertRoute.userInfo(kind: PFAlertRoute.needsYouKind, id: item.id, activityID: item.activityID)
             let request = UNNotificationRequest(identifier: "paceforge.needsyou.\(item.id)", content: content, trigger: nil)
-            do {
-                try await UNUserNotificationCenter.current().add(request)
+            if await PFInboxAck530.schedule(id: "needs:" + item.id, kind: "problem", request: request) {
                 announced.append(item)
-            } catch {
-                // Keep the item pending when iOS cannot schedule it.
             }
         }
         defaults.set(PFNeedsNotify.remembering(stored, adding: announced), forKey: notifiedNeedsKey)
@@ -286,12 +255,9 @@ enum PaceForgeBackground {
         content.categoryIdentifier = notificationCategory
         content.userInfo = PFInboxPayload529.dailyReport(date: date)
         let request = UNNotificationRequest(identifier: "paceforge.brief.\(date)", content: content, trigger: nil)
-        do {
-            try await UNUserNotificationCenter.current().add(request)
+        if await PFInboxAck530.schedule(id: "today:" + date, kind: "today", request: request) {
             defaults.set(date, forKey: lastBriefKey)
             if let updated = brief.updatedAt { defaults.set(updated, forKey: lastBriefUpdateKey) }
-        } catch {
-            // Permission or scheduling failure must not consume today's delivery.
         }
     }
 }

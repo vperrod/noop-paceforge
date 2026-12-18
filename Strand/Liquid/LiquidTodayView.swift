@@ -1003,6 +1003,11 @@ struct LiquidTodayView: View {
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
         PFDailyReading(mode: .today)
+        PFSnapshotHost(drawsChrome: false, content: { snapshot in
+            let questions = snapshot.needsYou.filter { $0.kind == .workoutQuestions || $0.kind == .treadmillPace }
+            if questions.isEmpty { return AnyView(EmptyView()) }
+            return AnyView(PFNeedsYouCard(items: questions))
+        })
         // 2. Actionable Today Cockpit (1-line Garmin strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
         DisclosureGroup("Performance and training detail") {
             PFActionableTodayCockpitSection()

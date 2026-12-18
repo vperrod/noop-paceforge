@@ -221,6 +221,34 @@ struct PFQuestionFlow543: Equatable {
         return text
     }
 
+    /// Keep each reported split and optional monitor stroke rate intact for the server.
+    private func splitList(_ question: PFWorkoutQuestion543) -> String? {
+        guard question.key.hasSuffix(".pace_500m_s"), let text = typed[question.key],
+              text.rangeOfCharacter(from: CharacterSet(charactersIn: ",;@.\n")) != nil else { return nil }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func splitProblem(_ text: String, _ q: PFWorkoutQuestion543) -> String? {
+        guard text.count <= 800 else { return "Use at most 800 characters." }
+        let parts = text.components(separatedBy: CharacterSet(charactersIn: ",;\n"))
+        guard parts.count <= 100 else { return "Give up to 100 work splits." }
+        var rates = 0
+        for part in parts {
+            let pair = part.components(separatedBy: "@").map { $0.trimmingCharacters(in: .whitespaces) }
+            if pair.count > 1 {
+                guard pair.count == 2, pair[1].range(of: #"^[0-9]{1,2}$"#, options: .regularExpression) != nil,
+                      let rate = Int(pair[1]), (1...99).contains(rate) else { return "After @ use 1–99 strokes/min." }
+                rates += 1
+            }
+            guard pair[0].range(of: #"^([0-9]:[0-5][0-9]|[0-9]{2,3})(\.[0-9])?$"#, options: .regularExpression) != nil
+            else { return "Use 1:45 or 105 seconds. Separate efforts with commas." }
+            let clock = pair[0].components(separatedBy: ":")
+            let seconds = clock.count == 2 ? (Double(clock[0]) ?? 0) * 60 + (Double(clock[1]) ?? 0) : (Double(pair[0]) ?? 0)
+            guard seconds >= (q.min ?? 60), seconds <= (q.max ?? 400) else { return "Check the split range for each effort." }
+        }
+        return rates == 0 || rates == parts.count ? nil : "Include a stroke rate for every split or leave them all out."
+    }
+
     /// The sentence that says what is wrong with what he typed for one question, or nil (also nil while it is empty).
     func problem(_ question: PFWorkoutQuestion543) -> String? {
         guard let text = typed[question.key]?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
@@ -230,6 +258,7 @@ struct PFQuestionFlow543: Equatable {
         case .date:
             return PFJobInputs.isDay(text) ? nil : "Give the date as YYYY-MM-DD."
         case .number:
+            if let list = splitList(question) { return splitProblem(list, question) }
             guard let value = numberValue(question) else { return "Type a number." }
             if let low = question.min, let high = question.max, value < low || value > high {
                 let unit = question.unit.map { " (\($0))" } ?? ""
@@ -244,7 +273,7 @@ struct PFQuestionFlow543: Equatable {
         switch question.kind {
         case .choice: return chosen[question.key] != nil
         case .date: return dateValue(question) != nil
-        case .number: return numberValue(question) != nil && problem(question) == nil
+        case .number: return (splitList(question) != nil || numberValue(question) != nil) && problem(question) == nil
         }
     }
 
@@ -279,7 +308,9 @@ struct PFQuestionFlow543: Equatable {
             case .date:
                 if let value = dateValue(question) { out[question.key] = value }
             case .number:
-                if let value = numberValue(question), problem(question) == nil { out[question.key] = value }
+                guard problem(question) == nil else { continue }
+                if let list = splitList(question) { out[question.key] = list }
+                else if let value = numberValue(question) { out[question.key] = value }
             }
         }
         return out
@@ -308,6 +339,7 @@ struct PFQuestionFlow543: Equatable {
     /// The grey hint inside the empty field: "m:ss" for a time in seconds.
     static func placeholder(_ question: PFWorkoutQuestion543) -> String {
         if question.kind == .date { return "YYYY-MM-DD" }
+        if question.key.hasSuffix(".pace_500m_s") { return "1:43, 1:44, 1:45" }
         return isSecondsQuestion(question) ? "m:ss" : "Type a number"
     }
 

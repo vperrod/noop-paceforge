@@ -2,7 +2,7 @@ import SwiftUI
 import StrandDesign
 
 /// The Needs you card at the top of PaceForge Today. It exists only while PaceForge is waiting on something; the answered
-/// item leaves at once and comes back with a reason if the server did not take it (see `PFModel.submitAnswer`).
+/// item leaves after the server confirms it (see `PFModel.submitAnswer`).
 struct PFNeedsYouCard: View {
     let items: [PFNeedsItem]
 
@@ -18,6 +18,10 @@ struct PFNeedsYouCard: View {
                     if index > 0 { Divider().overlay(StrandPalette.hairline) }
                     VStack(alignment: .leading, spacing: 8) {
                         row(item)
+                            .disabled(model.sendingQuestionIDs.contains(item.id))
+                        if model.sendingQuestionIDs.contains(item.id) {
+                            ProgressView("Saving your response…")
+                        }
                         if let note = model.needsNotes[item.id] {
                             Label(note, systemImage: "exclamationmark.circle")
                                 .font(StrandFont.caption.weight(.semibold))

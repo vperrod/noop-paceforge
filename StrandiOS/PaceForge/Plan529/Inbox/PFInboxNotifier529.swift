@@ -41,12 +41,20 @@ enum PFInboxNotifier529 {
         let ledger = PFInboxAck530.raisedLedger()
         // A daily report is announced only when the reports list says it is ready; a held item is not remembered, so a later contact asks again.
         let announceable = await PFReportGate529.announceable(doc.items ?? [])
+        // The fallback identifies the question by its route, while the
+        // server acknowledges the inbox row. Count the delivery just once.
+        var raisedIDs = ledger.ids
+        for item in announceable {
+            if let id = item.id, ledger.ids.contains(deliveryID(item, id: id)) {
+                raisedIDs.insert(id)
+            }
+        }
         let decision = PFInboxLogic529.decide(items: announceable, notified: defaults.stringArray(forKey: notifiedKey),
                                               enabledKinds: store.enabledKinds, legacyNotified: legacyNotified(defaults),
-                                              raisedIDs: ledger.ids, now: seenAt)
+                                              raisedIDs: raisedIDs, now: seenAt)
         let plan = PFAlertDelivery530.plan(items: decision.toNotify, now: seenAt, quiet: doc.quiet,
                                            isRecordingWorkout: PFAlertMoment530.isRecordingWorkout(now: seenAt), isAsleep: nil,
-                                           enabledKinds: store.enabledKinds, raisedIDs: ledger.ids,
+                                           enabledKinds: store.enabledKinds, raisedIDs: raisedIDs,
                                            raisedToday: ledger.countToday(now: seenAt, calendar: .current))
         var held = plan.held
         let delay = plan.deliver.compactMap { PFInboxLogic529.delay(of: $0, now: seenAt) }.min()
@@ -55,7 +63,7 @@ enum PFInboxNotifier529 {
             await PFAlertCategoryRegistration530.register()
             for item in plan.deliver {
                 if await post(item, defaults: defaults) {
-                    PFInboxAck530.raised(item, at: seenAt)
+                    PFInboxAck530.raised(item)
                 } else if let id = item.id {
                     held.insert(id)
                 }
@@ -73,6 +81,13 @@ enum PFInboxNotifier529 {
         return status == .authorized || status == .provisional
     }
 
+    private static func deliveryID(_ item: PFInboxDoc.Item, id: String) -> String {
+        if item.link?.route == "needs_you", let question = item.link?.id, !question.isEmpty {
+            return "needs:" + question
+        }
+        return id
+    }
+
     @discardableResult
     private static func post(_ item: PFInboxDoc.Item, defaults: UserDefaults) async -> Bool {
         guard let id = item.id else { return false }
@@ -87,13 +102,10 @@ enum PFInboxNotifier529 {
         content.userInfo = PFInboxPayload529.userInfo(for: item)
         // An alert the earlier path would announce under this identifier replaces it rather than doubling it.
         let identifier = id.hasPrefix("alert:") ? "paceforge.alert.\(id.dropFirst("alert:".count))" : "paceforge.inbox.\(id)"
-        do {
-            try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
-            rememberForEarlierPath(id: id, defaults: defaults)
-            return true
-        } catch {
-            return false
-        }
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        guard let kind = item.kind, await PFInboxAck530.schedule(id: deliveryID(item, id: id), kind: kind, request: request) else { return false }
+        rememberForEarlierPath(id: id, defaults: defaults)
+        return true
     }
 
     // MARK: Not twice

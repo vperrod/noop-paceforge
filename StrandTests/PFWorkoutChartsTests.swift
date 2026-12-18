@@ -33,6 +33,20 @@ final class PFWorkoutChartsTests: XCTestCase {
         times.map { PFChartPoint(t: $0, v: 100) }
     }
 
+    func testShortMotionRepsKeepTheirNumbersAndSource() throws {
+        for kind in ["ski", "row"] {
+            let windows: [[String: Any]] = (1...12).map { rep in
+                ["kind": "work", "basis": "estimated", "source": "whoop_motion", "rep": rep,
+                 "start_s": rep * 100, "end_s": rep * 100 + 30]
+            }
+            let doc: [String: Any] = ["available": true, "kind": kind, "elapsed_s": 1500, "windows": windows]
+            let data = try JSONSerialization.data(withJSONObject: doc)
+            let result = try XCTUnwrap(PFWorkoutCharts.parse(data))
+            XCTAssertEqual(result.windowSpans.compactMap { $0.motionRep }, Array(1...12))
+            XCTAssertTrue(result.windowBasisCaption?.contains("WHOOP") == true)
+        }
+    }
+
     func testSkiDocumentKind() throws {
         XCTAssertEqual(try charts("ski-charts").kind, "ski")
     }

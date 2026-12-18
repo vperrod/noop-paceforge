@@ -98,6 +98,16 @@ struct PFTodayCall: Equatable {
     var date: String?
     var generatedAt: String?
     var phase: String?
+    var context: String?
+    var resting: Bool?
+    var nextTraining: String? {
+        guard let date else { return nil }
+        for day in week.sorted(by: { $0.date < $1.date }) where day.date > date {
+            let titles = day.items.filter { $0.kind == "session" || $0.kind == "race" }.map { $0.title }
+            if !titles.isEmpty { return "Next · " + day.dow + " · " + titles.joined(separator: " + ") }
+        }
+        return nil
+    }
     var action: String?
     var evidence: String?
     var sleepReading: String?
@@ -129,6 +139,8 @@ enum PFTodayCallParse {
         out.date = j["date"].text
         let assessment = j["assessment"]
         out.phase = assessment["phase"].text
+        out.context = assessment["context"].text
+        out.resting = assessment["resting"].bool
         out.sleepDetail = assessment["sleep_detail"].text
         out.habit = assessment["habit"].text
         out.bedtime = assessment["tonight"].text

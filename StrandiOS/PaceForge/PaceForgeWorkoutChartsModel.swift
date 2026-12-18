@@ -49,6 +49,7 @@ struct PFChartMark: Identifiable {
 }
 
 struct PFChartSpan: Identifiable {
+    var motionRep: Int? = nil
     let id: Int
     let startS: Double
     let endS: Double
@@ -191,9 +192,11 @@ struct PFWorkoutCharts: Decodable {
         let startS: Double?
         let endS: Double?
         let basis: String?
+        let source: String?
+        let rep: Int?
 
         enum CodingKeys: String, CodingKey {
-            case id, label, kind, basis
+            case id, label, kind, basis, source, rep
             case startS = "start_s"
             case endS = "end_s"
         }
@@ -478,11 +481,16 @@ struct PFWorkoutCharts: Decodable {
             let clippedStart = max(0, start)
             let clippedEnd = elapsedS.flatMap { $0.isFinite && $0 > 0 ? min(end, $0) : nil } ?? end
             guard clippedEnd > clippedStart else { return nil }
-            return PFChartSpan(id: index, startS: clippedStart, endS: clippedEnd, kind: window.kind, label: window.label, basis: window.basis)
+            let number = window.source == "whoop_motion" && (window.rep ?? 0) > 0 ? window.rep : nil
+            return PFChartSpan(motionRep: number, id: index, startS: clippedStart, endS: clippedEnd, kind: window.kind, label: window.label, basis: window.basis)
         }
     }
 
     var windowBasisCaption: String? {
+        let count = windowSpans.compactMap { $0.motionRep }.count
+        if count > 0 {
+            return "\(count) numbered efforts estimated from WHOOP wrist movement. Each band may include rest. Movement alone cannot confirm pace or power."
+        }
         if windowSpans.contains(where: { $0.basis == "planned" }) {
             return "Dashed bands show prescribed positions from an assumed start, not detected execution."
         }

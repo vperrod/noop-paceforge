@@ -255,11 +255,12 @@ final class PFAlertAck530Tests: XCTestCase {
         XCTAssertEqual(ledger.countToday(now: noon, calendar: calendar), 0)
     }
 
-    func testJournalAndProblemAlertsDoNotCount() {
+    func testJournalAndProblemAlertsCountOnceEach() {
         var ledger = PFRaisedLedger530()
         ledger.add(id: "a", kind: "journal", at: noon)
         ledger.add(id: "b", kind: "problem", at: noon)
-        XCTAssertEqual(ledger.countToday(now: noon, calendar: calendar), 0)
+        ledger.add(id: "b", kind: "problem", at: noon)
+        XCTAssertEqual(ledger.countToday(now: noon, calendar: calendar), 2)
     }
 
     func testTheLedgerKeepsAWeeklyReportForFourteenDays() {

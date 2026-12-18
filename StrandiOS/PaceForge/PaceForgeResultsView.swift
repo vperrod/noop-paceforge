@@ -82,6 +82,13 @@ struct PFResultsSheet: View {
             "\(id):\(analysis?.modifiedAt ?? 0):\(currentSnapshot.analysisStatuses[id]?.status ?? "")"
         }
     }
+    private var recordingQuestions: [PFNeedsItem] {
+        guard let id = activeActivityID, !id.isEmpty else { return [] }
+        return currentSnapshot.needsYou.filter {
+            $0.activityID == id && ($0.kind == .workoutQuestions || $0.kind == .treadmillPace)
+        }
+    }
+
     private var trimp: Double? { activeActivityID.flatMap { currentSnapshot.trimp[$0] } }
     private var rpe: Double? { activeActivityID.flatMap { currentSnapshot.rpe[$0] } ?? workout.userRpe }
     private var activeWorkout: PFWorkout {
@@ -217,7 +224,17 @@ struct PFResultsSheet: View {
                      id: { $0.rawValue }, title: { $0.title })
         switch workoutTab {
         case .review:
-            if let story = storyLoader.story, !story.reviewAssessment.isEmpty {
+            if !recordingQuestions.isEmpty {
+                PFNeedsYouCard(items: recordingQuestions)
+                    .accessibilityIdentifier("pf-review-questions")
+            } else if let id = activeActivityID, let saved = model.lastWorkoutAnswer[id] {
+                Label(saved, systemImage: "checkmark.circle")
+                    .accessibilityIdentifier("pf-review-answer-confirmed")
+            }
+            if !recordingQuestions.isEmpty || model.savingWorkoutQuestions.contains(activeActivityID ?? "") {
+                Text("The coach is waiting for your input. You can still explore the recorded session.")
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let story = storyLoader.story, !story.reviewAssessment.isEmpty {
                 PFCard("Coach assessment", icon: "sparkles") {
                     VStack(alignment: .leading, spacing: 14) {
                         ForEach(Array(story.reviewAssessment.enumerated()), id: \.offset) { index, section in

@@ -13,14 +13,30 @@ enum PFInboxAck530 {
     private static let ledgerKey = "noop.paceforge.inbox.raisedLedger"
     private static var isFlushing = false
 
+    // Background refresh and the foreground inbox can overlap while iOS accepts a request.
+    private static var pendingIDs = Set<String>()
+
+    static func schedule(id: String, kind: String, request: UNNotificationRequest) async -> Bool {
+        let now = Date()
+        let ledger = loadLedger()
+        guard !id.isEmpty, !ledger.ids.contains(id),
+              ledger.countToday(now: now, calendar: .current) + pendingIDs.count < PFAlertDelivery530.dailyCap,
+              pendingIDs.insert(id).inserted else { return false }
+        defer { pendingIDs.remove(id) }
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+            var latest = loadLedger()
+            latest.add(id: id, kind: kind, at: Date())
+            save(latest, key: ledgerKey)
+            return true
+        } catch { return false }
+    }
+
     // MARK: Raised, dismissed, opened
 
-    /// An alert raised now: it counts toward today's cap, and the server is told.
-    static func raised(_ item: PFInboxDoc.Item, at date: Date = Date()) {
-        guard let id = item.id, let kind = item.kind else { return }
-        var ledger = loadLedger()
-        ledger.add(id: id, kind: kind, at: date)
-        save(ledger, key: ledgerKey)
+    /// Scheduling already counted the delivery. Acknowledge the original server ID.
+    static func raised(_ item: PFInboxDoc.Item) {
+        guard let id = item.id else { return }
         var queue = loadQueue()
         queue.addRaised(id)
         save(queue, key: queueKey)

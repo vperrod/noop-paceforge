@@ -620,6 +620,22 @@ final class PFPlanScreens543Tests: XCTestCase {
         XCTAssertNil(started.blocker(started.pages[1]))
     }
 
+    func testReportedSplitsKeepTheOrderAndOptionalMonitorRates() throws {
+        var started = try flow()
+        let key = "skierg.pace_500m_s"
+        let q = started.ask.questions[4]
+        for list in ["1:43, 1:45", "1:43@42, 105@45", "1:43.5"] {
+            started.setText(key, list)
+            XCTAssertTrue(started.isAnswered(q))
+            XCTAssertEqual(started.answers()[key] as? String, list)
+        }
+        for list in ["1:43@42, 1:45", "1:65, 1:44", "105@100", "104,,105"] {
+            started.setText(key, list)
+            XCTAssertNotNil(started.problem(q))
+            XCTAssertNil(started.answers()[key])
+        }
+    }
+
     func testAPaceCanBeTypedAsMinutesAndSeconds() throws {
         var started = try flow()
         started.setText("skierg.pace_500m_s", "2:05")

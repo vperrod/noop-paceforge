@@ -218,11 +218,16 @@ struct PFHRByDeviceChart: View {
             ForEach(windows) { span in
                 RectangleMark(xStart: .value("Start", span.startS / 60), xEnd: .value("End", span.endS / 60),
                               yStart: .value("Low", lo), yEnd: .value("High", hi))
-                    .foregroundStyle(sectionColor(span).opacity(["estimated", "planned"].contains(span.basis ?? "") ? 0.1 : 0.2))
+                    .foregroundStyle(sectionColor(span).opacity(span.motionRep != nil ? 0.23 : (["estimated", "planned"].contains(span.basis ?? "") ? 0.1 : 0.2)))
                     .accessibilityLabel(span.label ?? span.kind ?? "Workout section")
                     .accessibilityValue(span.basis == "planned" ? "Planned timing; start unconfirmed" : span.basis == "estimated" ? "Estimated timing" : span.basis == "confirmed" ? "Athlete-confirmed timing" : "Recorded timing")
                     .annotation(position: .overlay, alignment: .top, spacing: 2) {
-                        if (span.endS - span.startS) / max(max(elapsedS ?? 0, marks.map(\.t).max() ?? 1), 1) >= 0.04,
+                        if let number = span.motionRep {
+                            Text(String(number))
+                                .font(.caption2.weight(.bold)).monospacedDigit()
+                                .foregroundStyle(StrandPalette.textPrimary)
+                                .lineLimit(1).minimumScaleFactor(0.65)
+                        } else if (span.endS - span.startS) / max(max(elapsedS ?? 0, marks.map(\.t).max() ?? 1), 1) >= 0.04,
                            let label = span.label {
                             Text((["estimated", "planned"].contains(span.basis ?? "") ? "≈ " : "") + label)
                                 .font(.caption2.weight(.semibold))
