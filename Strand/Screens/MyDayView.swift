@@ -233,8 +233,7 @@ struct MyDayView: View {
                         .lineLimit(3)
                         .minimumScaleFactor(0.8)
                         .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Day timeline")
-                        .accessibilityValue(Text(readout(timeline)))
+                        .accessibilityLabel(Text(readout(timeline)))
                         .accessibilityHint("Adjust to move through the chart in fifteen-minute steps.")
                         .accessibilityAdjustableAction { direction in
                             let window = MyDayStripGeometry.window(start: timeline.dayStart, end: timeline.dayEnd,

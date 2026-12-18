@@ -83,6 +83,7 @@ final class MyDayUITests: XCTestCase {
             if floors.exists && floors.isHittable && floors.frame.maxY < app.frame.height - 125 { break }
         }
         XCTAssertTrue(floors.isHittable)
+        XCTAssertLessThan(floors.frame.maxY, app.frame.height - 125, "Movement must clear the tab bar.")
         XCTAssertTrue(floors.label.contains("8"))
         XCTAssertTrue(element(app, "pf-movement-day_total_kcal").exists)
         attach(app, "Connected movement")

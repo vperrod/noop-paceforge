@@ -120,6 +120,7 @@ struct LiquidTodayView: View {
     @State private var synthesisExpanded = false
     @State private var showLiveSession = false
     @State private var showMoreTodayDetails = false
+    @State private var showTrainingDetails = false
 
     /// Live Sessions (silent guardian) beta gate — the SAME key the Settings toggle writes. Default ON
     /// (the entry is BETA-labelled in-UI); off removes the Start-session control entirely.
@@ -447,7 +448,11 @@ struct LiquidTodayView: View {
                     // saved order, all open. Nothing of the earlier Today is left out; Customize still orders and hides the My Dashboard
                     // sections, and a hidden section stays hidden. Without PaceForge, or on an earlier day, the blocks are shown as before.
                     if PFAPI.isConfigured && selectedDayOffset == 0 {
-                        lookTodayColumn(order)
+                        // Keep the connected dashboard in one stable scroll row. The lazy
+                        // parent must not create network-backed sections as a drag crosses them.
+                        VStack(alignment: .leading, spacing: 12) {
+                            lookTodayColumn(order)
+                        }
                     } else {
                         strapBlocks(order)
                     }
@@ -1003,8 +1008,8 @@ struct LiquidTodayView: View {
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
         // 2. Actionable Today Cockpit (1-line Garmin strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
-        DisclosureGroup("Performance and training detail") {
-            PFActionableTodayCockpitSection()
+        DisclosureGroup("Performance and training detail", isExpanded: $showTrainingDetails) {
+            if showTrainingDetails { PFActionableTodayCockpitSection() }
         }
         // 3. Proactive Morning Journal (ONLY visible when Yesterday's habits aren't logged yet; auto-hides when done)
         PFProactiveJournalBannerCard()
@@ -1027,14 +1032,16 @@ struct LiquidTodayView: View {
         if mountStage >= 2 {
             dashboardHeader
             DisclosureGroup(isExpanded: $showMoreTodayDetails) {
-                VStack(alignment: .leading, spacing: 12) {
-                    PFSymptomAndBilateralCard()
-                    if hasHero { lookMonitorRow(includesHealth: false) }
-                    hiddenKeySectionsRow
-                    strapBlocks(order, withHero: false, skipping: [.hero, .journal])
-                    if hasHero { LookHealthTile() }
+                if showMoreTodayDetails {
+                    VStack(alignment: .leading, spacing: 12) {
+                        PFSymptomAndBilateralCard()
+                        if hasHero { lookMonitorRow(includesHealth: false) }
+                        hiddenKeySectionsRow
+                        strapBlocks(order, withHero: false, skipping: [.hero, .journal])
+                        if hasHero { LookHealthTile() }
+                    }
+                    .padding(.top, 10)
                 }
-                .padding(.top, 10)
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "slider.horizontal.3")
