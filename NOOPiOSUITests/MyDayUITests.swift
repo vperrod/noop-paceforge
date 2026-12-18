@@ -5,7 +5,7 @@ import XCTest
 /// strip, gaps and an empty day, and the day graph on Today that opens it. Nothing here is real data.
 final class MyDayUITests: XCTestCase {
 
-    private func launch(day variant: String? = nil, paceForge: Bool = false) throws -> XCUIApplication {
+    private func launch(day variant: String? = nil, paceForge: Bool = false, largeType: Bool = false) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append("--demo-seed")
         if let variant { app.launchArguments += ["-MyDayFixture", variant] }
@@ -24,6 +24,9 @@ final class MyDayUITests: XCTestCase {
             ] as [String: Any]
             files["data/today-call.json"] = call
             app.launchEnvironment["PF_FIXTURE_JSON"] = String(decoding: try JSONSerialization.data(withJSONObject: files), as: UTF8.self)
+        }
+        if largeType {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         }
         app.launch()
         dumpHierarchyOnFailure(app)
@@ -83,6 +86,31 @@ final class MyDayUITests: XCTestCase {
         XCTAssertTrue(floors.label.contains("8"))
         XCTAssertTrue(element(app, "pf-movement-day_total_kcal").exists)
         attach(app, "Connected movement")
+    }
+
+    func testLargerTextNavigationAndZoom() throws {
+        let app = try launch(day: "full", largeType: true)
+        XCTAssertTrue(element(app, "look-tab-today").waitForExistence(timeout: 25))
+        for id in ["today", "myday", "sleep", "plan", "train", "health", "journal", "more"] {
+            let item = element(app, "look-tab-" + id)
+            XCTAssertTrue(item.isHittable, id)
+            XCTAssertFalse(item.label.isEmpty, id)
+        }
+        attach(app, "Larger text Today")
+        openMyDay(app)
+        let zoom = element(app, "myday-zoom")
+        XCTAssertTrue(zoom.waitForExistence(timeout: 10))
+        XCTAssertTrue(zoom.isHittable)
+        let initialLabel = zoom.label
+        XCTAssertFalse(initialLabel.isEmpty)
+        zoom.tap()
+        XCTAssertNotEqual(zoom.label, initialLabel)
+        attach(app, "Larger text My Day six hours")
+        zoom.tap()
+        XCTAssertEqual(zoom.label, initialLabel)
+        element(app, "look-tab-sleep").tap()
+        XCTAssertTrue(element(app, "sleep-source-note").waitForExistence(timeout: 20))
+        attach(app, "Larger text Sleep")
     }
 
     func testDailyTabs() throws {
