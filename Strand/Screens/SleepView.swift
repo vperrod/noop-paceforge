@@ -1294,16 +1294,24 @@ struct SleepView: View {
         // same colour world as the rest of the screen. Bevel treatment — content unchanged.
         NoopCard(padding: NoopMetrics.cardInnerPadding, tint: StrandPalette.restColor) {
             VStack(alignment: .leading, spacing: NoopMetrics.rowSpacing) {
-                HStack(spacing: 0) {
-                    sleepTime(icon: "moon.zzz.fill", label: "Asleep", value: night.onsetText)
-                    Spacer(minLength: 12)
-                    Rectangle().fill(StrandPalette.hairline).frame(width: 1, height: 30)
-                    Spacer(minLength: 12)
-                    sleepTime(icon: "sun.max.fill", label: "Woke", value: night.wakeText)
-                    Spacer(minLength: 8)
-                    wakeEditButton(night)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        sleepTime(icon: "moon.zzz.fill", label: "Asleep", value: night.onsetText)
+                        Rectangle().fill(StrandPalette.hairline).frame(width: 1, height: 30)
+                        sleepTime(icon: "sun.max.fill", label: "Woke", value: night.wakeText)
+                        wakeEditButton(night)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: NoopMetrics.rowSpacing) {
+                        sleepTime(icon: "moon.zzz.fill", label: "Asleep", value: night.onsetText)
+                        HStack {
+                            sleepTime(icon: "sun.max.fill", label: "Woke", value: night.wakeText)
+                            Spacer(minLength: 4)
+                            wakeEditButton(night)
+                        }
+                    }
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 // Provenance (C4) + the "why this is your main sleep" explainer (C1). The badge names the
                 // REAL per-day merge winner; the info button reveals the foundation reason for the pick.
                 Divider().overlay(StrandPalette.hairline)
@@ -1388,6 +1396,7 @@ struct SleepView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(label).strandOverline()
                 Text(value).font(StrandFont.number(22)).foregroundStyle(StrandPalette.textPrimary)
+                    .lineLimit(1).minimumScaleFactor(0.75)
             }
         }
         .accessibilityElement(children: .combine)

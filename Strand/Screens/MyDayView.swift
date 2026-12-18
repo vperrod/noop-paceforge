@@ -232,6 +232,23 @@ struct MyDayView: View {
                         .foregroundStyle(StrandPalette.textSecondary)
                         .lineLimit(3)
                         .minimumScaleFactor(0.8)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Day timeline")
+                        .accessibilityValue(Text(readout(timeline)))
+                        .accessibilityHint("Adjust to move through the chart in fifteen-minute steps.")
+                        .accessibilityAdjustableAction { direction in
+                            let window = MyDayStripGeometry.window(start: timeline.dayStart, end: timeline.dayEnd,
+                                                                   center: zoomCenter, width: 1)
+                            let cursor = scrubDate ?? zoomCenter ?? window.dayStart
+                            let delta: TimeInterval
+                            switch direction {
+                            case .increment: delta = 900
+                            case .decrement: delta = -900
+                            @unknown default: return
+                            }
+                            scrubDate = min(window.dayEnd.addingTimeInterval(-1),
+                                            max(window.dayStart, cursor.addingTimeInterval(delta)))
+                        }
                         .accessibilityIdentifier("myday-readout")
                     if scrubDate != nil {
                         Button("Clear") { scrubDate = nil; highlightedId = nil }
@@ -242,23 +259,6 @@ struct MyDayView: View {
                 }
                 MyDayStrip(timeline: timeline, showStress: showStress, showSteps: showSteps, showEnergy: showEnergy,
                            showGarminStress: showGarminStress, hiddenEventIds: dismissedIds, scrubDate: $scrubDate, zoomCenter: zoomCenter)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Day timeline")
-                    .accessibilityValue(Text(readout(timeline)))
-                    .accessibilityHint("Adjust to move through the chart in fifteen-minute steps.")
-                    .accessibilityAdjustableAction { direction in
-                        let window = MyDayStripGeometry.window(start: timeline.dayStart, end: timeline.dayEnd,
-                                                               center: zoomCenter, width: 1)
-                        let cursor = scrubDate ?? zoomCenter ?? window.dayStart
-                        let delta: TimeInterval
-                        switch direction {
-                        case .increment: delta = 900
-                        case .decrement: delta = -900
-                        @unknown default: return
-                        }
-                        scrubDate = min(window.dayEnd.addingTimeInterval(-1),
-                                        max(window.dayStart, cursor.addingTimeInterval(delta)))
-                    }
                     .accessibilityIdentifier("myday-strip")
                 chips(timeline)
                 outsideNotes(timeline)

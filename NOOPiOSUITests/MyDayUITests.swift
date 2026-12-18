@@ -80,7 +80,7 @@ final class MyDayUITests: XCTestCase {
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
             Thread.sleep(forTimeInterval: 1.5)
             attach(app, "Connected coach " + String(step))
-            if floors.exists && floors.isHittable { break }
+            if floors.exists && floors.isHittable && floors.frame.maxY < app.frame.height - 125 { break }
         }
         XCTAssertTrue(floors.isHittable)
         XCTAssertTrue(floors.label.contains("8"))

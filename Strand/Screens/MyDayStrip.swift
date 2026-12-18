@@ -212,6 +212,7 @@ struct MyDayStrip: View {
 
     private static let plotHeight: CGFloat = 104
     private static let laneHeight: CGFloat = 12
+    @ScaledMetric(relativeTo: .caption) private var labelHeight: CGFloat = 18
     private static let axisHeight: CGFloat = 18
     static let totalHeight: CGFloat = plotHeight + laneHeight + axisHeight + 6
 
@@ -230,7 +231,7 @@ struct MyDayStrip: View {
                 SpatialTapGesture().onEnded { value in scrubDate = geometry.date(forX: value.location.x) }
             )
         }
-        .frame(height: Self.totalHeight)
+        .frame(height: Self.totalHeight + max(0, labelHeight - Self.axisHeight))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilitySummary)
         .accessibilityChildren {
@@ -273,8 +274,9 @@ struct MyDayStrip: View {
 
         for tick in axisTicks(geometry) {
             let x = geometry.x(for: tick.date)
-            context.draw(Text(tick.label).font(StrandFont.caption).foregroundColor(StrandPalette.textTertiary),
-                         at: CGPoint(x: min(max(x, geometry.clipsOutsideWindow ? 30 : 10), size.width - (geometry.clipsOutsideWindow ? 30 : 10)), y: lane.maxY + 4), anchor: .top)
+            let label = context.resolve(Text(tick.label).font(StrandFont.caption).foregroundColor(StrandPalette.textTertiary))
+            let half = label.measure(in: size).width / 2
+            context.draw(label, at: CGPoint(x: min(max(x, half), size.width - half), y: lane.maxY + 4), anchor: .top)
         }
 
         if let f = timeline.nowFraction {
@@ -426,7 +428,8 @@ struct MyDayStrip: View {
     private func axisTicks(_ geometry: MyDayStripGeometry) -> [Tick] {
         if geometry.clipsOutsideWindow {
             let formatter = AppClock.hourMinuteFormatter()
-            return [0, 2, 4, 6].map { hour in
+            let hours = labelHeight > 21 || geometry.width < 310 ? [0, 6] : [0, 2, 4, 6]
+            return hours.map { hour in
                 let date = geometry.dayStart.addingTimeInterval(TimeInterval(hour * 3600))
                 return Tick(date: date, label: formatter.string(from: date))
             }
