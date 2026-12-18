@@ -685,17 +685,24 @@ struct PFDailyReading: View {
                 }
                 if !info.movement.isEmpty {
                     PFCard("Garmin · Daily movement", icon: "figure.walk") {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 10) {
-                            metric(info, "steps", "Steps")
-                            metric(info, "day_distance_m", "Distance", 1000, " km")
-                            metric(info, "floors_up", "Floors up")
-                            metric(info, "day_active_kcal", "Active kcal")
-                            metric(info, "day_resting_kcal", "Resting kcal")
-                            metric(info, "day_total_kcal", "Total kcal")
+                        // This small grid sits in a lazy scrolling column. Measure all its rows together.
+                        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                            GridRow {
+                                metric(info, "steps", "Steps")
+                                metric(info, "day_distance_m", "Distance", 1000, " km")
+                                metric(info, "floors_up", "Floors up")
+                            }
+                            GridRow {
+                                metric(info, "day_active_kcal", "Active kcal")
+                                metric(info, "day_resting_kcal", "Resting kcal")
+                                metric(info, "day_total_kcal", "Total kcal")
+                            }
                             if mode == .today {
-                                metric(info, "day_active_s", "Active min", 60)
-                                metric(info, "day_highly_active_s", "High min", 60)
-                                metric(info, "day_sedentary_s", "Sedentary min", 60)
+                                GridRow {
+                                    metric(info, "day_active_s", "Active min", 60)
+                                    metric(info, "day_highly_active_s", "High min", 60)
+                                    metric(info, "day_sedentary_s", "Sedentary min", 60)
+                                }
                             }
                         }
                     }
@@ -714,7 +721,10 @@ struct PFDailyReading: View {
                 Text(label).font(.caption).foregroundStyle(.secondary)
                 Text((n / divisor).formatted(.number.precision(.fractionLength(0...1))) + unit)
                     .font(.headline).monospacedDigit().minimumScaleFactor(0.75)
-            }.accessibilityElement(children: .combine)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("pf-movement-" + key)
         }
     }
 }

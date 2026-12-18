@@ -31,7 +31,7 @@ final class MyDayUITests: XCTestCase {
     }
 
     private func attach(_ app: XCUIApplication, _ name: String) {
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = name
         screenshot.lifetime = .keepAlways
         add(screenshot)
@@ -70,13 +70,18 @@ final class MyDayUITests: XCTestCase {
         if !coach.exists { app.swipeUp() }
         XCTAssertTrue(coach.waitForExistence(timeout: 15))
         if plan.exists { XCTAssertLessThan(plan.frame.minY, coach.frame.minY) }
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.74))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.18))
-        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.35)
-        attach(app, "Connected coach")
-        let floors = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Floors up")).firstMatch
-        if !floors.exists { start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.35) }
-        XCTAssertTrue(floors.waitForExistence(timeout: 15))
+        let floors = element(app, "pf-movement-floors_up")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        for step in 0..<4 {
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Connected coach " + String(step))
+            if floors.exists && floors.isHittable { break }
+        }
+        XCTAssertTrue(floors.isHittable)
+        XCTAssertTrue(floors.label.contains("8"))
+        XCTAssertTrue(element(app, "pf-movement-day_total_kcal").exists)
         attach(app, "Connected movement")
     }
 
