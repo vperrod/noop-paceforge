@@ -3,10 +3,13 @@ name: NOOP iPhone IPA
 on:
   workflow_dispatch:
     inputs:
+      recipient:
+        description: "Optional base64 public certificate for encrypted non-release package delivery"
+        required: false
       publish:
         description: "false only builds and verifies the IPA (compile check) without creating or updating a release."
         required: false
-        default: "true"
+        default: "false"
 
 permissions:
   contents: write
@@ -95,3 +98,23 @@ jobs:
           fi
 
           echo "Published $IPA"
+
+      - name: Encrypt the non-release package for the requesting machine
+        if: inputs.publish == 'false' && inputs.recipient != ''
+        env:
+          PUBLIC_CERTIFICATE: ${{ inputs.recipient }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PUBLIC_CERTIFICATE" | base64 -D > "$RUNNER_TEMP/recipient.pem"
+          openssl smime -encrypt -binary -aes256 -in NOOP-v*.ipa -outform DER -out build/iphone.p7m "$RUNNER_TEMP/recipient.pem"
+          shasum -a 256 NOOP-v*.ipa > build/checksum.txt
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.publish == 'false' && inputs.recipient != ''
+        with:
+          name: encrypted-iphone
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            build/iphone.p7m
+            build/checksum.txt

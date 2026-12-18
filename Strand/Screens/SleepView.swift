@@ -199,6 +199,7 @@ struct SleepView: View {
                             DisclosureGroup("Strap score and contributing factors") {
                                 restHero(resolved)
                             }
+                        }
                         #else
                         restHero(resolved)
                             .padding(.horizontal, -16)
@@ -207,11 +208,8 @@ struct SleepView: View {
                         #endif
                         // One child with the page note: this column is at the ten-child limit.
                         Group {
-                            SourceNote(text: "Sleep scores, typicals and need on this screen are worked out from WHOOP nights.")
+                            SourceNote(text: "The stage timeline and strap score use WHOOP nights. Garmin readings are labelled separately.")
                                 .accessibilityIdentifier("sleep-source-note")
-                            #if os(iOS)
-
-                            #endif
                         }
                         #if os(iOS)
                         // One stages card (in bed and efficiency, hours and restorative sleep against the usual, the four stages, the

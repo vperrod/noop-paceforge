@@ -37,7 +37,7 @@ struct HealthHostView: View {
 
     private var chip: HealthChip {
         let parsed = HealthChip(rawValue: chipRaw) ?? .recovery
-        return HealthChip.visibleChips.contains(parsed) ? parsed : .recovery
+        return (parsed == .day || HealthChip.visibleChips.contains(parsed)) ? parsed : .recovery
     }
 
     private var selection: Binding<HealthChip> {
