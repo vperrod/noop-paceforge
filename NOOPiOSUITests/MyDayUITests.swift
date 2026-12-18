@@ -61,19 +61,21 @@ final class MyDayUITests: XCTestCase {
     func testConnectedTrainingBelowRings() throws {
         let app = try launch(day: "full", paceForge: true)
         let rings = element(app, "today-six-rings")
-        let plan = element(app, "pf-today-card-today")
+        let plan = element(app, "pf-today-session")
         XCTAssertTrue(rings.waitForExistence(timeout: 25))
         XCTAssertTrue(plan.waitForExistence(timeout: 30))
         attach(app, "Connected Today")
-        XCTAssertLessThan(rings.frame.minY, plan.frame.minY)
+        XCTAssertLessThan(rings.frame.maxY, plan.frame.minY)
         let coach = element(app, "pf-today-call-verdict")
         if !coach.exists { app.swipeUp() }
         XCTAssertTrue(coach.waitForExistence(timeout: 15))
         if plan.exists { XCTAssertLessThan(plan.frame.minY, coach.frame.minY) }
-        if !coach.isHittable { app.swipeUp() }
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.74))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.18))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.35)
         attach(app, "Connected coach")
-        let floors = labelContaining(app, "Floors up")
-        if !floors.exists { app.swipeUp() }
+        let floors = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Floors up")).firstMatch
+        if !floors.exists { start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.35) }
         XCTAssertTrue(floors.waitForExistence(timeout: 15))
         attach(app, "Connected movement")
     }
