@@ -11,6 +11,7 @@ struct PFTodayCards: View {
     /// The cards this slot draws, in the order the slot lists them (a card the snapshot has nothing for is left out, as always).
     var cards: [PFTodayCard] = PFTodayCard.allCases
     /// Only the first slot on the screen draws the lock, load, failed and offline states.
+    var includesDailyOverview = false
     var drawsChrome = true
     /// The "Hidden cards" row closes the last slot.
     var showsHiddenRow = true
@@ -23,9 +24,20 @@ struct PFTodayCards: View {
 
     var body: some View {
         PFSnapshotHost(drawsChrome: drawsChrome, content: { snapshot in
-            AnyView(PFTodayCardsColumn(snapshot: snapshot, cards: cards, showsHiddenRow: showsHiddenRow,
+            AnyView(VStack(alignment: .leading, spacing: 12) {
+                PFTodayCardsColumn(snapshot: snapshot, cards: cards, showsHiddenRow: showsHiddenRow,
                                        trainingRow: showsTrainingRow ? PFTrainingSlot(lastWorkout: lastWorkout) : nil,
-                                       onOpenNeedsYou: onOpenNeedsYou, onReadWhy: onReadWhy))
+                                       onOpenNeedsYou: onOpenNeedsYou, onReadWhy: onReadWhy)
+                // One snapshot and one measured row. Scrolling must not mount another
+                // refreshing host for each section, especially when there are no questions.
+                if includesDailyOverview {
+                    let questions = snapshot.needsYou.filter { $0.kind == .workoutQuestions || $0.kind == .treadmillPace }
+                    if !questions.isEmpty { PFNeedsYouCard(items: questions) }
+                    if let info = snapshot.todayCall, info.date == PFAPI.todayISO {
+                        PFDailyReading(mode: .today, current: info)
+                    }
+                }
+            })
         })
         .containerIdentifier(containerID)
     }
@@ -641,18 +653,23 @@ struct PFDailyReading: View {
     enum Mode { case today, movement, night }
     let mode: Mode
     var day: String? = nil
+    var current: PFTodayCall? = nil
     private let hiding = PFHiding()
 
     var body: some View {
-        PFSnapshotHost(drawsChrome: false, content: { snapshot in
-            guard var info = snapshot.todayCall, !hiding.hides(.scores) else { return AnyView(EmptyView()) }
-            let key = day ?? PFAPI.todayISO
-            if info.date != key {
-                guard mode == .movement, let values = info.recentMovement[key] else { return AnyView(EmptyView()) }
-                info.movement = values
-            }
-            return AnyView(reading(info))
-        })
+        if let current {
+            if !hiding.hides(.scores) { reading(current) }
+        } else {
+            PFSnapshotHost(drawsChrome: false, content: { snapshot in
+                guard var info = snapshot.todayCall, !hiding.hides(.scores) else { return AnyView(EmptyView()) }
+                let key = day ?? PFAPI.todayISO
+                if info.date != key {
+                    guard mode == .movement, let values = info.recentMovement[key] else { return AnyView(EmptyView()) }
+                    info.movement = values
+                }
+                return AnyView(reading(info))
+            })
+        }
     }
 
     @ViewBuilder private func reading(_ info: PFTodayCall) -> some View {

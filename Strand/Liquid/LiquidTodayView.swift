@@ -998,16 +998,10 @@ struct LiquidTodayView: View {
         // 5. Today's Planned Session & Race/Last-Workout Row
         Group {
             let mainCards: [PFTodayCard] = [.today]
-            PFTodayCards(cards: mainCards, showsHiddenRow: false, showsTrainingRow: false,
+            PFTodayCards(cards: mainCards, includesDailyOverview: true, showsHiddenRow: false, showsTrainingRow: false,
                          lastWorkout: nil, containerID: "pf-today-cards-main",
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
-        PFDailyReading(mode: .today)
-        PFSnapshotHost(drawsChrome: false, content: { snapshot in
-            let questions = snapshot.needsYou.filter { $0.kind == .workoutQuestions || $0.kind == .treadmillPace }
-            if questions.isEmpty { return AnyView(EmptyView()) }
-            return AnyView(PFNeedsYouCard(items: questions))
-        })
         // 2. Actionable Today Cockpit (1-line Garmin strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
         DisclosureGroup("Performance and training detail") {
             PFActionableTodayCockpitSection()
