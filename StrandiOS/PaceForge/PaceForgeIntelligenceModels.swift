@@ -1330,10 +1330,20 @@ struct PFTodayCockpitDoc: Decodable, Equatable {
         let rows: [Reading]
         let note: String
         let end: String?
+        struct Group: Decodable, Equatable {
+            struct Entry: Decodable, Equatable {
+                let label: String
+                let days: Int
+                let last: String?
+            }
+            let title: String
+            let readings: [Entry]
+        }
+        let groups: [Group]?
         let strapStepsReceived: Bool?
 
         enum CodingKeys: String, CodingKey {
-            case rows, note, end
+            case rows, note, end, groups
             case strapStepsReceived = "strap_steps_received"
         }
     }

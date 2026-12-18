@@ -224,6 +224,19 @@ struct PFResultsSheet: View {
                      id: { $0.rawValue }, title: { $0.title })
         switch workoutTab {
         case .review:
+            if let pairs = storyLoader.story?.racePairs, pairs.count == 8,
+               recordingQuestions.isEmpty {
+                PFCard("Eight runs and stations", icon: "flag.checkered") {
+                    DisclosureGroup("Run-by-run comparison") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("These are lap times. Course layout can affect the comparison.")
+                            ForEach(Array(pairs.enumerated()), id: \.offset) { _, line in
+                                Text(reviewHiding.text(line)).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+            }
             if !recordingQuestions.isEmpty {
                 PFNeedsYouCard(items: recordingQuestions)
                     .accessibilityIdentifier("pf-review-questions")

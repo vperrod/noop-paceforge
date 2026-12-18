@@ -110,6 +110,7 @@ struct PFWorkoutStory {
     var hasStructuredCoaching = false
     var assessmentKind: String? = nil
     var pendingEvidence: String? = nil
+    var racePairs: [String] = []
     let correction: PFWorkoutCorrection?
     let sharedReview: Bool
 
@@ -196,6 +197,7 @@ struct PFWorkoutStory {
             hasStructuredCoaching: j["reading"]["structured"].exists,
             assessmentKind: j["reading"]["assessment_kind"].text,
             pendingEvidence: j["pending_evidence"].text,
+            racePairs: j["race_breakdown"]["pairs"].array.compactMap { $0["assessment"].text },
             correction: PFWorkoutCorrection(j["correction"]),
             sharedReview: j["shared_review"].bool == true)
     }

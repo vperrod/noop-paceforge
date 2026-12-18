@@ -1654,6 +1654,17 @@ struct PFActionableTodayCockpitSection: View {
                         }
                         .monospacedDigit()
                         Text(coverage.note).foregroundStyle(StrandPalette.textSecondary)
+                        ForEach(coverage.groups ?? [], id: \.title) { group in
+                            DisclosureGroup(group.title) {
+                                ForEach(group.readings, id: \.label) { item in
+                                    VStack(alignment: .leading) {
+                                        Text(item.label)
+                                        Text("\(item.days) days · Last on file \(item.last ?? "—")")
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                        }
                         if let end = coverage.end, let received = coverage.strapStepsReceived {
                             PFStrapStepCheck(day: end, received: received).id(end)
                         }

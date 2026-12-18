@@ -78,7 +78,7 @@ struct StageDetailView: View {
             ? String(localized: "\(durationText(night.timeInBed)) in bed · \(efficiencyText(night)) efficiency · \(stageCaption)")
             : String(localized: "\(durationText(night.timeInBed)) in bed · \(efficiencyText(night)) efficiency")
         VStack(alignment: .leading, spacing: NoopMetrics.space2) {
-            if intervals.count >= 2 {
+            if isPersisted && intervals.count >= 2 {
                 // #sleep-chart-style: Classic keeps the per-stage timeline ROWS (ryanAtriumAi #988);
                 // Filled/Ribbon draw the WHOOP-style stepped hypnogram with the breakdown rows as the
                 // legend — switching with the Sleep tab and Android's StagesHostCard.
@@ -97,7 +97,13 @@ struct StageDetailView: View {
                     height: NoopMetrics.chartHeight,
                     tint: StrandPalette.restColor,
                     chart: { stageBar(s) },
-                    footer: { stageBreakdownRows(s) }
+                    footer: {
+                        VStack(alignment: .leading) {
+                            Text("Stage totals only. Timing was not recorded.")
+                                .font(StrandFont.footnote)
+                            stageBreakdownRows(s)
+                        }
+                    }
                 )
             }
             // #407 — subordinate movement/restlessness trace UNDER the hypnogram, on the SAME timeline, for
@@ -105,7 +111,7 @@ struct StageDetailView: View {
             // (≥2-segment) hypnogram so the strip aligns with a genuine timeline; the proportional stage-bar
             // fallback has no timeline to anchor to. Placed OUTSIDE the fixed-height ChartCard so it doesn't
             // clip the hypnogram. Honest empty state inside `motionStrip` when no group fragment has motion.
-            if intervals.count >= 2 {
+            if isPersisted && intervals.count >= 2 {
                 motionStrip(night)
             }
             // H9 — when the engine's Rest confidence flags this night's staging as low-confidence (a
@@ -575,7 +581,7 @@ struct StageDetailView: View {
                     .lineLimit(2)
             }
         } else {
-            Text("Tap a stage to compare with your 30-day typical.")
+            Text("Tap a stage to compare with up to 30 earlier nights.")
                 .font(StrandFont.footnote)
                 .foregroundStyle(StrandPalette.textTertiary)
         }
@@ -591,11 +597,16 @@ struct StageDetailView: View {
         }
     }
 
+    private var priorStageNights: [DailyMetric] {
+        let wake = Repository.localDayKey(Date(timeIntervalSince1970: TimeInterval(night.session.endTs)))
+        return SleepModel.priorNights(repo.strapDays, before: wake)
+    }
+
     /// Per-stage typical minutes over the trailing 30 scored days: the 25th–75th percentile band
     /// plus the mean — WHOOP's "typical range". Pass nil for total asleep. Returns nil below 5
     /// scored nights (honest cold-start: no fabricated range from a few days).
     private func stageTypical(_ stage: SleepStage?) -> (lo: Double, hi: Double, mean: Double)? {
-        let values: [Double] = repo.strapDays.suffix(30).compactMap { d in
+        let values: [Double] = priorStageNights.compactMap { d in
             switch stage {
             case nil:     return d.totalSleepMin
             case .light?: return d.lightMin
@@ -608,7 +619,7 @@ struct StageDetailView: View {
                 guard e > 0.3, e <= 1 else { return nil }
                 return asleep * (1 - e) / e
             }
-        }.filter { $0 > 0 }.sorted()
+        }.filter { $0.isFinite && $0 >= 0 }.sorted()
         guard values.count >= 5 else { return nil }
         func pct(_ p: Double) -> Double {
             let idx = p * Double(values.count - 1)
@@ -622,7 +633,7 @@ struct StageDetailView: View {
 
     /// 30-day mean restorative minutes (deep + REM per scored night).
     private func restorativeTypical() -> Double? {
-        let values: [Double] = repo.strapDays.suffix(30).compactMap { d in
+        let values: [Double] = priorStageNights.compactMap { d in
             guard let deep = d.deepMin, let rem = d.remMin else { return nil }
             let v = deep + rem
             return v > 0 ? v : nil

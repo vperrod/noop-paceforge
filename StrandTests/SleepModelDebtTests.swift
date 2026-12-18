@@ -3,11 +3,29 @@ import WhoopStore
 @testable import Strand
 
 final class SleepModelDebtTests: XCTestCase {
-    private func day(_ value: String, sleep: Double?) -> DailyMetric {
-        DailyMetric(day: value, totalSleepMin: sleep, efficiency: nil,
+    private func day(_ value: String, sleep: Double?, efficiency: Double? = nil) -> DailyMetric {
+        DailyMetric(day: value, totalSleepMin: sleep, efficiency: efficiency,
                     deepMin: nil, remMin: nil, lightMin: nil, disturbances: nil,
                     restingHr: nil, avgHrv: nil, recovery: nil, strain: nil,
                     exerciseCount: nil, spo2Pct: nil, skinTempDevC: nil, respRateBpm: nil)
+    }
+
+    func testComparisonExcludesSelectedNightFutureDuplicatesAndEmptyRows() {
+        let days = [day("2026-06-02", sleep: 475), day("2026-06-03", sleep: 500),
+                    day("2026-06-01", sleep: 380), day("2026-06-01", sleep: 390),
+                    day("2026-05-31", sleep: nil)]
+        let prior = SleepModel.priorNights(days, before: "2026-06-02")
+        XCTAssertEqual(prior.count, 1)
+        XCTAssertEqual(prior.first?.totalSleepMin, 390)
+    }
+
+    func testLaterSleepCannotRewriteEarlierPerformance() {
+        let first = (1...14).map { day(String(format: "2026-06-%02d", $0), sleep: 420, efficiency: 0.9) }
+        let later = (15...28).map { day(String(format: "2026-06-%02d", $0), sleep: 570, efficiency: 0.9) }
+        let baseline = SleepModel.performanceSeries(days: first, importedSleep: [:]).series
+        let extended = SleepModel.performanceSeries(days: first + later, importedSleep: [:]).series
+        XCTAssertFalse(baseline.isEmpty)
+        XCTAssertEqual(baseline, Array(extended.prefix(baseline.count)))
     }
 
     func testLocalFallbackLatestAgreesWithLedger() {

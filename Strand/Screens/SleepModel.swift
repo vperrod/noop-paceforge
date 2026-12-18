@@ -359,6 +359,15 @@ extension SleepModel {
         return vals.reduce(0, +) / Double(vals.count)
     }
 
+    /// Historical comparisons must never include the selected night or later observations.
+    static func priorNights(_ days: [DailyMetric], before wakeDay: String) -> [DailyMetric] {
+        var unique: [String: DailyMetric] = [:]
+        for day in days where day.day < wakeDay && (day.totalSleepMin ?? 0) > 0 {
+            unique[day.day] = day
+        }
+        return unique.keys.sorted().suffix(30).compactMap { unique[$0] }
+    }
+
     /// Mean total sleep duration (minutes) across nights with data — the "typical".
     static func typicalTotalMin(days: [DailyMetric]) -> Double? {
         mean(days.compactMap { $0.totalSleepMin }.filter { $0 > 0 })
@@ -422,18 +431,21 @@ extension SleepModel {
     /// Sleep performance %: the imported WHOOP figure when the export carried one for that day;
     /// else the REAL resolved Rest composite for that day. (#614 follow-up)
     static func performanceSeries(days: [DailyMetric], importedSleep: [String: ImportedSleepFigures]) -> Metric {
-        let imported = importedSleep
-        let nightlyHours = days.compactMap { day -> Double? in
-            guard let minutes = day.totalSleepMin, minutes > 0 else { return nil }
-            return minutes / 60.0
+        var nightlyHours: [Double] = []
+        return metric(days: days.sorted { $0.day < $1.day }) { daily in
+            if let minutes = daily.totalSleepMin, minutes.isFinite, minutes > 0 {
+                nightlyHours.append(minutes / 60)
+            }
+            if let imported = importedSleep[daily.day]?.performancePct { return imported }
+            return performanceScore(daily, through: nightlyHours)
         }
-        let need = AnalyticsEngine.Rest.personalizedNeedHours(nightlyHours: nightlyHours, age: nil)
-        let consistency = VitalityEngine.sleepConsistency(nightlyHours: Array(nightlyHours.suffix(28)))
-        return metric(days: days) { d in
-            if let p = imported[d.day]?.performancePct { return p }   // export-verbatim
-            return AnalyticsEngine.Rest.composite(daily: d, needHours: need,
-                                                   consistency: consistency)
-        }
+    }
+
+    /// Keep a past night's estimated score independent of later sleep.
+    static func performanceScore(_ daily: DailyMetric, through hours: [Double]) -> Double? {
+        let need = AnalyticsEngine.Rest.personalizedNeedHours(nightlyHours: hours, age: nil)
+        let consistency = VitalityEngine.sleepConsistency(nightlyHours: Array(hours.suffix(28)))
+        return AnalyticsEngine.Rest.composite(daily: daily, needHours: need, consistency: consistency)
     }
 
     static func efficiencySeries(days: [DailyMetric]) -> Metric {

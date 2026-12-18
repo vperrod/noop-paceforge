@@ -664,7 +664,7 @@ struct PFDailyReading: View {
                         if let detail = info.sleepDetail, !detail.isEmpty {
                             DisclosureGroup("Garmin · compared with your usual nights") { Text(detail) }
                         }
-                        if let habit = info.habit { DisclosureGroup("Bedtime and recovery") { Text(habit) } }
+                        if let habit = info.habit { DisclosureGroup("Evening habits and recovery") { Text(habit) } }
                         if let bedtime = info.bedtime { Text(bedtime).font(.subheadline) }
                     }.fixedSize(horizontal: false, vertical: true)
                 }
@@ -676,6 +676,7 @@ struct PFDailyReading: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(verdict).font(.headline).accessibilityIdentifier("pf-today-call-verdict")
                             if let context = info.context, !context.isEmpty { Text(context) }
+                            if let habit = info.habit { DisclosureGroup("Evening habits and recovery") { Text(habit) } }
                             if let evidence = info.evidence, !evidence.isEmpty { Text(evidence) }
                             if let reason = info.call?.reason, !reason.isEmpty { Text(reason).foregroundStyle(.secondary) }
                             if !info.revisions.isEmpty {
