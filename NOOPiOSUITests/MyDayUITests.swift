@@ -13,7 +13,17 @@ final class MyDayUITests: XCTestCase {
             app.launchArguments.append("-PaceForgeFixture")
             let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "PaceForgeFixture", withExtension: "json"),
                                     "The synthetic PaceForge fixture should be bundled with the UI tests.")
-            app.launchEnvironment["PF_FIXTURE_JSON"] = try Fixtures529.merged(Data(contentsOf: url))
+            let fixture = try Fixtures529.merged(Data(contentsOf: url))
+            var files = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(fixture.utf8)) as? [String: Any])
+            var call = try XCTUnwrap(files["data/today-call.json"] as? [String: Any])
+            call["assessment"] = [
+                "phase": "Before training",
+                "evidence": "You walked twice as far as usual this morning. Check leg freshness before the first repeat.",
+                "movement": ["steps": 6420, "day_distance_m": 4800, "floors_up": 8, "day_active_kcal": 280,
+                             "day_resting_kcal": 920, "day_total_kcal": 1200]
+            ] as [String: Any]
+            files["data/today-call.json"] = call
+            app.launchEnvironment["PF_FIXTURE_JSON"] = String(decoding: try JSONSerialization.data(withJSONObject: files), as: UTF8.self)
         }
         app.launch()
         dumpHierarchyOnFailure(app)
@@ -46,6 +56,26 @@ final class MyDayUITests: XCTestCase {
         XCTAssertTrue(tab.waitForExistence(timeout: 20))
         tab.tap()
         XCTAssertTrue(element(app, "myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
+    }
+
+    func testConnectedTrainingBelowRings() throws {
+        let app = try launch(day: "full", paceForge: true)
+        let rings = element(app, "today-six-rings")
+        let plan = element(app, "pf-today-card-today")
+        XCTAssertTrue(rings.waitForExistence(timeout: 25))
+        XCTAssertTrue(plan.waitForExistence(timeout: 30))
+        attach(app, "Connected Today")
+        XCTAssertLessThan(rings.frame.minY, plan.frame.minY)
+        let coach = element(app, "pf-today-call-verdict")
+        if !coach.exists { app.swipeUp() }
+        XCTAssertTrue(coach.waitForExistence(timeout: 15))
+        if plan.exists { XCTAssertLessThan(plan.frame.minY, coach.frame.minY) }
+        if !coach.isHittable { app.swipeUp() }
+        attach(app, "Connected coach")
+        let floors = labelContaining(app, "Floors up")
+        if !floors.exists { app.swipeUp() }
+        XCTAssertTrue(floors.waitForExistence(timeout: 15))
+        attach(app, "Connected movement")
     }
 
     func testDailyTabs() throws {
