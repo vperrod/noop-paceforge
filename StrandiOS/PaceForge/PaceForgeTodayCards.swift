@@ -236,6 +236,15 @@ private struct PFTodaySlotCard: View {
         PFCard("Today", icon: "calendar") {
             VStack(alignment: .leading, spacing: 4) {
                 todayRow
+                let sessions = info.week.first { $0.date == info.date }?.items ?? []
+                ForEach(sessions.indices, id: \.self) { index in
+                    let item = sessions[index]
+                    if item.kind == "session" && item.sessionID != info.today.sessionID {
+                        let linked = plannedWorkout(for: item.sessionID)
+                        rowButton(icon: "figure.run", title: item.title, detail: item.status,
+                                  id: "pf-day-session-" + String(index), isEnabled: linked != nil) { sessionToOpen = linked }
+                    }
+                }
                 if let race = info.nextRace, info.today.kind != "race" { raceRow(race) }
             }
         }
@@ -620,5 +629,75 @@ private struct PFTrainingRow: View {
         .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
         .contentShape(Rectangle())
+    }
+}
+
+/// Only show server readings for the selected local day. Older snapshots keep their own call.
+struct PFDailyReading: View {
+    enum Mode { case today, movement, night }
+    let mode: Mode
+    var day: String? = nil
+    private let hiding = PFHiding()
+
+    var body: some View {
+        PFSnapshotHost(drawsChrome: false, content: { snapshot in
+            guard let info = snapshot.todayCall, info.date == (day ?? PFAPI.todayISO), !hiding.hides(.scores) else {
+                return AnyView(EmptyView())
+            }
+            return AnyView(reading(info))
+        })
+    }
+
+    @ViewBuilder private func reading(_ info: PFTodayCall) -> some View {
+        if mode == .night {
+            if let sleep = info.sleepReading, !sleep.isEmpty {
+                PFCard("How you slept", icon: "moon.stars") {
+                    Text(sleep).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                if mode == .today, let verdict = info.action ?? info.call?.verdict {
+                    PFCard("Coach · " + (info.phase ?? "Today"), icon: "sparkles") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(verdict).font(.headline).accessibilityIdentifier("pf-today-call-verdict")
+                            if let evidence = info.evidence, !evidence.isEmpty { Text(evidence) }
+                            if let reason = info.call?.reason, !reason.isEmpty { Text(reason).foregroundStyle(.secondary) }
+                            if !info.revisions.isEmpty {
+                                DisclosureGroup("What changed") {
+                                    ForEach(info.revisions.indices, id: \.self) { i in Text(info.revisions[i]) }
+                                }
+                            }
+                        }.fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if !info.movement.isEmpty {
+                    PFCard("Garmin · Daily movement", icon: "figure.walk") {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 10) {
+                            metric(info, "steps", "Steps")
+                            metric(info, "day_distance_m", "Distance", 1000, " km")
+                            metric(info, "floors_up", "Floors up")
+                            metric(info, "day_active_kcal", "Active kcal")
+                            metric(info, "day_resting_kcal", "Resting kcal")
+                            metric(info, "day_total_kcal", "Total kcal")
+                        }
+                    }
+                }
+                if mode == .today, let sleep = info.sleepReading, !sleep.isEmpty {
+                    Text(sleep).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func metric(_ info: PFTodayCall, _ key: String, _ label: String,
+                                     _ divisor: Double = 1, _ unit: String = "") -> some View {
+        if let n = info.movement[key] {
+            VStack(alignment: .leading) {
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                Text((n / divisor).formatted(.number.precision(.fractionLength(0...1))) + unit)
+                    .font(.headline).monospacedDigit().minimumScaleFactor(0.75)
+            }.accessibilityElement(children: .combine)
+        }
     }
 }

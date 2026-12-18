@@ -97,6 +97,12 @@ struct PFTodayCall: Equatable {
 
     var date: String?
     var generatedAt: String?
+    var phase: String?
+    var action: String?
+    var evidence: String?
+    var sleepReading: String?
+    var movement: [String: Double] = [:]
+    var revisions: [String] = []
     var call: Call?
     var today = TodayBlock(kind: "none")
     var nextRace: Race?
@@ -115,6 +121,18 @@ enum PFTodayCallParse {
         guard j.exists, j.raw is [String: Any] else { return nil }
         var out = PFTodayCall()
         out.date = j["date"].text
+        let assessment = j["assessment"]
+        out.phase = assessment["phase"].text
+        out.action = assessment["action"].text
+        out.evidence = assessment["evidence"].text
+        out.sleepReading = assessment["sleep"].text
+        for key in ["steps","floors_up","day_distance_m","day_active_kcal","day_resting_kcal","day_total_kcal","ascent_m","day_sedentary_s","day_active_s","day_highly_active_s"] {
+            out.movement[key] = assessment["movement"][key].double
+        }
+        out.revisions = assessment["history"].array.compactMap { item in
+            guard let decision = item["decision"].text else { return nil }
+            return [item["at"].text, decision, item["evidence"].text].compactMap { $0 }.joined(separator: " · ")
+        }
         out.generatedAt = j["generated_at"].text
         if let verdict = j["call"]["verdict"].text {
             out.call = PFTodayCall.Call(verdict: verdict, reason: j["call"]["reason"].text ?? "", source: j["call"]["source"].text)

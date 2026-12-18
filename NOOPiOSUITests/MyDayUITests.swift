@@ -42,8 +42,24 @@ final class MyDayUITests: XCTestCase {
 
     /// My Day, the Day chip of Health.
     private func openMyDay(_ app: XCUIApplication) {
-        app.openChip("Health", "day")
+        let tab = element(app, "look-tab-myday")
+        XCTAssertTrue(tab.waitForExistence(timeout: 20))
+        tab.tap()
         XCTAssertTrue(element(app, "myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
+    }
+
+    func testDailyTabs() throws {
+        let app = try launch(day: "full")
+        for id in ["today","myday","sleep","plan","train","health","journal","more"] {
+            XCTAssertTrue(element(app, "look-tab-" + id).waitForExistence(timeout: 20), id)
+        }
+        openMyDay(app)
+        attach(app, "My Day")
+        element(app, "look-tab-sleep").tap()
+        XCTAssertTrue(element(app, "sleep-source-note").waitForExistence(timeout: 20))
+        attach(app, "Sleep")
+        element(app, "look-tab-today").tap()
+        attach(app, "Today")
     }
 
     func testFullDayIsCaptured() throws {

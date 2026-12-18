@@ -89,6 +89,9 @@ struct MyDayView: View {
             ScrollViewReader { proxy in
                 VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
                     dayNav
+                    #if os(iOS)
+                    if isToday && PFAPI.isConfigured { PFDailyReading(mode: .movement) }
+                    #endif
                     if let underStepper { underStepper }
                     if let timeline {
                         stripCard(timeline)

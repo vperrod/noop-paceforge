@@ -995,8 +995,18 @@ struct LiquidTodayView: View {
         let readWhy = { PFProposalWeek529.openWeekWithChanges() }
         // 1. Rings Hero (Sleep / Recovery / Strain)
         if hasHero { heroCard }
+        // 5. Today's Planned Session & Race/Last-Workout Row
+        Group {
+            let mainCards: [PFTodayCard] = [.today]
+            PFTodayCards(cards: mainCards, showsHiddenRow: false, showsTrainingRow: false,
+                         lastWorkout: nil, containerID: "pf-today-cards-main",
+                         onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
+        }
+        PFDailyReading(mode: .today)
         // 2. Actionable Today Cockpit (1-line Garmin strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
-        PFActionableTodayCockpitSection()
+        DisclosureGroup("Performance and training detail") {
+            PFActionableTodayCockpitSection()
+        }
         // 3. Proactive Morning Journal (ONLY visible when Yesterday's habits aren't logged yet; auto-hides when done)
         PFProactiveJournalBannerCard()
         // 4. My Day + Live Stress Monitor (promoted directly into WHOOP Today flow)
@@ -1006,11 +1016,9 @@ struct LiquidTodayView: View {
         if mountStage >= 1 && selectedDayOffset == 0 && shows(.stressMonitor) {
             LookStressMonitorSection(chartOnly: true, todayScore: stress)
         }
-        // 5. Today's Planned Session & Race/Last-Workout Row
-        if shows(.todayCard) || shows(.trainingRow) {
-            let mainCards: [PFTodayCard] = (shows(.todayCard) ? [.today] : [])
-            PFTodayCards(cards: mainCards, showsHiddenRow: false, showsTrainingRow: shows(.trainingRow),
-                         lastWorkout: nil, containerID: "pf-today-cards-main",
+        if shows(.trainingRow) {
+            PFTodayCards(cards: [], drawsChrome: false, showsHiddenRow: false, showsTrainingRow: true,
+                         lastWorkout: nil, containerID: "pf-today-training",
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
         if mountStage >= 1 && hasHero && chargeLegacyRRGap {

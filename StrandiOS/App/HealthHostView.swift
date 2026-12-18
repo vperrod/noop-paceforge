@@ -52,9 +52,15 @@ struct HealthHostView: View {
     }
 
     var body: some View {
+        if chip == .day {
+            MyDayView()
+        } else if chip == .sleep {
+            SleepView()
+        } else {
         ScreenScaffold(title: "Health",
                        onRefresh: { await PFUnified.model.refresh() }, lazy: true, topBackground: liquidScaffoldSky()) {
             HealthColumn(selection: selection)
+        }
         }
     }
 }

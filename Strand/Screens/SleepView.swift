@@ -193,12 +193,12 @@ struct SleepView: View {
                                 nightHeaderBlock(resolved)
                             }
                             .padding(.top, -24)
-                            restHero(resolved)
-                                .padding(.horizontal, -16)
-                                .staggeredAppear(index: 0)
-                            // Tonight's sleep (the bedtime plan) leads the cards on the iPhone; it used to sit on Today.
-                            SleepPlannerEntryCard()
-                        }
+                            if PFAPI.isConfigured {
+                                PFDailyReading(mode: .night, day: Repository.localDayKey(Date(timeIntervalSince1970: TimeInterval(heroNight(resolved).session.endTs))))
+                            }
+                            DisclosureGroup("Strap score and contributing factors") {
+                                restHero(resolved)
+                            }
                         #else
                         restHero(resolved)
                             .padding(.horizontal, -16)
@@ -210,7 +210,7 @@ struct SleepView: View {
                             SourceNote(text: "Sleep scores, typicals and need on this screen are worked out from WHOOP nights.")
                                 .accessibilityIdentifier("sleep-source-note")
                             #if os(iOS)
-                            PFPageNote(key: "sleep")
+
                             #endif
                         }
                         #if os(iOS)
@@ -219,7 +219,7 @@ struct SleepView: View {
                         // numbers) is off the iPhone's Sleep tab.
                         stageBlock(resolved)
                             .onChange(of: nightOffset) { _ in selectedStage = nil }
-                        NightDetailCard(model: resolved)
+                        DisclosureGroup("Overnight readings") { NightDetailCard(model: resolved) }
                         LookRepoTrends(specs: LookRepoTrends.sleepSpecs, initialKey: "sleep_total_min",
                                        identifier: "look-sleep-trends")
                         // A Group so the regularity tile and the naps are one child (ten-child limit).
@@ -234,7 +234,14 @@ struct SleepView: View {
                         // #sleep-layout: the analytical cards render in the user's saved order minus the
                         // hidden set, below the pinned Rest hero. Reordered via the Arrange sheet.
                         ForEach(Array(sleepVisibleSections.enumerated()), id: \.element) { idx, section in
+                            #if os(iOS)
+                            switch section {
+                            case .stages, .nightDetail, .stagesVsTypical, .asleepDuration: EmptyView()
+                            default: sleepSectionView(section, resolved).staggeredAppear(index: idx + 1)
+                            }
+                            #else
                             sleepSectionView(section, resolved).staggeredAppear(index: idx + 1)
+                            #endif
                         }
                     }
                 } else {

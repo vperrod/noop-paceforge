@@ -49,6 +49,8 @@ struct RootTabView: View {
     @State private var routedPillar: NavRouter.Destination?
     /// Selected tab — bound so tab switches can crossfade (README §Motion: ~240ms opacity swap
     /// between tab roots, calm easing). Defaults to Today.
+    @State private var showDailyMore = false
+    @AppStorage(HealthChip.storageKey) private var healthSelection = HealthChip.recovery.rawValue
     @State private var selectedTab: Int = 0
     /// One `NavigationPath` per tab, indexed by tab tag. Re-tapping the already-active tab pops
     /// that tab's stack to its root (#135) by clearing its path — an animated pop that leaves the
@@ -226,10 +228,32 @@ struct RootTabView: View {
         .modifier(AwardCelebrationModifier())
         .modifier(StreakMomentPresenter())
         .toolbar(lookTabBar ? .hidden : .automatic, for: .tabBar)
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if lookTabBar {
-                PFInboxTabBar529(items: Self.lookTabs, selection: lookTabSelection, onCoach: { presentCoach() })
-                    .padding(.bottom, 6)
+                PFInboxTabBar529(items: Self.lookTabs, selection: lookTabSelection,
+                                 onCoach: { presentCoach() }, onMore: { showDailyMore = true },
+                                 onHealth: { showHealth($0) }, healthSelection: healthSelection)
+            }
+        }
+        .sheet(isPresented: $showDailyMore) {
+            NavigationStack {
+                List {
+                    Button("Coach") {
+                        showDailyMore = false
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 400_000_000)
+                            presentCoach()
+                        }
+                    }
+                    NavigationLink("Settings", value: MoreDestination.settings)
+                    NavigationLink("Data", value: MoreDestination.data)
+                    NavigationLink("Alarms", value: MoreDestination.alarms)
+                    NavigationLink("Rhythm", value: MoreDestination.rhythm)
+                    NavigationLink("Lab Book", value: MoreDestination.labBook)
+                }
+                .navigationTitle("More")
+                .moreDestinations()
+                .toolbar { Button("Done") { showDailyMore = false } }
             }
         }
         // #1841: the same "Hide bar when scrolling" preference Android drives its own bar with. Here the

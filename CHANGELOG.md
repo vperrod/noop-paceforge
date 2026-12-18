@@ -17,6 +17,10 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 581 (iPhone test candidate)
+
+- Direct My Day and Sleep tabs, training below the rings, dated movement and coaching updates, and one sleep assessment.
+
 ## 12.0.13 build 580 (iPhone test candidate)
 
 - Review leads with the workout result and next step when the server provides an assessment. Expand Full analysis and evidence to see the original coaching detail.
