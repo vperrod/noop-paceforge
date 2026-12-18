@@ -31,6 +31,22 @@ final class PaceForgeTodayCallTests: XCTestCase {
      "needs_you": 0, "week": []}
     """
 
+    func testDatedMovementKeepsZeroAndHistorySeparate() throws {
+        let doc = json("""
+        {"date":"2030-03-12","call":{"verdict":"Rest day"},"assessment":{"phase":"Morning",
+        "movement":{"steps":1200,"floors_up":0,"day_total_kcal":900},
+        "recent":[{"day":"2030-03-11","values":{"steps":8200}}],
+        "history":[{"decision":"Easy run","at":"08:00"}],"sleep":"Short night"}}
+        """)
+        let call = try XCTUnwrap(PFTodayCallParse.document(doc))
+        XCTAssertEqual(call.movement["floors_up"], 0)
+        XCTAssertEqual(call.movement["steps"], 1200)
+        XCTAssertNil(call.movement["day_active_kcal"])
+        XCTAssertEqual(call.recentMovement["2030-03-11"]?["steps"], 8200)
+        XCTAssertEqual(call.sleepReading, "Short night")
+        XCTAssertEqual(call.revisions, ["08:00 · Easy run"])
+    }
+
     // MARK: Parsing
 
     func testRaceDayNamesTheRaceAsToday() throws {

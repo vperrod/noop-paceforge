@@ -101,6 +101,12 @@ struct PFTodayCall: Equatable {
     var action: String?
     var evidence: String?
     var sleepReading: String?
+    var sleepDetail: String?
+    var habit: String?
+    var bedtime: String?
+    var recentMovement: [String: [String: Double]] = [:]
+    var planAvailable: Bool?
+    var bookedMinutes: [String: Int] = [:]
     var movement: [String: Double] = [:]
     var revisions: [String] = []
     var call: Call?
@@ -123,6 +129,18 @@ enum PFTodayCallParse {
         out.date = j["date"].text
         let assessment = j["assessment"]
         out.phase = assessment["phase"].text
+        out.sleepDetail = assessment["sleep_detail"].text
+        out.habit = assessment["habit"].text
+        out.bedtime = assessment["tonight"].text
+        out.planAvailable = assessment["plan_available"].bool
+        for row in assessment["scheduled"].array {
+            if let title = row["title"].text { out.bookedMinutes[title] = row["minutes"].int }
+        }
+        for row in assessment["recent"].array {
+            if let key = row["day"].text {
+                out.recentMovement[key] = row["values"].dict.compactMapValues { $0.double }
+            }
+        }
         out.action = assessment["action"].text
         out.evidence = assessment["evidence"].text
         out.sleepReading = assessment["sleep"].text

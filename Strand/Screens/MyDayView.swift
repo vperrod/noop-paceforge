@@ -90,7 +90,7 @@ struct MyDayView: View {
                 VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
                     dayNav
                     #if os(iOS)
-                    if isToday && PFAPI.isConfigured { PFDailyReading(mode: .movement) }
+                    if PFAPI.isConfigured { PFDailyReading(mode: .movement, day: Repository.localDayKey(dayStart)) }
                     #endif
                     if let underStepper { underStepper }
                     if let timeline {

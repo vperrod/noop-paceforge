@@ -241,7 +241,8 @@ private struct PFTodaySlotCard: View {
                     let item = sessions[index]
                     if item.kind == "session" && item.sessionID != info.today.sessionID {
                         let linked = plannedWorkout(for: item.sessionID)
-                        rowButton(icon: "figure.run", title: item.title, detail: item.status,
+                        let duration = info.bookedMinutes[item.title].map { String($0) + " min · " } ?? ""
+                        rowButton(icon: "figure.run", title: item.title, detail: duration + item.status,
                                   id: "pf-day-session-" + String(index), isEnabled: linked != nil) { sessionToOpen = linked }
                     }
                 }
@@ -272,7 +273,8 @@ private struct PFTodaySlotCard: View {
                       detail: info.today.detail ?? "Planned for today", id: "pf-today-session",
                       isEnabled: planned != nil) { sessionToOpen = planned }
         default:
-            rowButton(icon: "moon.zzz", title: "Rest day", detail: "Nothing scheduled. Recovery is training.", id: "pf-today-rest",
+            rowButton(icon: "moon.zzz", title: info.planAvailable == false ? "Plan unavailable" : "Rest day",
+                      detail: info.planAvailable == false ? "Refresh to check the plan." : "Nothing scheduled. Recovery is training.", id: "pf-today-rest",
                       isEnabled: false) {}
         }
     }
@@ -641,8 +643,11 @@ struct PFDailyReading: View {
 
     var body: some View {
         PFSnapshotHost(drawsChrome: false, content: { snapshot in
-            guard let info = snapshot.todayCall, info.date == (day ?? PFAPI.todayISO), !hiding.hides(.scores) else {
-                return AnyView(EmptyView())
+            guard var info = snapshot.todayCall, !hiding.hides(.scores) else { return AnyView(EmptyView()) }
+            let key = day ?? PFAPI.todayISO
+            if info.date != key {
+                guard mode == .movement, let values = info.recentMovement[key] else { return AnyView(EmptyView()) }
+                info.movement = values
             }
             return AnyView(reading(info))
         })
@@ -652,7 +657,14 @@ struct PFDailyReading: View {
         if mode == .night {
             if let sleep = info.sleepReading, !sleep.isEmpty {
                 PFCard("How you slept", icon: "moon.stars") {
-                    Text(sleep).fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(sleep)
+                        if let detail = info.sleepDetail, !detail.isEmpty {
+                            DisclosureGroup("Garmin · compared with your usual nights") { Text(detail) }
+                        }
+                        if let habit = info.habit { DisclosureGroup("Bedtime and recovery") { Text(habit) } }
+                        if let bedtime = info.bedtime { Text(bedtime).font(.subheadline) }
+                    }.fixedSize(horizontal: false, vertical: true)
                 }
             }
         } else {
@@ -680,6 +692,11 @@ struct PFDailyReading: View {
                             metric(info, "day_active_kcal", "Active kcal")
                             metric(info, "day_resting_kcal", "Resting kcal")
                             metric(info, "day_total_kcal", "Total kcal")
+                            if mode == .today {
+                                metric(info, "day_active_s", "Active min", 60)
+                                metric(info, "day_highly_active_s", "High min", 60)
+                                metric(info, "day_sedentary_s", "Sedentary min", 60)
+                            }
                         }
                     }
                 }
