@@ -271,6 +271,9 @@ struct PFResultsSheet: View {
             } else {
                 reviewDetails(results)
             }
+            if race == nil, hasDeviceCharts {
+                PFWorkoutChartsCard(loader: chartsLoader, section: .primary)
+            }
             if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
                     await model.refresh()
                     await reloadWorkoutEvidence(id)
@@ -319,7 +322,7 @@ struct PFResultsSheet: View {
                 PFMatchControl(activity: activity, sessions: currentSnapshot.sessions) { showMatch($0, of: activity) }
             }
         case .execution:
-            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .execution) }
+            if race == nil { PFWorkoutChartsCard(loader: chartsLoader, section: .execution) }
             if let id = activeActivityID, race == nil {
                 PFWorkoutRunningAnalyticsCard(activityID: id)
             }
@@ -344,7 +347,7 @@ struct PFResultsSheet: View {
             if race == nil, let explainer = detail?.runExplainer, workout.briefing == nil { PFRunExplainerCard(explainer: explainer) }
             if race == nil { PFStoryExtraCards(phase: storyLoader.phase, showsTechniqueCharts: !hasRunningDeviceChannels) }
         case .recovery:
-            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .recovery) }
+            if race == nil { PFWorkoutChartsCard(loader: chartsLoader, section: .recovery) }
             let hrr = detail?.hrr1 ?? activity?.hrr1
             let garmin = detail?.hrrGarmin ?? activity?.hrrGarmin
             if race == nil, hrr != nil || garmin != nil {
@@ -359,7 +362,7 @@ struct PFResultsSheet: View {
             }
             if let strapRow { PFStrapRecordingRow(row: strapRow) }
         case .progress:
-            if race == nil { PFWorkoutChartsCard(phase: chartsLoader.phase, section: .progress) }
+            if race == nil { PFWorkoutChartsCard(loader: chartsLoader, section: .progress) }
             if race == nil, let activity, activity.isRun, PFActivityEditRules.recordingID(activity.id) != nil {
                 PFComparableSessionsCard(activityID: activity.id)
                 if let sessionID = workout.coachSessionID { PFRepsCard(sessionID: sessionID) }

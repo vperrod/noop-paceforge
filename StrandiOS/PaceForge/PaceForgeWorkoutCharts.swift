@@ -11,6 +11,35 @@ import StrandDesign
 final class PFWorkoutChartsLoader: ObservableObject {
     @Published private(set) var phase: PFChartsPhase = .loading
     private var requestGeneration = 0
+    @Published private(set) var savingExclusion = false
+    @Published private(set) var exclusionError: String?
+    @Published private var savedExclusions: [String: Bool] = [:]
+
+    func isExcluded(_ charts: PFWorkoutCharts) -> Bool {
+        savedExclusions[charts.activityID ?? ""] ?? charts.excluded?.excluded ?? false
+    }
+
+    func toggleExclusion(_ charts: PFWorkoutCharts) async {
+        guard let id = charts.activityID, !id.isEmpty, !savingExclusion, !PFAPI.isFixture else { return }
+        let next = !isExcluded(charts)
+        savingExclusion = true
+        exclusionError = nil
+        defer { savingExclusion = false }
+        do {
+            let response = try await SelfHostedPushClient.paceForgePostReturningStatus(
+                "api/workout-exclude", body: ["activity_id": id, "excluded": next, "reason": "outlier"])
+            guard response.status == 200,
+                  let body = try JSONSerialization.jsonObject(with: response.data) as? [String: Any],
+                  body["activity_id"] as? String == id, body["excluded"] as? Bool == next else {
+                throw URLError(.badServerResponse)
+            }
+            savedExclusions[id] = next
+        } catch {
+            if case .ready(let current) = phase, current.activityID == id {
+                exclusionError = "Couldn’t update the fitness trend. Try again."
+            }
+        }
+    }
 
     func load(_ activityID: String?) async {
         requestGeneration += 1
@@ -18,6 +47,7 @@ final class PFWorkoutChartsLoader: ObservableObject {
         guard PFAPI.isConfigured else { phase = .notConfigured; return }
         guard let id = activityID?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
               let query = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { phase = .idle; return }
+        exclusionError = nil
         phase = .loading
         let fetched = await PFAPI.fetchDoc("api/workout-charts?activity_id=\(query)")
         // A cancelled fetch belongs to an id that is already stale; the newer one sets the state.
@@ -27,11 +57,11 @@ final class PFWorkoutChartsLoader: ObservableObject {
 }
 
 private enum PFChartsLook {
-    /// Garmin keeps the colour of the heart-rate trace above it; WHOOP takes the rest blue.
+    /// Use the same device order and colours as the mobile workout chart.
     static func color(_ device: PFChartDevice?) -> Color {
         switch device {
-        case .garmin?: return StrandPalette.statusCritical
-        case .whoop?: return StrandPalette.restColor
+        case .garmin?: return PFWeekColor529.teal
+        case .whoop?: return StrandPalette.textPrimary
         case nil: return StrandPalette.accent
         }
     }
@@ -72,13 +102,14 @@ enum PFChartSource: Hashable {
 enum PFWorkoutChartsSection: Equatable { case all, primary, details, execution, recovery, progress }
 
 struct PFWorkoutChartsCard: View {
-    let phase: PFChartsPhase
+    @ObservedObject var loader: PFWorkoutChartsLoader
     var section: PFWorkoutChartsSection = .all
 
     var body: some View {
-        switch phase {
+        switch loader.phase {
         case .ready(let charts):
-            PFWorkoutChartsContent(charts: charts, section: section)
+            PFWorkoutChartsContent(charts: charts, loader: loader, section: section)
+                .id(charts.activityID)
         case .failed:
             // `.unavailable` (strength, manual) draws nothing: no empty rows or notes on a workout with no charts.
             if section != .details {
@@ -95,6 +126,7 @@ struct PFWorkoutChartsCard: View {
 
 struct PFWorkoutChartsContent: View {
     let charts: PFWorkoutCharts
+    @ObservedObject var loader: PFWorkoutChartsLoader
     var section: PFWorkoutChartsSection = .all
     @State private var source: PFChartSource = .garmin
 
@@ -126,6 +158,88 @@ struct PFWorkoutChartsContent: View {
         }
     }
 
+    @State private var selectedID: String?
+    @State private var cursorMinutes: Double?
+
+    private var selected: PFChartSpan? {
+        charts.efforts.first { $0.windowID == selectedID }
+    }
+
+    private func effortTitle(_ efforts: [PFChartSpan]) -> String {
+        if efforts.contains(where: { $0.motionRep != nil }) { return "\(efforts.count) estimated efforts · WHOOP motion" }
+        if efforts.contains(where: { $0.basis == "hr_detected" }) { return "\(efforts.count) estimated efforts · Heart rate" }
+        return "Prescribed structure"
+    }
+
+    @ViewBuilder private var effortPicker: some View {
+        let efforts = charts.efforts
+        if efforts.count > 1 {
+            PFChartsLook.caption(effortTitle(efforts))
+            ViewThatFits(in: .horizontal) {
+                effortButtons(efforts)
+                ScrollView(.horizontal) { effortButtons(efforts) }
+            }
+        }
+    }
+
+    private func effortButtons(_ efforts: [PFChartSpan]) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Array(efforts.enumerated()), id: \.element.id) { index, span in
+                let duration = PFFormat.clock(span.endS - span.startS)
+                let active = span.windowID == selectedID
+                Button {
+                    selectedID = span.windowID
+                    cursorMinutes = (span.startS + span.endS) / 120
+                } label: {
+                    VStack(spacing: 2) {
+                        Text(String(index + 1)).fontWeight(.bold)
+                        Text(duration)
+                    }
+                    .font(StrandFont.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(StrandPalette.textPrimary)
+                    .fixedSize()
+                    .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                    .background(StrandPalette.surfaceOverlay, in: RoundedRectangle(cornerRadius: 4))
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(active ? PFWeekColor529.teal : PFWeekColor529.blue.opacity(0.55)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Effort \(index + 1), \(duration), \(span.timingLabel)")
+                .accessibilityAddTraits(active ? .isSelected : [])
+                .accessibilityIdentifier("pf-effort-\(index + 1)")
+            }
+        }
+    }
+
+    private func summary(_ span: PFChartSpan) -> String {
+        let values = shownDevices.compactMap { device -> String? in
+            guard let average = charts.average(for: span, device: device) else { return nil }
+            return "\(charts.deviceName(device)) \(Safe.int(average)) bpm average"
+        }
+        let time = "\(PFFormat.clock(span.startS))–\(PFFormat.clock(span.endS))"
+        return ([span.label ?? span.tag ?? "Effort", time, span.timingLabel] + values).joined(separator: " · ")
+    }
+
+    private var halves: String {
+        shownDevices.compactMap { device -> String? in
+            guard let (first, second) = charts.halfMedians(device) else { return nil }
+            return "\(charts.deviceName(device)) · median HR \(Safe.int(first)) → \(Safe.int(second)) bpm, first to second half"
+        }.joined(separator: " · ")
+    }
+
+    private func cursorReading(_ minutes: Double) -> String {
+        let seconds = minutes * 60
+        var readings = shownDevices.compactMap { device -> String? in
+            guard let value = charts.sample(at: seconds, device: device) else { return nil }
+            return "\(charts.deviceName(device)) \(Safe.int(value)) bpm"
+        }
+        if source == .both, let g = charts.sample(at: seconds, device: .garmin),
+           let w = charts.sample(at: seconds, device: .whoop) {
+            readings.append("apart \(w > g ? "+" : "")\(Safe.int(w - g))")
+        }
+        return ([PFFormat.clock(seconds)] + readings).joined(separator: " · ")
+    }
+
     private var shownDevices: [PFChartDevice] {
         switch source {
         case .garmin: return [.garmin]
@@ -138,14 +252,35 @@ struct PFWorkoutChartsContent: View {
         let devices = shownDevices
         let lines = devices.flatMap { charts.series($0) }
         let notes = devices.compactMap { charts.note($0) }
-        let windows = charts.windowSpans
-        PFCard("Heart rate by device", icon: "waveform.path.ecg") {
+        let windows = charts.chartBands
+        let title = charts.kind == "run" && charts.efforts.count > 1 ? "Your effort, rep by rep" : "The actual cardiovascular response"
+        PFCard(title) {
             VStack(alignment: .leading, spacing: 12) {
+                if let elapsed = charts.elapsedS { PFChartsLook.caption(PFFormat.clock(elapsed) + " recording") }
+                effortPicker
                 picker
-                if source == .both { legend }
+                if charts.activityID != nil {
+                    Button(loader.isExcluded(charts) ? "Excluded from fitness trend" : "Exclude from fitness trend") {
+                        Task { await loader.toggleExclusion(charts) }
+                    }
+                    .buttonStyle(.bordered)
+                    .font(StrandFont.caption.weight(.semibold))
+                    .disabled(loader.savingExclusion || PFAPI.isFixture)
+                    if let message = loader.exclusionError { PFChartsLook.caption(message) }
+                }
+                let medians = halves
+                if !medians.isEmpty { PFChartsLook.caption(medians) }
+                PFChartsLook.caption("Heart rate (bpm) · elapsed time (min:sec)")
                 if !lines.isEmpty {
                     PFHRByDeviceChart(series: lines, edges: charts.zoneEdges,
-                                      disagreement: source == .both ? charts.disagreementSpans : [], windows: windows, elapsedS: charts.elapsedS)
+                                      disagreement: source == .both ? charts.disagreementPolygons : [], windows: windows,
+                                      elapsedS: charts.elapsedS, selectedID: selectedID, cursorMinutes: $cursorMinutes)
+                    if let selected {
+                        PFChartsLook.caption(summary(selected)).accessibilityIdentifier("pf-effort-reading")
+                    }
+                    Text(cursorMinutes.map(cursorReading) ?? "Drag across the chart")
+                        .font(StrandFont.subhead).monospacedDigit()
+                        .accessibilityIdentifier("pf-effort-cursor")
                 }
                 ForEach(notes, id: \.self) { note in PFChartsLook.caption(note) }
                 if source == .both {
@@ -160,31 +295,22 @@ struct PFWorkoutChartsContent: View {
             }
         }
         .containerIdentifier("pf-charts-card")
+        .onAppear {
+            if charts.series(.garmin).isEmpty && !charts.series(.whoop).isEmpty { source = .whoop }
+        }
     }
 
     private var picker: some View {
-        SegmentedPillControl([PFChartSource.garmin, .whoop, .both], selection: $source,
-                             adaptsToAvailableWidth: true, fillsAvailableWidth: true) { value in
-            switch value {
-            case .garmin: return charts.deviceName(.garmin)
-            case .whoop: return charts.deviceName(.whoop)
-            case .both: return "Both"
-            }
+        Picker("Heart rate source", selection: $source) {
+            Text("Heart rate · Garmin").tag(PFChartSource.garmin)
+            Text("Heart rate · WHOOP").tag(PFChartSource.whoop)
+            Text("Compare Garmin and WHOOP").tag(PFChartSource.both)
         }
+        .pickerStyle(.menu)
+        .tint(StrandPalette.textPrimary)
+        .frame(minHeight: 44)
+        .background(StrandPalette.surfaceOverlay, in: RoundedRectangle(cornerRadius: 6))
         .accessibilityIdentifier("pf-charts-source")
-    }
-
-    private var legend: some View {
-        HStack(spacing: 14) {
-            ForEach(PFChartsLook.devices, id: \.rawValue) { device in
-                HStack(spacing: 6) {
-                    Circle().fill(PFChartsLook.color(device)).frame(width: 8, height: 8)
-                    Text(charts.deviceName(device))
-                        .font(StrandFont.caption)
-                        .foregroundStyle(StrandPalette.textSecondary)
-                }
-            }
-        }
     }
 }
 
@@ -195,13 +321,21 @@ struct PFWorkoutChartsContent: View {
 struct PFHRByDeviceChart: View {
     let series: [PFChartSeries]
     let edges: [PFChartZoneEdge]
-    let disagreement: [PFChartSpan]
+    let disagreement: [[PFChartPoint]]
     let windows: [PFChartSpan]
     var elapsedS: Double? = nil
+    let selectedID: String?
+    @Binding var cursorMinutes: Double?
+
+    private func fill(_ span: PFChartSpan) -> Color {
+        if let selectedID, selectedID == span.windowID { return PFWeekColor529.blue.opacity(0.38) }
+        let opacity = span.motionRep != nil ? 0.23 : (["estimated", "planned"].contains(span.basis ?? "") ? 0.08 : 0.15)
+        return sectionColor(span).opacity(opacity)
+    }
 
     private func sectionColor(_ span: PFChartSpan) -> Color {
         switch span.kind {
-        case "work", "test": return PFWeekColor529.teal
+        case "work", "test": return PFWeekColor529.blue
         case "warmup", "cooldown": return PFWeekColor529.blue
         case "round", "strength_set": return PFWeekColor529.amber
         default: return StrandPalette.textTertiary
@@ -211,29 +345,24 @@ struct PFHRByDeviceChart: View {
     var body: some View {
         let marks = PFChartMark.flatten(series)
         let values = marks.map { $0.v }
-        let lo = ((values.min() ?? 60) - 6).rounded(.down)
-        let hi = ((values.max() ?? 180) + 8).rounded(.up)
+        let lo = (((values.min() ?? 60) - 6) / 10).rounded(.down) * 10
+        let hi = max(lo + 30, (((values.max() ?? 180) + 6) / 10).rounded(.up) * 10)
+        let counts = Dictionary(grouping: marks, by: \.series).mapValues { $0.count }
+        let duration = max(1, elapsedS ?? marks.map(\.t).max() ?? 60)
         let floors = edges.filter { $0.low >= lo && $0.low <= hi }
         Chart {
             ForEach(windows) { span in
                 RectangleMark(xStart: .value("Start", span.startS / 60), xEnd: .value("End", span.endS / 60),
                               yStart: .value("Low", lo), yEnd: .value("High", hi))
-                    .foregroundStyle(sectionColor(span).opacity(span.motionRep != nil ? 0.23 : (["estimated", "planned"].contains(span.basis ?? "") ? 0.1 : 0.2)))
+                    .foregroundStyle(fill(span))
                     .accessibilityLabel(span.label ?? span.kind ?? "Workout section")
-                    .accessibilityValue(span.basis == "planned" ? "Planned timing; start unconfirmed" : span.basis == "estimated" ? "Estimated timing" : span.basis == "confirmed" ? "Athlete-confirmed timing" : "Recorded timing")
-                    .annotation(position: .overlay, alignment: .top, spacing: 2) {
-                        if let number = span.motionRep {
-                            Text(String(number))
-                                .font(.caption2.weight(.bold)).monospacedDigit()
-                                .foregroundStyle(StrandPalette.textPrimary)
-                                .lineLimit(1).minimumScaleFactor(0.65)
-                        } else if (span.endS - span.startS) / max(max(elapsedS ?? 0, marks.map(\.t).max() ?? 1), 1) >= 0.04,
-                           let label = span.label {
-                            Text((["estimated", "planned"].contains(span.basis ?? "") ? "≈ " : "") + label)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(StrandPalette.textPrimary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
+                    .accessibilityValue(span.timingLabel)
+                    .annotation(position: .top, spacing: 2) {
+                        if let tag = span.tag,
+                           (span.endS - span.startS) * 308 / duration >= (span.motionRep != nil ? 14 : (span.kind == "work" ? 27 : 32)) {
+                            Text(tag).font(.caption2.weight(.semibold))
+                                .foregroundStyle(PFWeekColor529.teal)
+                                .fixedSize()
                         }
                     }
                 if ["estimated", "planned"].contains(span.basis ?? "") {
@@ -242,11 +371,6 @@ struct PFHRByDeviceChart: View {
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 2]))
                 }
             }
-            ForEach(disagreement) { span in
-                RectangleMark(xStart: .value("From", span.startS / 60), xEnd: .value("To", span.endS / 60),
-                              yStart: .value("Low", lo), yEnd: .value("High", hi))
-                    .foregroundStyle(StrandPalette.statusWarning.opacity(0.16))
-            }
             ForEach(marks) { mark in
                 LineMark(x: .value("Minutes", mark.t / 60), y: .value("Heart rate", mark.v), series: .value("Stretch", mark.series))
                     .foregroundStyle(PFChartsLook.color(mark.device))
@@ -254,10 +378,15 @@ struct PFHRByDeviceChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 2))
             }
             // A stretch with one reading has no line to draw; show it as a dot so the reading is not lost.
-            ForEach(marks.filter { lone in marks.filter { $0.series == lone.series }.count == 1 }) { mark in
+            ForEach(marks.filter { counts[$0.series] == 1 }) { mark in
                 PointMark(x: .value("Minutes", mark.t / 60), y: .value("Heart rate", mark.v))
                     .foregroundStyle(PFChartsLook.color(mark.device))
                     .symbolSize(18)
+            }
+            if let cursorMinutes {
+                RuleMark(x: .value("Time", cursorMinutes))
+                    .foregroundStyle(StrandPalette.textSecondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1))
             }
             ForEach(floors) { edge in
                 RuleMark(y: .value("Zone", edge.low))
@@ -266,8 +395,36 @@ struct PFHRByDeviceChart: View {
             }
         }
         .chartYScale(domain: lo...hi)
-        .chartXScale(domain: 0...max(((elapsedS.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }) ?? marks.map(\.t).max() ?? 60) / 60, 1))
-        .pfChartMinutesAxis()
+        .chartXScale(domain: 0...(duration / 60))
+        .chartBackground { proxy in
+            GeometryReader { geo in
+                if let anchor = proxy.plotFrame {
+                    let rect = geo[anchor]
+                    Path { path in
+                        for polygon in disagreement {
+                            for (i, point) in polygon.enumerated() {
+                                guard let x = proxy.position(forX: point.t / 60),
+                                      let y = proxy.position(forY: point.v) else { continue }
+                                let position = CGPoint(x: rect.minX + x, y: rect.minY + y)
+                                if i == 0 { path.move(to: position) } else { path.addLine(to: position) }
+                            }
+                            path.closeSubpath()
+                        }
+                    }
+                    .fill(StrandPalette.statusCritical.opacity(0.3))
+                    .allowsHitTesting(false)
+                }
+            }
+        }
+        .chartXSelection(value: $cursorMinutes)
+        .chartXAxis {
+            AxisMarks(values: PFWorkoutCharts.timeTicks(duration).map { $0 / 60 }) { value in
+                AxisValueLabel {
+                    if let minutes = value.as(Double.self) { Text(PFFormat.clock(minutes * 60)) }
+                }
+                .foregroundStyle(StrandPalette.textSecondary)
+            }
+        }
         .chartYAxis {
             AxisMarks(position: .leading) { _ in
                 AxisGridLine().foregroundStyle(StrandPalette.hairline)
@@ -282,7 +439,8 @@ struct PFHRByDeviceChart: View {
                 .foregroundStyle(StrandPalette.textTertiary)
             }
         }
-        .frame(height: 210)
+        .padding(.top, 16)
+        .frame(height: 240)
         .accessibilityIdentifier("pf-charts-hr-chart")
     }
 }

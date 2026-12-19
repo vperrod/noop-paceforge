@@ -50,6 +50,29 @@ struct PFChartMark: Identifiable {
 
 struct PFChartSpan: Identifiable {
     var motionRep: Int? = nil
+    var windowID: String? = nil
+    var rep: Int? = nil
+    var tag: String? {
+        switch kind {
+        case "work":
+            if let motionRep { return String(motionRep) }
+            return rep.map { "W\($0)" } ?? "Work"
+        case "warmup": return "WU"
+        case "cooldown": return "CD"
+        default: return nil
+        }
+    }
+
+    var timingLabel: String {
+        switch basis {
+        case "hr_detected": return "Estimated from heart rate"
+        case "estimated": return motionRep == nil ? "Estimated timing" : "Estimated from WHOOP motion"
+        case "planned": return "Prescribed timing"
+        case "confirmed": return "Athlete-confirmed timing"
+        default: return "Recorded timing"
+        }
+    }
+
     let id: Int
     let startS: Double
     let endS: Double
@@ -217,7 +240,7 @@ struct PFWorkoutCharts: Decodable {
         let whoop: BlockHeartRate?
 
         var title: String { label ?? id ?? kind ?? "Block" }
-        var isEstimated: Bool { estimated == true || basis == "estimated" }
+        var isEstimated: Bool { estimated == true || basis == "estimated" || basis == "hr_detected" }
 
         func heartRate(_ device: PFChartDevice) -> BlockHeartRate? {
             switch device {
@@ -245,7 +268,7 @@ struct PFWorkoutCharts: Decodable {
         let garmin: DipHeartRate?
         let whoop: DipHeartRate?
 
-        var isEstimated: Bool { estimated == true || basis == "estimated" }
+        var isEstimated: Bool { estimated == true || basis == "estimated" || basis == "hr_detected" }
 
         func heartRate(_ device: PFChartDevice) -> DipHeartRate? {
             switch device {
@@ -364,6 +387,15 @@ struct PFWorkoutCharts: Decodable {
     }
 
     let available: Bool?
+    struct Exclusion: Decodable {
+        let excluded: Bool?
+        init(from decoder: Decoder) throws {
+            let value = try decoder.singleValueContainer()
+            struct Entry: Decodable { let excluded: Bool? }
+            excluded = (try? value.decode(Bool.self)) ?? (try? value.decode(Entry.self))?.excluded
+        }
+    }
+    let excluded: Exclusion?
     let activityID: String?
     let elapsedS: Double?
     let revision: String?
@@ -384,7 +416,7 @@ struct PFWorkoutCharts: Decodable {
     let missing: [Missing?]?
 
     enum CodingKeys: String, CodingKey {
-        case available, kind, devices, hr, zones, disagreement, windows, blocks, dips, run, bike, erg, performance, missing, revision
+        case available, excluded, kind, devices, hr, zones, disagreement, windows, blocks, dips, run, bike, erg, performance, missing, revision
         case activityID = "activity_id"
         case referenceWindows = "reference_windows"
         case elapsedS = "elapsed_s"
@@ -473,20 +505,114 @@ struct PFWorkoutCharts: Decodable {
     }
 
     /// Planned reference timing is a fallback, never evidence of performed work.
-    /// Work windows with their declared source; rests stay unshaded.
-    var windowSpans: [PFChartSpan] {
+    var chartBands: [PFChartSpan] {
         displayedWindows.enumerated().compactMap { index, window in
-            guard let window, ["confirmed", "recorded", "estimated", "planned"].contains(window.basis ?? ""), window.kind != "rest",
+            guard let window, ["confirmed", "recorded", "estimated", "planned", "hr_detected"].contains(window.basis ?? ""),
                   let start = window.startS, let end = window.endS, start.isFinite, end.isFinite, end > start else { return nil }
             let clippedStart = max(0, start)
             let clippedEnd = elapsedS.flatMap { $0.isFinite && $0 > 0 ? min(end, $0) : nil } ?? end
             guard clippedEnd > clippedStart else { return nil }
             let number = window.source == "whoop_motion" && (window.rep ?? 0) > 0 ? window.rep : nil
-            return PFChartSpan(motionRep: number, id: index, startS: clippedStart, endS: clippedEnd, kind: window.kind, label: window.label, basis: window.basis)
+            return PFChartSpan(motionRep: number, windowID: window.id, rep: window.rep, id: index, startS: clippedStart, endS: clippedEnd, kind: window.kind, label: window.label, basis: window.basis)
         }
     }
 
+    var windowSpans: [PFChartSpan] { chartBands.filter { $0.kind != "rest" } }
+
+    /// The chip and the chart share an ID. A plan-only reference must never get a measured HR.
+    var efforts: [PFChartSpan] {
+        guard windows?.isEmpty == false else { return [] }
+        return windowSpans.filter { $0.kind == "work" && $0.windowID?.isEmpty == false }
+    }
+
+    func average(for span: PFChartSpan, device: PFChartDevice) -> Double? {
+        guard let id = span.windowID, span.basis != "planned",
+              let block = (blocks ?? []).compactMap({ $0 }).first(where: { $0.id == id && $0.kind == "work" })
+        else { return nil }
+        return block.heartRate(device)?.avg
+    }
+
+    static func timeTicks(_ seconds: Double) -> [Double] {
+        guard seconds.isFinite, seconds > 0 else { return [0] }
+        let steps: [Double] = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
+        let step = steps.first { $0 >= seconds / 4 } ?? ceil(seconds / 3)
+        var ticks: [Double] = [0]
+        var t = step
+        while t < seconds - step / 2 {
+            ticks.append(t)
+            t += step
+        }
+        return ticks + [seconds]
+    }
+
+    private func nearest(_ seconds: Double, trace: HeartRate) -> Double? {
+        guard let pairs = trace.samples, !pairs.isEmpty, let gap = trace.gapS, seconds.isFinite,
+              !(trace.gaps ?? []).contains(where: { $0.count >= 2 && $0[0] < seconds && seconds < $0[1] }) else { return nil }
+        var lo = 0
+        var hi = pairs.count - 1
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            guard let pair = pairs[mid], !pair.isEmpty, let t = pair[0] else { return nil }
+            if t < seconds { lo = mid + 1 } else { hi = mid }
+        }
+        var best: Double?
+        var distance = Double.infinity
+        for index in max(0, lo - 1)...lo {
+            guard let pair = pairs[index], pair.count >= 2, let t = pair[0], let value = pair[1] else { continue }
+            let delta = abs(t - seconds)
+            if delta < distance && delta <= gap / 2 { best = value; distance = delta }
+        }
+        return best
+    }
+
+    func sample(at seconds: Double, device: PFChartDevice) -> Double? {
+        guard let trace = heartRate(device) else { return nil }
+        return nearest(seconds, trace: trace)
+    }
+
+    /// Keep disagreement shading between matching samples only. Split at device gaps.
+    var disagreementPolygons: [[PFChartPoint]] {
+        guard let garmin = hr?.garmin, let whoop = hr?.whoop, whoopPending != true else { return [] }
+        let segments = PFChartSegments.split(samples: PFChartSegments.points(whoop.samples),
+                                             gap: whoop.gapS, recordedGaps: whoop.gaps ?? [])
+        var polygons: [[PFChartPoint]] = []
+        for region in disagreementSpans {
+            for segment in segments {
+                var upper: [PFChartPoint] = []
+                var lower: [PFChartPoint] = []
+                func finish() {
+                    if upper.count > 1 { polygons.append(upper + Array(lower.reversed())) }
+                    upper.removeAll()
+                    lower.removeAll()
+                }
+                for point in segment where point.t >= region.startS && point.t <= region.endS {
+                    guard let paired = nearest(point.t, trace: garmin) else { finish(); continue }
+                    upper.append(point)
+                    lower.append(PFChartPoint(t: point.t, v: paired))
+                }
+                finish()
+            }
+        }
+        return polygons
+    }
+
+    func halfMedians(_ device: PFChartDevice) -> (Double, Double)? {
+        guard let elapsedS, elapsedS > 0 else { return nil }
+        let points = PFChartSegments.points(heartRate(device)?.samples)
+        func median(_ values: [Double]) -> Double? {
+            guard values.count >= 2 else { return nil }
+            let sorted = values.sorted()
+            return (sorted[values.count / 2] + sorted[(values.count - 1) / 2]) / 2
+        }
+        guard let first = median(points.filter { $0.t < elapsedS / 2 }.map(\.v)),
+              let second = median(points.filter { $0.t >= elapsedS / 2 }.map(\.v)) else { return nil }
+        return (first, second)
+    }
+
     var windowBasisCaption: String? {
+        if windowSpans.contains(where: { $0.basis == "hr_detected" }) {
+            return "Heart rate changes suggest these effort and rest periods. They cannot confirm completed reps."
+        }
         let count = windowSpans.compactMap { $0.motionRep }.count
         if count > 0 {
             return "\(count) numbered efforts estimated from WHOOP wrist movement. Each band may include rest. Movement alone cannot confirm pace or power."

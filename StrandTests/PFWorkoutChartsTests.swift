@@ -33,15 +33,62 @@ final class PFWorkoutChartsTests: XCTestCase {
         times.map { PFChartPoint(t: $0, v: 100) }
     }
 
+    func testIntervalAxisAndComparisonStopAtRecordingGaps() throws {
+        XCTAssertEqual(PFWorkoutCharts.timeTicks(1096), [0, 300, 600, 900, 1096])
+        XCTAssertEqual(PFWorkoutCharts.timeTicks(0), [0])
+        let data = Data(#"""
+        {"available":true,"elapsed_s":40,"excluded":false,
+         "hr":{"garmin":{"gap_s":10,"gaps":[[5,35]],"samples":[[0,100],[5,110],[35,120],[40,130]]},
+               "whoop":{"gap_s":15,"samples":[[0,120],[5,130],[15,135],[25,137],[35,140],[40,150]]}},
+         "disagreement":{"regions":[{"start_s":0,"end_s":40}]}}
+        """#.utf8)
+        let chart = try XCTUnwrap(PFWorkoutCharts.parse(data))
+        XCTAssertEqual(chart.excluded?.excluded, false)
+        XCTAssertEqual(chart.disagreementPolygons.count, 2)
+        XCTAssertEqual(chart.disagreementPolygons.first?.map(\.t), [0, 5, 5, 0])
+        XCTAssertEqual(chart.disagreementPolygons.last?.map(\.t), [35, 40, 40, 35])
+        XCTAssertNil(chart.sample(at: 6, device: .garmin))
+    }
+
+    func testDetectedWorkAndRestUseMeasuredWindowsAndDeviceIDs() throws {
+        let data = Data(#"""
+        {"available":true,"elapsed_s":245,"kind":"ski","excluded":{"excluded":true},
+         "hr":{"garmin":{"samples":[[0,101],[5,111],[240,123],[245,129]],"gap_s":10}},
+         "windows":[
+           {"id":"a","kind":"work","start_s":0,"end_s":90,"rep":1,"basis":"hr_detected"},
+           {"id":"r","kind":"rest","start_s":90,"end_s":150,"basis":"hr_detected"},
+           {"id":"b","kind":"work","start_s":150,"end_s":255,"rep":2,"basis":"hr_detected"}],
+         "blocks":[{"id":"b","kind":"work","garmin":{"avg":126},"whoop":{"avg":135}},
+                   {"id":"a","kind":"work","garmin":{"avg":106}}],
+         "reference_windows":[{"id":"plan","kind":"work","basis":"planned","start_s":0,"end_s":120}]}
+        """#.utf8)
+        let chart = try XCTUnwrap(PFWorkoutCharts.parse(data))
+        XCTAssertEqual(chart.chartBands.map(\.kind), ["work", "rest", "work"])
+        XCTAssertEqual(chart.efforts.map(\.tag), ["W1", "W2"])
+        XCTAssertEqual(chart.efforts.map { $0.endS - $0.startS }, [90, 95])
+        let first = try XCTUnwrap(chart.efforts.first)
+        let last = try XCTUnwrap(chart.efforts.last)
+        XCTAssertEqual(first.timingLabel, "Estimated from heart rate")
+        XCTAssertNil(chart.average(for: first, device: .whoop))
+        XCTAssertEqual(chart.average(for: last, device: .garmin), 126)
+        XCTAssertEqual(chart.average(for: last, device: .whoop), 135)
+        XCTAssertEqual(chart.halfMedians(.garmin)?.0, 106)
+        XCTAssertEqual(chart.halfMedians(.garmin)?.1, 126)
+        XCTAssertNil(chart.sample(at: 120, device: .garmin))
+        XCTAssertEqual(chart.sample(at: 240, device: .garmin), 123)
+        XCTAssertEqual(chart.excluded?.excluded, true)
+    }
+
     func testShortMotionRepsKeepTheirNumbersAndSource() throws {
         for kind in ["ski", "row"] {
             let windows: [[String: Any]] = (1...12).map { rep in
-                ["kind": "work", "basis": "estimated", "source": "whoop_motion", "rep": rep,
+                ["id": "effort-\(rep)", "kind": "work", "basis": "estimated", "source": "whoop_motion", "rep": rep,
                  "start_s": rep * 100, "end_s": rep * 100 + 30]
             }
             let doc: [String: Any] = ["available": true, "kind": kind, "elapsed_s": 1500, "windows": windows]
             let data = try JSONSerialization.data(withJSONObject: doc)
             let result = try XCTUnwrap(PFWorkoutCharts.parse(data))
+            XCTAssertEqual(result.efforts.compactMap(\.tag), (1...12).map { String($0) })
             XCTAssertEqual(result.windowSpans.compactMap { $0.motionRep }, Array(1...12))
             XCTAssertTrue(result.windowBasisCaption?.contains("WHOOP") == true)
         }

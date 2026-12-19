@@ -19,6 +19,25 @@ final class WorkoutStoryUITests: XCTestCase {
                    "whoop": ["samples": [[0, 102], [10, 112], [20, 107]], "gap_s": 30]],
             "blocks": [["id": "Synthetic-block", "label": "Synthetic original chart block", "basis": "estimated", "estimated": true,
                         "garmin": ["avg": 105, "peak": 110]]]]
+        if chartVariant == "detected-efforts" {
+            charts["kind"] = "ski"
+            charts["elapsed_s"] = 480
+            var spans: [[String: Any]] = []
+            for n in 1...4 {
+                let t = (n - 1) * 120
+                let work: [String: Any] = ["id": "effort-\(n)", "kind": "work", "rep": n, "label": "Block \(n)",
+                    "basis": "hr_detected", "start_s": t, "end_s": t + 90,
+                    "garmin": ["avg": 110 + n], "whoop": ["avg": 130 + n]]
+                spans.append(work)
+                if n < 4 {
+                    spans.append(["id": "rest-\(n)", "kind": "rest", "basis": "hr_detected", "start_s": t + 90, "end_s": t + 120])
+                }
+            }
+            charts["windows"] = spans
+            charts["blocks"] = spans
+            charts["hr"] = ["garmin": ["samples": (0...48).map { [$0 * 10, 110 + $0 % 12] }, "gap_s": 15],
+                            "whoop": ["samples": (0...48).map { [$0 * 10, 130 + $0 % 12] }, "gap_s": 15]]
+        }
         if chartVariant == "review-assessment" {
             let key = "api/workout-story?activity_id=9000000001"
             var story = try XCTUnwrap(files[key] as? [String: Any])
@@ -234,9 +253,9 @@ final class WorkoutStoryUITests: XCTestCase {
         let source = app.element("pf-charts-source")
         XCTAssertTrue(source.waitForExistence(timeout: 20))
         XCTAssertTrue(reveal(source, in: app))
-        let both = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "pf-charts-source", "Both")).firstMatch
+        source.tap()
+        let both = app.buttons["Compare Garmin and WHOOP"].firstMatch
         XCTAssertTrue(both.waitForExistence(timeout: 10))
-        XCTAssertTrue(reveal(both, in: app))
         both.tap()
         let note = app.staticTexts["A gap between the two is a disagreement, not proof either device is wrong."]
         XCTAssertTrue(reveal(note, in: app))
@@ -278,11 +297,38 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertFalse(app.element("pf-charts-progress").exists, "Empty history must not leave a placeholder card.")
         XCTAssertFalse(app.element("pf-charts-zones").exists, "WHOOP-only zones must not leave an empty Garmin card.")
         XCTAssertTrue(app.element("pf-zones").exists, "Legacy Garmin zones remain available when only WHOOP replacement zones exist.")
-        let whoop = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "pf-charts-source", "WHOOP")).firstMatch
-        XCTAssertTrue(reveal(whoop, in: app))
-        whoop.tap()
+        let source = app.element("pf-charts-source")
+        for _ in 0..<8 where !source.isHittable { app.swipeDown() }
+        source.tap()
+        app.buttons["Heart rate · WHOOP"].firstMatch.tap()
         XCTAssertTrue(reveal(app.element("pf-charts-zones-whoop"), in: app))
         attach(app, "Missing optional sections stay absent, WHOOP zones available, synthetic")
+    }
+
+    func testDetectedEffortsOnReviewAndExecution() throws {
+        let app = try launch(chartVariant: "detected-efforts")
+        openResults(of: "s-mon", in: app)
+        for tab in ["review", "execution"] {
+            if tab == "execution" {
+                let execution = app.element("workout-tab-execution")
+                for _ in 0..<12 where !execution.isHittable { app.swipeDown() }
+                execution.tap()
+            }
+            XCTAssertTrue(reveal(app.element("pf-effort-1"), in: app))
+            let source = app.element("pf-charts-source")
+            XCTAssertTrue(reveal(source, in: app))
+            source.tap()
+            app.buttons["Compare Garmin and WHOOP"].firstMatch.tap()
+            for n in 1...4 {
+                app.element("pf-effort-\(n)").tap()
+                let label = app.element("pf-effort-reading").label
+                XCTAssertTrue(label.contains("Block \(n)"))
+                XCTAssertTrue(label.contains("Garmin \(110 + n) bpm"))
+                XCTAssertTrue(label.contains("WHOOP \(130 + n) bpm"))
+                XCTAssertTrue(label.contains("Estimated from heart rate"))
+            }
+            attach(app, "Detected intervals on \(tab)")
+        }
     }
 
     func testCompactZonesAndOneHeartRateView() throws {

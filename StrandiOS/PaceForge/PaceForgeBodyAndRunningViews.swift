@@ -605,15 +605,12 @@ struct PFWorkoutRunningAnalyticsDoc: Decodable {
         }
     }
     let analytics: AnalyticsBlock?
-    let excluded: Bool?
 }
 
 struct PFWorkoutRunningAnalyticsCard: View {
     let activityID: String
     var compactSummaryOnly: Bool = false
     @State private var doc: PFWorkoutRunningAnalyticsDoc?
-    @State private var isExcluded = false
-    @State private var isToggling = false
 
     private func loadBarRow(_ label: String, value: Double, maxVal: Double = 100, color: Color, suffix: String = "/100") -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -677,7 +674,6 @@ struct PFWorkoutRunningAnalyticsCard: View {
                 let res = await PFAPI.fetchDoc("api/workout-charts?activity_id=\(q)")
                 if let data = res.data, let parsed = try? JSONDecoder().decode(PFWorkoutRunningAnalyticsDoc.self, from: data) {
                     doc = parsed
-                    isExcluded = parsed.excluded ?? false
                 }
             }
             if let a = doc?.analytics, (a.steadyBlock != nil || a.gap != nil || !a.bestSegments.isEmpty || a.mechanicalLoad?.available == true || a.fitFirstbeat?.available == true || a.executionVsPlan?.available == true) {
@@ -796,36 +792,12 @@ struct PFWorkoutRunningAnalyticsCard: View {
                                 }
                             }
 
-                            Divider().overlay(StrandPalette.hairline)
-
-                            Toggle(isOn: Binding(
-                                get: { isExcluded },
-                                set: { newVal in
-                                    isExcluded = newVal
-                                    Task { await toggleExclude(newVal) }
-                                }
-                            )) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Exclude from fitness trend").font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textPrimary)
-                                    Text("Keeps noisy/compromised sessions out of aerobic trend curves").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-                                }
-                            }
-                            .disabled(isToggling)
                         }
                     }
                 }
                 .accessibilityIdentifier("pf-workout-running-analytics")
             }
         }
-    }
-
-    private func toggleExclude(_ excluded: Bool) async {
-        isToggling = true
-        defer { isToggling = false }
-        _ = try? await SelfHostedPushClient.paceForgePostReturningStatus(
-            "api/workout-exclude",
-            body: ["activity_id": activityID, "excluded": excluded]
-        )
     }
 
     private func fmtPaceSec(_ sec: Double) -> String {

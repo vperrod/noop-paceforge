@@ -14,6 +14,7 @@ struct PFSessionSheet529: View {
     @StateObject private var store: PFDocStore529<PFPlanWeekDoc>
     @ObservedObject private var model = PFUnified.model
     @State private var results: PFResultsTarget529?
+    @State private var checkedInitialRecording = false
     @State private var swap: PFSwapTarget529?
     @State private var describeTarget: PFDescribeTarget529?
     @State private var execution: PFSessionExecution543?
@@ -103,6 +104,14 @@ struct PFSessionSheet529: View {
             noteDraft = UserDefaults.standard.string(forKey: noteKey) ?? ""
             await store.refreshIfStale()
             await model.refreshIfStale()
+            // Session deep links can bypass the week row. Present the same finished
+            // recording once. Closing it returns to notes without reopening on refresh.
+            if !Task.isCancelled, !checkedInitialRecording, let found {
+                checkedInitialRecording = true
+                if let id = PFPlanRow543.resultsActivityID(found.item) {
+                    results = PFResultsTarget529(id: id, title: found.item.title, date: found.day.date)
+                }
+            }
             await loadExtras()
         }
         .onChange(of: noteDraft) { _, value in
