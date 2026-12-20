@@ -59,6 +59,43 @@ struct PFWorkoutStory {
         let text: String
     }
 
+    struct WorkoutSummary {
+        let title: String
+        let rows: [ReviewSection]
+        let note: String?
+        let sections: [ReviewSection]
+        let verdict: [ReviewSection]
+        let next: [ReviewSection]
+        let highlights: [ReviewSection]
+        let durations: [Double]
+        let reported: Int?
+        let planned: Int?
+
+        init?(_ value: PFJ) {
+            func entries(_ field: String) -> [ReviewSection] {
+                value[field].array.compactMap { row in
+                    guard let heading = row["heading"].text, !heading.isEmpty,
+                          let text = row["text"].text, !text.isEmpty else { return nil }
+                    return ReviewSection(heading: heading, text: text)
+                }
+            }
+            guard let title = value["title"].text, !title.isEmpty else { return nil }
+            let rows = entries("rows")
+            guard !rows.isEmpty else { return nil }
+            self.title = title
+            self.rows = rows
+            note = value["note"].text
+            sections = entries("sections")
+            verdict = entries("verdict")
+            next = entries("next")
+            highlights = entries("highlights")
+            let times = value["durations"].array.compactMap(\.double)
+            durations = (2...3).contains(times.count) && times.allSatisfy { $0.isFinite && $0 > 0 } ? times : []
+            reported = value["efforts"]["reported"].int
+            planned = value["efforts"]["planned"].int
+        }
+    }
+
     struct Review {
         let verdict: String?
         let good: String?
@@ -104,6 +141,7 @@ struct PFWorkoutStory {
     let strengthLog: [LogLine]
     /// The written reading of the measured pieces, when the server has one.
     let reading: String?
+    var workoutSummary: WorkoutSummary? = nil
     var reviewAssessment: [ReviewSection] = []
     var coaching: PFWorkoutCoachAssessment? = nil
     var coachingStatus: String? = nil
@@ -187,6 +225,7 @@ struct PFWorkoutStory {
                 return LogLine(name: name, detail: row["detail"].text)
             },
             reading: j["reading"]["text"].text,
+            workoutSummary: WorkoutSummary(j["workout_summary"]),
             reviewAssessment: j["review_assessment"].array.compactMap { row -> ReviewSection? in
                 guard let heading = row["heading"].text, !heading.isEmpty,
                       let text = row["text"].text, !text.isEmpty else { return nil }
@@ -1122,7 +1161,6 @@ struct PFStoryLogCard: View {
 /// one when it could not be fetched; nothing for any other state without a story (not set up, not available, no recording).
 struct PFStoryMainCards: View {
     let phase: PFStoryPhase
-    var showsHeartRate = true
     let onCorrection: (String) async -> Void
     @State private var showingCorrection = false
     @State private var showingPrescription = false
@@ -1144,7 +1182,6 @@ struct PFStoryMainCards: View {
                 PFCard("Workout reading", icon: "text.alignleft") { PFParagraph(reading) }
                     .containerIdentifier("pf-story-reading")
             }
-            PFStoryWorkoutCard(story: story, showsHeartRate: showsHeartRate)
             if let correction = story.correction {
                 Button { showingCorrection = true } label: { Label("Correct workout", systemImage: "square.and.pencil") }
                     .accessibilityIdentifier("pf-workout-correction")

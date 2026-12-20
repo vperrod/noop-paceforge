@@ -91,7 +91,7 @@ struct PFCard: View {
         self.init(plainTitle: title, icon: icon, info: info, bare: bare, content: { AnyView(content()) })
     }
 
-    /// The look's card: a 12 pt tile on the dark gradient, a small caps title, content below. Every PaceForge
+    /// The shared card uses the theme radius on the dark gradient, a small caps title, content below. Every PaceForge
     /// screen builds on it, so this is the one place its card style lives.
     var body: some View {
         if bare {

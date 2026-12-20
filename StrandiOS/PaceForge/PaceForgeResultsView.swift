@@ -99,32 +99,37 @@ struct PFResultsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if workout.matchedActivityIds.count > 1 { recordingSelector }
-                    // A race has its own result card; the recording's own name and sport would only contradict it.
-                    if results?.detail?.race == nil {
-                        PFResultsHeader(workout: workout, activity: activity, weather: results?.detail?.weather)
-                    }
-                    if let results {
-                        content(results)
-                    } else {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text("Loading session results")
-                                .font(StrandFont.subhead)
-                                .foregroundStyle(StrandPalette.textSecondary)
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if workout.matchedActivityIds.count > 1 { recordingSelector }
+                        // A race has its own result card; the recording's own name and sport would only contradict it.
+                        if results?.detail?.race == nil {
+                            PFResultsHeader(workout: workout, activity: activity, weather: results?.detail?.weather)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 80)
+                        if let results {
+                            content(results)
+                        } else {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text("Loading session results")
+                                    .font(StrandFont.subhead)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 80)
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .containerIdentifier("pf-results-sheet")
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .containerIdentifier("pf-results-sheet")
-            }
-            .refreshable {
-                await model.refresh()
-                if let id = activeActivityID { await reloadWorkoutEvidence(id) }
+                .refreshable {
+                    await model.refresh()
+                    if let id = activeActivityID { await reloadWorkoutEvidence(id) }
+                }
+                .onChange(of: workoutTab) { _, _ in
+                    reader.scrollTo("workout-tabs", anchor: .top)
+                }
             }
             .background(StrandPalette.surfaceBase.ignoresSafeArea())
             .navigationTitle(workout.name ?? "Session")
@@ -207,36 +212,47 @@ struct PFResultsSheet: View {
         }
     }
 
-    @ViewBuilder private func content(_ results: PFSessionResults) -> some View {
-        let detail = results.detail
-        // A race recording (the server stamps `race` on its detail) gets the race layout; the run blocks below are gated on it.
-        let race = detail?.race
-        if let race {
-            PFRaceResultCard(race: race, weather: detail?.weather)
-            PFRaceLossesCard(race: race)
-            PFRaceSegmentsCard(race: race)
-        }
-        // The key numbers lead (Victor 2026-12-07): time, heart rate, calories and training effect before any text or chart. Then the
-        // verdict (its review collapsed) and the one full view of the workout: what went well, the heart-rate trace with every asked
-        // piece laid on it, the device charts, then running technique and the strength log.
-        if let activity { PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race) }
-        SectionChips(options: PFWorkoutDetailTab.allCases, selection: $workoutTab, idPrefix: "workout-tab",
-                     id: { $0.rawValue }, title: { $0.title })
-        switch workoutTab {
-        case .review:
-            if let pairs = storyLoader.story?.racePairs, pairs.count == 8,
-               recordingQuestions.isEmpty {
-                PFCard("Eight runs and stations", icon: "flag.checkered") {
-                    DisclosureGroup("Run-by-run comparison") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("These are lap times. Course layout can affect the comparison.")
-                            ForEach(Array(pairs.enumerated()), id: \.offset) { _, line in
-                                Text(reviewHiding.text(line)).fixedSize(horizontal: false, vertical: true)
-                            }
+    private var workoutTabs: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(PFWorkoutDetailTab.allCases) { tab in
+                        let selected = workoutTab == tab
+                        Button { workoutTab = tab } label: {
+                            Text(tab.title)
+                                .font(StrandFont.subhead.weight(selected ? .bold : .medium))
+                                .foregroundStyle(selected ? StrandPalette.textPrimary : StrandPalette.textSecondary)
+                                .frame(minHeight: 44)
+                                .overlay(alignment: .bottom) {
+                                    if selected { Capsule().fill(StrandPalette.accent).frame(height: 2) }
+                                }
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("workout-tab-\(tab.rawValue)")
+                        .id(tab)
                     }
                 }
             }
+            .onChange(of: workoutTab) { _, selected in reader.scrollTo(selected, anchor: .center) }
+        }
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    @ViewBuilder private func content(_ results: PFSessionResults) -> some View {
+        let detail = results.detail
+        let race = detail?.race
+        workoutTabs.id("workout-tabs")
+        switch workoutTab {
+        case .review:
+            if let race { PFRaceResultCard(race: race, weather: detail?.weather) }
+            let waiting = !recordingQuestions.isEmpty || storyLoader.story?.coachingStatus == "awaiting_answers"
+                || model.savingWorkoutQuestions.contains(activeActivityID ?? "")
+            let outcome = waiting ? nil : storyLoader.story?.workoutSummary
+            if let activity {
+                PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race, highlights: outcome?.highlights ?? [])
+            }
+            if let outcome { PFWorkoutOutcome(summary: outcome) }
             if !recordingQuestions.isEmpty {
                 PFNeedsYouCard(items: recordingQuestions)
                     .accessibilityIdentifier("pf-review-questions")
@@ -244,47 +260,29 @@ struct PFResultsSheet: View {
                 Label(saved, systemImage: "checkmark.circle")
                     .accessibilityIdentifier("pf-review-answer-confirmed")
             }
-            if !recordingQuestions.isEmpty || model.savingWorkoutQuestions.contains(activeActivityID ?? "") {
+            if waiting {
                 Text("The coach is waiting for your input. You can still explore the recorded session.")
                     .fixedSize(horizontal: false, vertical: true)
-            } else if let story = storyLoader.story, !story.reviewAssessment.isEmpty {
-                PFCard("Coach assessment", icon: "sparkles") {
-                    VStack(alignment: .leading, spacing: 14) {
-                        ForEach(Array(story.reviewAssessment.enumerated()), id: \.offset) { index, section in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(section.heading)
-                                    .font(StrandFont.subhead.weight(.semibold))
-                                    .foregroundStyle(PFWeekColor529.blue)
-                                    .accessibilityAddTraits(.isHeader)
-                                Text(reviewHiding.text(section.text))
-                                    .font(index == 0 ? StrandFont.body.weight(.semibold) : StrandFont.body)
-                                    .foregroundStyle(StrandPalette.textPrimary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .accessibilityIdentifier("pf-review-section-\(index)")
-                            }
-                        }
-                        DisclosureGroup("Full analysis and evidence") { reviewDetails(results) }
-                            .accessibilityIdentifier("pf-review-details")
-                    }
+            } else if let story = storyLoader.story, !story.reviewAssessment.isEmpty || story.workoutSummary?.verdict.isEmpty == false {
+                PFWorkoutDebrief(story: story) {
+                    reviewDetails(results)
                 }
                 .id(activeActivityID)
             } else {
                 reviewDetails(results)
             }
-            if race == nil, hasDeviceCharts {
-                PFWorkoutChartsCard(loader: chartsLoader, section: .primary)
+            Button { workoutTab = .execution } label: {
+                Label("Inspect execution", systemImage: "chart.xyaxis.line")
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
-            if race == nil { PFStoryMainCards(phase: storyLoader.phase, showsHeartRate: !hasDeviceCharts) { id in
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("pf-inspect-execution")
+            if race == nil {
+                PFStoryMainCards(phase: storyLoader.phase) { id in
                     await model.refresh()
                     await reloadWorkoutEvidence(id)
-                } }
-            if race == nil { PFPlanVersusActual(workout: workout, analysis: analysis) }
-            if !workout.exercises.isEmpty {
-                PFCard("Strength movements", icon: "dumbbell") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(workout.exercises.enumerated()), id: \.offset) { _, e in PFExerciseRow(exercise: e) }
-                    }
                 }
+                PFPlanVersusActual(workout: workout, analysis: analysis)
             }
             if let id = activeActivityID, PFManualWorkoutComments.isManualID(id) {
                 Button { managesManual = true } label: {
@@ -322,12 +320,38 @@ struct PFResultsSheet: View {
                 PFMatchControl(activity: activity, sessions: currentSnapshot.sessions) { showMatch($0, of: activity) }
             }
         case .execution:
+            if let race { PFRaceSegmentsCard(race: race) }
+            if let pairs = storyLoader.story?.racePairs, pairs.count == 8,
+               recordingQuestions.isEmpty {
+                PFCard("Eight runs and stations", icon: "flag.checkered") {
+                    DisclosureGroup("Run-by-run comparison") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("These are lap times. Course layout can affect the comparison.")
+                            ForEach(Array(pairs.enumerated()), id: \.offset) { _, line in
+                                Text(reviewHiding.text(line)).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+            }
+            if !workout.exercises.isEmpty {
+                PFCard("Strength movements", icon: "dumbbell") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(workout.exercises.enumerated()), id: \.offset) { _, e in PFExerciseRow(exercise: e) }
+                    }
+                }
+            }
+            let useStoryTrace = !hasDeviceCharts && (storyLoader.story?.hrPoints.count ?? 0) >= 3
+                && (detail?.samples.compactMap(\.hr).count ?? 0) < 3
             if race == nil { PFWorkoutChartsCard(loader: chartsLoader, section: .execution) }
+            if race == nil, let story = storyLoader.story {
+                PFStoryWorkoutCard(story: story, showsHeartRate: useStoryTrace)
+            }
             if let id = activeActivityID, race == nil {
                 PFWorkoutRunningAnalyticsCard(activityID: id)
             }
             if let detail {
-                if race != nil || !hasDeviceCharts {
+                if race != nil || (!hasDeviceCharts && !useStoryTrace) {
                     PFHeartRateCard(samples: detail.samples, splits: race == nil ? detail.splits : [], avgHr: activity?.avgHr, hrNote: race?.hrNote, isRace: race != nil)
                 }
                 if race == nil, !hasGarminDeviceZones, !detail.zones.isEmpty { PFZonesCard(zones: detail.zones) }
@@ -339,7 +363,7 @@ struct PFResultsSheet: View {
                     PFPaceCard(samples: detail.samples, splits: detail.splits)
                     PFSplitsCard(splits: detail.splits)
                 }
-            } else if !hasDeviceCharts {
+            } else if !hasDeviceCharts, (storyLoader.story?.hrPoints.count ?? 0) < 3 {
                 PFCard("Heart rate", icon: "heart.fill") {
                     PFParagraph("Heart-rate detail for this session is not synced. PaceForge keeps it for recent sessions only.")
                 }
@@ -362,6 +386,7 @@ struct PFResultsSheet: View {
             }
             if let strapRow { PFStrapRecordingRow(row: strapRow) }
         case .progress:
+            if let race { PFRaceLossesCard(race: race) }
             if race == nil { PFWorkoutChartsCard(loader: chartsLoader, section: .progress) }
             if race == nil, let activity, activity.isRun, PFActivityEditRules.recordingID(activity.id) != nil {
                 PFComparableSessionsCard(activityID: activity.id)
@@ -679,6 +704,7 @@ private struct PFStatTiles: View {
     var hidesHeartRate = false
     /// A race with an official time: that time leads as "Official", the watch's moving time stays beside it as "Watch".
     var race: PFRaceResult? = nil
+    var highlights: [PFWorkoutStory.ReviewSection] = []
 
     private var officialTime: String? {
         guard let race, race.official else { return nil }
@@ -719,7 +745,7 @@ private struct PFStatTiles: View {
 
         let order: [String]
         if a.isRun {
-            order = ["time", "pace", "avgHr", "maxHr", "dist", "ate", "kcal", "cad", "stride", "gct", "ane", "elev"]
+            order = ["time", "dist", "pace", "cad", "stride", "power", "avgHr", "maxHr", "ate", "kcal", "gct", "ane", "elev"]
         } else if a.isBike {
             order = ["time", "power", "avgHr", "dist", "kcal", "maxHr", "ate", "elev"]
         } else {
@@ -732,13 +758,27 @@ private struct PFStatTiles: View {
 
     var body: some View {
         let items = tiles
-        if !items.isEmpty {
+        let first = highlights.isEmpty ? Array(items.prefix(6)) : highlights.map {
+            PFStatTile(label: $0.heading, value: $0.text, unit: nil)
+        }
+        let more = highlights.isEmpty ? Array(items.dropFirst(6)) : items
+        if !first.isEmpty {
             PFCard("Summary", icon: "list.bullet.rectangle") {
                 VStack(alignment: .leading, spacing: 12) {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
                               alignment: .leading, spacing: 16) {
-                        ForEach(items) { tile in
+                        ForEach(Array(first.enumerated()), id: \.offset) { _, tile in
                             PFFigure(value: tile.value, unit: tile.unit, label: tile.label)
+                        }
+                    }
+                    if !more.isEmpty {
+                        DisclosureGroup("More stats") {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
+                                      alignment: .leading, spacing: 16) {
+                                ForEach(more) { tile in
+                                    PFFigure(value: tile.value, unit: tile.unit, label: tile.label)
+                                }
+                            }.padding(.top, 10)
                         }
                     }
                     // The corrected figures lead; what the watch recorded stays beside them, never replaced.
@@ -1364,6 +1404,160 @@ private struct PFSplitsCard: View {
             label.frame(width: width, alignment: .leading)
         } else {
             label.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct PFWorkoutOutcome: View {
+    let summary: PFWorkoutStory.WorkoutSummary
+    private let hiding = PFHiding()
+
+    var body: some View {
+        PFCard(hiding.text(summary.title), icon: "chart.bar.fill") {
+            VStack(alignment: .leading, spacing: 10) {
+                comparison
+                ForEach(Array(summary.rows.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { Divider() }
+                    let segment = index - (summary.rows.count - summary.durations.count)
+                    LabeledContent {
+                        Text(hiding.text(row.text))
+                            .font(StrandFont.body.weight(.semibold))
+                            .foregroundStyle(StrandPalette.accent)
+                            .monospacedDigit()
+                            .multilineTextAlignment(.trailing)
+                    } label: {
+                        HStack(spacing: 6) {
+                            if summary.durations.indices.contains(segment) {
+                                Circle().fill(colors[segment]).frame(width: 8, height: 8).accessibilityHidden(true)
+                            }
+                            Text(hiding.text(row.heading))
+                        }
+                    }
+                    .font(StrandFont.subhead)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                }
+                if let note = summary.note {
+                    Text(hiding.text(note))
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .containerIdentifier("pf-workout-outcome")
+    }
+
+    private let colors: [Color] = [PFWeekColor529.blue, .mint, .purple]
+
+    @ViewBuilder private var comparison: some View {
+        if let reported = summary.reported, let planned = summary.planned,
+           (1...24).contains(planned), (1...planned).contains(reported) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 22), spacing: 3)], spacing: 3) {
+                ForEach(1...planned, id: \.self) { number in
+                    Text(String(number))
+                        .font(StrandFont.caption.weight(.bold))
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                        .foregroundStyle(number <= reported ? Color.black : StrandPalette.textPrimary)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(number <= reported ? Color.mint : NoopLook.segmentOff))
+                }
+            }
+            .accessibilityHidden(true)
+        } else if !summary.durations.isEmpty {
+            GeometryReader { proxy in
+                let total = summary.durations.reduce(0, +)
+                HStack(spacing: 0) {
+                    ForEach(Array(summary.durations.enumerated()), id: \.offset) { index, duration in
+                        colors[index].frame(width: proxy.size.width * CGFloat(duration / total))
+                    }
+                }
+            }
+            .frame(height: 14)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct PFWorkoutDebrief<Details: View>: View {
+    let story: PFWorkoutStory
+    private let details: () -> Details
+
+    init(story: PFWorkoutStory, @ViewBuilder details: @escaping () -> Details) {
+        self.story = story
+        self.details = details
+    }
+
+    private let hiding = PFHiding()
+    private enum Part: String, CaseIterable, Hashable {
+        case verdict = "Verdict", breakdown = "Breakdown", next = "Next session"
+    }
+    @State private var part: Part = .verdict
+
+    private var next: [PFWorkoutStory.ReviewSection] {
+        if let rows = story.workoutSummary?.next, !rows.isEmpty { return rows }
+        return story.reviewAssessment.filter { $0.heading.lowercased().hasPrefix("next ") }
+    }
+
+    private var parts: [Part] { next.isEmpty ? [.verdict, .breakdown] : Part.allCases }
+
+    var body: some View {
+        PFCard("Coach assessment", icon: "sparkles") {
+            VStack(alignment: .leading, spacing: 14) {
+                ViewThatFits(in: .horizontal) {
+                    HStack { options }
+                    VStack(alignment: .leading) { options }
+                }
+                switch part {
+                case .verdict:
+                    if let lead = story.workoutSummary?.verdict, !lead.isEmpty {
+                        paragraphs(lead)
+                    } else {
+                        paragraphs(Array(story.reviewAssessment.prefix(2)))
+                    }
+                case .breakdown:
+                    let extra = story.workoutSummary?.sections ?? []
+                    let seen = Set((extra + next).map(\.text))
+                    paragraphs(extra + story.reviewAssessment.filter { !seen.contains($0.text) })
+                case .next:
+                    paragraphs(next)
+                }
+                DisclosureGroup("Full analysis and evidence") { details() }
+                    .accessibilityIdentifier("pf-review-details")
+            }
+        }
+    }
+
+    @ViewBuilder private var options: some View {
+        ForEach(parts, id: \.self) { option in
+            Button { part = option } label: {
+                Text(option.rawValue)
+                    .font(StrandFont.caption.weight(.semibold))
+                    .fixedSize()
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(part == option ? NoopLook.segmentOn : NoopLook.segmentOff))
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(part == option ? .isSelected : [])
+            .accessibilityIdentifier("pf-review-\(option.rawValue)")
+        }
+    }
+
+    private func paragraphs(_ rows: [PFWorkoutStory.ReviewSection]) -> some View {
+        ForEach(Array(rows.enumerated()), id: \.offset) { index, section in
+            VStack(alignment: .leading, spacing: 6) {
+                Text(hiding.text(section.heading))
+                    .font(StrandFont.subhead.weight(.semibold))
+                    .foregroundStyle(PFWeekColor529.blue)
+                    .accessibilityAddTraits(.isHeader)
+                Text(hiding.text(section.text))
+                    .font(StrandFont.body)
+                    .lineSpacing(3)
+                    .foregroundStyle(StrandPalette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("pf-review-section-\(index)")
+            }
         }
     }
 }

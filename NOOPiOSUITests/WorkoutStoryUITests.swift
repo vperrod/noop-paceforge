@@ -41,6 +41,11 @@ final class WorkoutStoryUITests: XCTestCase {
         if chartVariant == "review-assessment" {
             let key = "api/workout-story?activity_id=9000000001"
             var story = try XCTUnwrap(files[key] as? [String: Any])
+            story["workout_summary"] = [
+                "title": "Running form",
+                "rows": [["heading": "Cadence", "text": "156 → 157 steps/min"]],
+                "sections": [["heading": "A closer look", "text": "Synthetic stride comparison."]]
+            ] as [String: Any]
             story["review_assessment"] = [
                 ["heading": "Your result", "text": "Synthetic pace target met."],
                 ["heading": "Next time", "text": "Repeat the same recovery."],
@@ -177,6 +182,14 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(app.element("pf-results-sheet").waitForExistence(timeout: 30), "A done session should open its results.")
     }
 
+    private func openTab(_ tab: String, in app: XCUIApplication) {
+        let button = app.element("workout-tab-\(tab)")
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        for _ in 0..<18 where !button.isHittable { app.swipeDown() }
+        XCTAssertTrue(button.isHittable)
+        button.tap()
+    }
+
     func testWorkoutPacingIsIdentifiedAsEvidenceReview() throws {
         let app = try launch(chartVariant: "pacing-review")
         openResults(of: "s-mon", in: app)
@@ -228,6 +241,7 @@ final class WorkoutStoryUITests: XCTestCase {
     func testRecordedRunPaceAndEfficiencyAreShown() throws {
         let app = try launch(chartVariant: "run")
         openResults(of: "s-mon", in: app)
+        openTab("execution", in: app)
         XCTAssertTrue(app.element("pf-charts-pace").waitForExistence(timeout: 20))
         XCTAssertTrue(app.element("pf-charts-efficiency").exists)
         XCTAssertTrue(reveal(app.staticTexts["Faster pace is higher. Lines break where samples are missing."], in: app))
@@ -240,6 +254,7 @@ final class WorkoutStoryUITests: XCTestCase {
     func testCyclingPowerCarriesTheFTPReferenceAndItsCaveat() throws {
         let app = try launch(chartVariant: "bike")
         openResults(of: "s-mon", in: app)
+        openTab("execution", in: app)
         let power = app.element("pf-charts-bike-power")
         XCTAssertTrue(power.waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["Synthetic FTP is stale; compare with caution."].exists)
@@ -250,6 +265,7 @@ final class WorkoutStoryUITests: XCTestCase {
     func testReportedWindowShowsTheEarlierWhoopAndLateGarminTogether() throws {
         let app = try launch(chartVariant: "early-start")
         openResults(of: "s-mon", in: app)
+        openTab("execution", in: app)
         let source = app.element("pf-charts-source")
         XCTAssertTrue(source.waitForExistence(timeout: 20))
         XCTAssertTrue(reveal(source, in: app))
@@ -274,12 +290,14 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(reveal(app.staticTexts["TrueCoach feedback"], in: app))
         XCTAssertTrue(reveal(app.staticTexts["Heart-rate recovery"], in: app))
         attach(app, "S0 Expanded TrueCoach feedback and heart-rate recovery, synthetic")
+        openTab("execution", in: app)
         XCTAssertTrue(reveal(app.staticTexts["Faster pace is higher. Lines break where samples are missing."], in: app))
         attach(app, "S1 Erg pace per500m, synthetic")
         XCTAssertTrue(reveal(app.staticTexts["Recorded power is shown as a 5-second average."], in: app))
         attach(app, "S2 Erg power full channel, synthetic")
         XCTAssertTrue(reveal(app.staticTexts["Recorded speed is shown as a 5-second average."], in: app))
         attach(app, "S3 Erg speed full channel, synthetic")
+        openTab("progress", in: app)
         XCTAssertTrue(reveal(app.staticTexts.matching(NSPredicate(format: "label == %@", "Matching written protocols and surface/incline only. These are differences, not proof of improvement: effort, conditions and recovery method still matter.")).firstMatch, in: app))
         XCTAssertTrue(app.element("pf-charts-progress-selector").exists)
         attach(app, "S4 Matching workout performance and28-day comparison, synthetic")
@@ -291,6 +309,7 @@ final class WorkoutStoryUITests: XCTestCase {
     func testMissingOptionalContentDoesNotLeaveEmptyCards() throws {
         let app = try launch(chartVariant: "empty-detail")
         openResults(of: "s-mon", in: app)
+        openTab("execution", in: app)
         XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app))
         XCTAssertFalse(app.element("pf-story").exists)
         XCTAssertFalse(app.element("pf-story-technique").exists)
@@ -308,32 +327,30 @@ final class WorkoutStoryUITests: XCTestCase {
     func testDetectedEffortsOnReviewAndExecution() throws {
         let app = try launch(chartVariant: "detected-efforts")
         openResults(of: "s-mon", in: app)
-        for tab in ["review", "execution"] {
-            if tab == "execution" {
-                let execution = app.element("workout-tab-execution")
-                for _ in 0..<12 where !execution.isHittable { app.swipeDown() }
-                execution.tap()
-            }
-            XCTAssertTrue(reveal(app.element("pf-effort-1"), in: app))
-            let source = app.element("pf-charts-source")
-            XCTAssertTrue(reveal(source, in: app))
-            source.tap()
-            app.buttons["Compare Garmin and WHOOP"].firstMatch.tap()
-            for n in 1...4 {
-                app.element("pf-effort-\(n)").tap()
-                let label = app.element("pf-effort-reading").label
-                XCTAssertTrue(label.contains("Block \(n)"))
-                XCTAssertTrue(label.contains("Garmin \(110 + n) bpm"))
-                XCTAssertTrue(label.contains("WHOOP \(130 + n) bpm"))
-                XCTAssertTrue(label.contains("Estimated from heart rate"))
-            }
-            attach(app, "Detected intervals on \(tab)")
+        XCTAssertFalse(app.element("pf-charts-hr-chart").exists)
+        openTab("execution", in: app)
+        XCTAssertTrue(reveal(app.element("pf-effort-1"), in: app))
+        let source = app.element("pf-charts-source")
+        XCTAssertTrue(reveal(source, in: app))
+        source.tap()
+        app.buttons["Compare Garmin and WHOOP"].firstMatch.tap()
+        for n in 1...4 {
+            app.element("pf-effort-\(n)").tap()
+            let label = app.element("pf-effort-reading").label
+            XCTAssertTrue(label.contains("Block \(n)"))
+            XCTAssertTrue(label.contains("Garmin \(110 + n) bpm"))
+            XCTAssertTrue(label.contains("WHOOP \(130 + n) bpm"))
+            XCTAssertTrue(label.contains("Estimated from heart rate"))
         }
+        attach(app, "Detected intervals on execution")
+        openTab("review", in: app)
+        XCTAssertFalse(app.element("pf-charts-hr-chart").exists)
     }
 
     func testCompactZonesAndOneHeartRateView() throws {
         let app = try launch(chartVariant: "compact-zones")
         openResults(of: "s-mon", in: app)
+        openTab("execution", in: app)
         XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app))
         XCTAssertLessThan(app.element("pf-charts-card").frame.minY, app.element("pf-story").frame.minY, "The primary HR chart leads the section list, matching the web view.")
         XCTAssertFalse(app.element("pf-story-hr-chart").exists)
@@ -381,8 +398,10 @@ final class WorkoutStoryUITests: XCTestCase {
     func testCorrectionRefreshesTheDeviceChartsWithoutReopeningTheWorkout() throws {
         let app = try launch(correction: true)
         openResults(of: "s-mon", in: app)
+        openTab("execution", in: app)
         let original = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Synthetic original chart block")).firstMatch
         XCTAssertTrue(reveal(original, in: app))
+        openTab("review", in: app)
         let correct = app.element("pf-workout-correction")
         XCTAssertTrue(correct.exists)
         correct.tap()
@@ -394,6 +413,7 @@ final class WorkoutStoryUITests: XCTestCase {
         app.textFields["pf-correction-end-p1"].typeText("600")
         app.buttons["pf-workout-correction-save"].tap()
         XCTAssertTrue(start.waitForNonExistence(timeout: 15))
+        openTab("execution", in: app)
         let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Synthetic corrected chart block")).firstMatch
         XCTAssertTrue(updated.waitForExistence(timeout: 20), "Saving a correction must refetch the chart document for the same recording.")
         XCTAssertFalse(original.exists)
@@ -423,6 +443,13 @@ final class WorkoutStoryUITests: XCTestCase {
         let result = app.element("pf-review-section-0")
         XCTAssertTrue(result.waitForExistence(timeout: 30))
         XCTAssertTrue(result.label.contains("Synthetic pace target met"))
+        XCTAssertTrue(app.element("pf-workout-outcome").exists)
+        let breakdown = app.element("pf-review-Breakdown")
+        XCTAssertTrue(reveal(breakdown, in: app))
+        breakdown.tap()
+        XCTAssertTrue(app.staticTexts["Synthetic stride comparison."].exists)
+        app.element("pf-review-Next session").tap()
+        XCTAssertTrue(app.staticTexts["Repeat the same recovery."].exists)
         let details = app.element("pf-review-details")
         XCTAssertTrue(reveal(details, in: app))
         attach(app, "Review assessment")
@@ -441,31 +468,21 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(toggle.exists, "The full coach review should sit behind a toggle.")
         XCTAssertFalse(app.element("pf-story-review-full").exists, "The full review should stay hidden until the toggle is tapped.")
         attach(app, "A Run results, review collapsed")
-        XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "The story should list a row for the main piece.")
-        XCTAssertTrue(app.element("pf-story-well").exists, "What went well / what didn't should show.")
-        XCTAssertTrue(app.element("pf-story-readout-hr_drift").exists, "The readouts should show.")
-        XCTAssertFalse(app.element("plan529-did-row-0").exists, "The separate asked-against-did table is folded into the story.")
-        let reading = app.element("pf-story-reading")
-        XCTAssertTrue(reading.exists, "The server's reading should have its own card.")
-        XCTAssertLessThanOrEqual(reading.frame.maxY, app.element("pf-story").frame.minY, "The reading sits above the heart-rate card.")
-        XCTAssertTrue(app.element("pf-story-row-1").label.contains("\u{2248} 5:00\u{2013}30:00"), "An approximate piece shows its approximate time.")
-        XCTAssertFalse(app.element("pf-story-row-3").label.contains("\u{2248}"), "A piece that could not be placed shows no time.")
-        XCTAssertTrue(reveal(reading, in: app), "The reading should scroll into view.")
-        attach(app, "A2 Reading above the heart-rate card")
+        XCTAssertTrue(app.element("pf-story-well").exists)
+        XCTAssertTrue(reveal(app.element("pf-story-reading"), in: app))
+        XCTAssertFalse(app.element("pf-charts-hr-chart").exists)
+        openTab("execution", in: app)
+        XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30))
+        XCTAssertTrue(app.element("pf-story-readout-hr_drift").exists)
+        XCTAssertFalse(app.element("plan529-did-row-0").exists)
+        XCTAssertTrue(app.element("pf-story-row-1").label.contains("\u{2248} 5:00\u{2013}30:00"))
+        XCTAssertFalse(app.element("pf-story-row-3").label.contains("\u{2248}"))
         XCTAssertTrue(reveal(app.element("pf-story-row-1"), in: app), "The piece rows should scroll into view.")
         attach(app, "C Run piece rows")
         XCTAssertTrue(reveal(app.element("pf-story-row-3"), in: app), "The unplaced piece should still be listed.")
         attach(app, "C2 Unplaced piece row")
 
-        // Review owns the story rows. The device chart and running technique live under Execution.
-        let execution = app.element("workout-tab-execution")
-        for _ in 0..<12 where !execution.isHittable {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.74))
-            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
-        }
-        XCTAssertTrue(execution.isHittable, "The existing Execution tab should be reachable.")
-        execution.tap()
+        openTab("execution", in: app)
         XCTAssertTrue(app.element("pf-story-technique").waitForExistence(timeout: 10), "A run should carry the technique card.")
         XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
         attach(app, "B Run heart-rate chart with the pieces")
@@ -493,7 +510,8 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(app.element("pf-story-verdict").waitForExistence(timeout: 30), "The coach's verdict should show.")
         XCTAssertTrue(app.element("pf-story-review-toggle").exists, "The full review should still sit behind its toggle.")
         XCTAssertTrue(app.element("pf-story-well").exists, "What went well / what didn't should still show.")
-        XCTAssertTrue(app.element("pf-story-hr-chart").exists, "The heart-rate trace should still show.")
+        XCTAssertFalse(app.element("pf-story-hr-chart").exists)
+        openTab("execution", in: app)
         XCTAssertFalse(app.element("pf-story-chip").exists, "No headline means no chip.")
         XCTAssertFalse(app.element("pf-story-row-0").exists, "No pieces means no piece rows.")
         XCTAssertFalse(app.element("pf-story-readout-rest_drops").exists, "No readouts should be listed.")
@@ -513,6 +531,7 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(row.exists && row.isHittable, "The run should be listed on My Day.")
         row.tap()
         XCTAssertTrue(app.element("pf-results-sheet").waitForExistence(timeout: 30), "The workout should open on its results.")
+        openTab("execution", in: app)
         XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "The results should list the story's pieces.")
         XCTAssertTrue(app.element("pf-story-readout-time_to_zone").exists, "The results should carry the readouts.")
         attach(app, "I Full view from My Day, top")
@@ -520,6 +539,7 @@ final class WorkoutStoryUITests: XCTestCase {
         attach(app, "J Full view from My Day, chart")
         XCTAssertTrue(reveal(app.element("pf-story-row-3"), in: app), "The rows should scroll into view.")
         attach(app, "K Full view from My Day, rows")
+        openTab("recovery", in: app)
         let strap = app.element("workout-strap-recording")
         XCTAssertTrue(reveal(strap, in: app), "The results should offer the strap recording.")
         attach(app, "L Strap recording row")

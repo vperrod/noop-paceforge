@@ -64,7 +64,7 @@ public enum NoopLook {
     /// A row sitting on a tile or card (activity row, button).
     public static let row = Color(light: "#EEF1F5", dark: "#3A3F45")
     /// The card behind the "today vs. last 30 days" rows and the sleep detail.
-    public static let card = Color(light: "#FFFFFF", dark: "#2B2F34")
+    public static let card = Color(light: "#FFFFFF", dark: "#1C272E")
     /// Inside the gradient border of an insight card.
     public static let insightFill = Color(light: "#FFFFFF", dark: "#1B1F26")
     /// The deepest card (the "What is it?" card, the legend strip).
@@ -175,7 +175,7 @@ public enum NoopLook {
 
     public enum Metric {
         public static let screenInset: CGFloat = 16
-        public static let tileRadius: CGFloat = 12
+        public static let tileRadius: CGFloat = 14
         /// Opt-in WHOOP-matched card corner radius (2026-12-01 re-skin), between the reference's 18-20pt cards.
         public static let lookMatchedCardRadius: CGFloat = 20
         public static let rowRadius: CGFloat = 10
