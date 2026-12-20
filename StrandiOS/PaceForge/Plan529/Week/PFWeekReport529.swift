@@ -20,7 +20,7 @@ struct PFWeekReport529: View {
                 Text(hiding.text(verdict))
                     .font(LookFont.text(17, weight: .semibold))
                     .foregroundStyle(NoopLook.textPrimary)
-                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("plan529-verdict")
             }
             sessionRows
@@ -85,9 +85,6 @@ struct PFWeekReport529: View {
     private var top: some View {
         VStack(alignment: .leading, spacing: 10) {
             PFWeekPills529(pills: pills)
-            if let verdict = report?.verdict, verdict.count > 110 {
-                PFWeekBody529(text: verdict)
-            }
             if let story = report?.story, !story.isEmpty {
                 PFWeekBody529(text: story).accessibilityIdentifier("plan529-story")
             }
@@ -113,7 +110,10 @@ struct PFWeekReport529: View {
 
     private var pills: [(text: String, color: Color)] {
         var out: [(text: String, color: Color)] = []
-        if let pill = doc.phase?.pill { out.append((pill, PFWeekPhase529.color(doc.phase?.key))) }
+        if let pill = doc.phase?.pill {
+            let phase = pill.replacingOccurrences(of: #"\s*·\s*[-−]\d+ days? to .+$"#, with: "", options: .regularExpression)
+            out.append((phase, PFWeekPhase529.color(doc.phase?.key)))
+        }
         if report?.readyAt != nil { out.append(("Report ready", PFWeekColor529.teal)) }
         return out
     }
@@ -201,7 +201,7 @@ struct PFWeekReport529: View {
         var detail: String {
             var label = PFPlanRow543.stateWord(item)
             if label == "To do" { label = "Not done" }
-            let date = day.date.map { PFFormat.shortDate($0) } ?? day.title ?? day.dow
+            let date = day.date.map { PFFormat.dayTitle($0) } ?? day.title ?? day.dow
             let time = item.done?.minutes.map { "\($0) min" } ?? item.result?.time
             let state = assessment ? nil : label
             return [date, time, state].compactMap { $0 }.joined(separator: " · ")

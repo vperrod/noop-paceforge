@@ -33,11 +33,13 @@ struct PFResultsSheet: View {
     @State private var rematched: PFWorkout?
     private var workout: PFWorkout { rematched ?? opened }
 
+    private let fromPastWeek: Bool
     @State private var assessmentRequested: Bool
     @State private var showingAssessment = false
 
     init(workout: PFWorkout, snapshot: PFSnapshot, onAskCoach: ((String) -> Void)? = nil,
          strapRow: WorkoutRow? = nil, opensAssessment: Bool = false) {
+        fromPastWeek = opensAssessment
         _assessmentRequested = State(initialValue: opensAssessment)
         self.strapRow = strapRow
         opened = workout
@@ -294,6 +296,15 @@ struct PFResultsSheet: View {
                     PFWorkoutDebrief(reading: reading, canDiscuss: reviewID != nil,
                                      discussion: { AnyView(workoutDiscussion) },
                                      details: { AnyView(reviewDetails(results)) })
+                        .toolbar {
+                            if fromPastWeek {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button("Week") { dismiss() }
+                                        .accessibilityLabel("Back to week")
+                                        .accessibilityIdentifier("assessment-back-to-week")
+                                }
+                            }
+                        }
                 }
                 .onAppear {
                     guard assessmentRequested else { return }

@@ -247,7 +247,7 @@ private struct PFTodaySlotCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
-                Text(PFFormat.shortDate(info.date) + " · Training").lookCaps(11)
+                Text(PFFormat.shortDate(info.date ?? snapshot.todayISO) + " · Training").lookCaps(11)
                 Spacer()
                 Button {
                     UserDefaults.standard.set(CalendarChip.week.rawValue, forKey: CalendarChip.storageKey)
