@@ -1499,7 +1499,23 @@ private struct PFWorkoutDebrief<Details: View>: View {
         return story.reviewAssessment.filter { $0.heading.lowercased().hasPrefix("next ") }
     }
 
-    private var parts: [Part] { next.isEmpty ? [.verdict, .breakdown] : Part.allCases }
+    private var verdict: [PFWorkoutStory.ReviewSection] {
+        if let lead = story.workoutSummary?.verdict, !lead.isEmpty { return lead }
+        return Array(story.reviewAssessment.filter { !$0.heading.lowercased().hasPrefix("next ") }.prefix(2))
+    }
+
+    private var breakdown: [PFWorkoutStory.ReviewSection] {
+        let extra = story.workoutSummary?.sections ?? []
+        var seen = Set((verdict + next).map(\.text))
+        return (extra + story.reviewAssessment).filter { seen.insert($0.text).inserted }
+    }
+
+    private var parts: [Part] {
+        var visible: [Part] = [.verdict]
+        if !breakdown.isEmpty { visible.append(.breakdown) }
+        if !next.isEmpty { visible.append(.next) }
+        return visible
+    }
 
     var body: some View {
         PFCard("Coach assessment", icon: "sparkles") {
@@ -1510,15 +1526,9 @@ private struct PFWorkoutDebrief<Details: View>: View {
                 }
                 switch part {
                 case .verdict:
-                    if let lead = story.workoutSummary?.verdict, !lead.isEmpty {
-                        paragraphs(lead)
-                    } else {
-                        paragraphs(Array(story.reviewAssessment.prefix(2)))
-                    }
+                    paragraphs(verdict.isEmpty ? next : verdict)
                 case .breakdown:
-                    let extra = story.workoutSummary?.sections ?? []
-                    let seen = Set((extra + next).map(\.text))
-                    paragraphs(extra + story.reviewAssessment.filter { !seen.contains($0.text) })
+                    paragraphs(breakdown)
                 case .next:
                     paragraphs(next)
                 }
