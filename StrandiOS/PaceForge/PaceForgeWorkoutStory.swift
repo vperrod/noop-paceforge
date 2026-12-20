@@ -68,6 +68,7 @@ struct PFWorkoutStory {
         let next: [ReviewSection]
         let highlights: [ReviewSection]
         let durations: [Double]
+        let study: PFWorkoutStudy
         let reported: Int?
         let planned: Int?
 
@@ -91,6 +92,7 @@ struct PFWorkoutStory {
             highlights = entries("highlights")
             let times = value["durations"].array.compactMap(\.double)
             durations = (2...3).contains(times.count) && times.allSatisfy { $0.isFinite && $0 > 0 } ? times : []
+            study = PFWorkoutStudy(value)
             reported = value["efforts"]["reported"].int
             planned = value["efforts"]["planned"].int
         }
@@ -147,6 +149,8 @@ struct PFWorkoutStory {
     var coachingStatus: String? = nil
     var hasStructuredCoaching = false
     var assessmentKind: String? = nil
+    var sourceOnly = false
+    var provisionalMatch = false
     var pendingEvidence: String? = nil
     var racePairs: [String] = []
     let correction: PFWorkoutCorrection?
@@ -235,6 +239,8 @@ struct PFWorkoutStory {
             coachingStatus: j["coaching_status"].text,
             hasStructuredCoaching: j["reading"]["structured"].exists,
             assessmentKind: j["reading"]["assessment_kind"].text,
+            sourceOnly: j["reading"]["source_review_only"].bool == true,
+            provisionalMatch: j["association"]["confidence"].text == "provisional",
             pendingEvidence: j["pending_evidence"].text,
             racePairs: j["race_breakdown"]["pairs"].array.compactMap { $0["assessment"].text },
             correction: PFWorkoutCorrection(j["correction"]),
@@ -1177,8 +1183,8 @@ struct PFStoryMainCards: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("pf-story-loading")
         case .ready(let story):
-            if story.coaching == nil, !story.coachingPending, let review = story.review { PFStoryWellCard(review: review) }
-            if story.coaching == nil, !story.coachingPending, let reading = story.reading {
+            if story.workoutSummary == nil, story.coaching == nil, !story.coachingPending, let review = story.review { PFStoryWellCard(review: review) }
+            if story.workoutSummary == nil, story.coaching == nil, !story.coachingPending, let reading = story.reading {
                 PFCard("Workout reading", icon: "text.alignleft") { PFParagraph(reading) }
                     .containerIdentifier("pf-story-reading")
             }

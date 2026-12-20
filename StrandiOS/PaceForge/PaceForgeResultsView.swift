@@ -263,10 +263,29 @@ struct PFResultsSheet: View {
             if waiting {
                 Text("The coach is waiting for your input. You can still explore the recorded session.")
                     .fixedSize(horizontal: false, vertical: true)
-            } else if let story = storyLoader.story, !story.reviewAssessment.isEmpty || story.workoutSummary?.verdict.isEmpty == false {
-                PFWorkoutDebrief(story: story) {
-                    reviewDetails(results)
+            } else if let story = storyLoader.story, let reading = PFSessionReading(story) {
+                NavigationLink {
+                    PFWorkoutDebrief(reading: reading, canDiscuss: reviewID != nil,
+                                     discussion: { AnyView(workoutDiscussion) },
+                                     details: { AnyView(reviewDetails(results)) })
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "waveform").font(.title2).foregroundStyle(StrandPalette.accent)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(reading.byline).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                            Text(reviewHiding.text(reading.title)).font(StrandFont.body.weight(.semibold))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").foregroundStyle(StrandPalette.textSecondary)
+                    }
+                    .padding(16)
+                    .background(NoopLook.segmentOff, in: RoundedRectangle(cornerRadius: 16))
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Open full assessment")
+                .accessibilityIdentifier("pf-open-assessment")
                 .id(activeActivityID)
             } else {
                 reviewDetails(results)
@@ -1475,99 +1494,6 @@ private struct PFWorkoutOutcome: View {
             .frame(height: 14)
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .accessibilityHidden(true)
-        }
-    }
-}
-
-private struct PFWorkoutDebrief<Details: View>: View {
-    let story: PFWorkoutStory
-    private let details: () -> Details
-
-    init(story: PFWorkoutStory, @ViewBuilder details: @escaping () -> Details) {
-        self.story = story
-        self.details = details
-    }
-
-    private let hiding = PFHiding()
-    private enum Part: String, CaseIterable, Hashable {
-        case verdict = "Verdict", breakdown = "Breakdown", next = "Next session"
-    }
-    @State private var part: Part = .verdict
-
-    private var next: [PFWorkoutStory.ReviewSection] {
-        if let rows = story.workoutSummary?.next, !rows.isEmpty { return rows }
-        return story.reviewAssessment.filter { $0.heading.lowercased().hasPrefix("next ") }
-    }
-
-    private var verdict: [PFWorkoutStory.ReviewSection] {
-        if let lead = story.workoutSummary?.verdict, !lead.isEmpty { return lead }
-        return Array(story.reviewAssessment.filter { !$0.heading.lowercased().hasPrefix("next ") }.prefix(2))
-    }
-
-    private var breakdown: [PFWorkoutStory.ReviewSection] {
-        let extra = story.workoutSummary?.sections ?? []
-        var seen = Set((verdict + next).map(\.text))
-        return (extra + story.reviewAssessment).filter { seen.insert($0.text).inserted }
-    }
-
-    private var parts: [Part] {
-        var visible: [Part] = [.verdict]
-        if !breakdown.isEmpty { visible.append(.breakdown) }
-        if !next.isEmpty { visible.append(.next) }
-        return visible
-    }
-
-    var body: some View {
-        PFCard("Coach assessment", icon: "sparkles") {
-            VStack(alignment: .leading, spacing: 14) {
-                ViewThatFits(in: .horizontal) {
-                    HStack { options }
-                    VStack(alignment: .leading) { options }
-                }
-                switch part {
-                case .verdict:
-                    paragraphs(verdict.isEmpty ? next : verdict)
-                case .breakdown:
-                    paragraphs(breakdown)
-                case .next:
-                    paragraphs(next)
-                }
-                DisclosureGroup("Full analysis and evidence") { details() }
-                    .accessibilityIdentifier("pf-review-details")
-            }
-        }
-    }
-
-    @ViewBuilder private var options: some View {
-        ForEach(parts, id: \.self) { option in
-            Button { part = option } label: {
-                Text(option.rawValue)
-                    .font(StrandFont.caption.weight(.semibold))
-                    .fixedSize()
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 44)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(part == option ? NoopLook.segmentOn : NoopLook.segmentOff))
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(part == option ? .isSelected : [])
-            .accessibilityIdentifier("pf-review-\(option.rawValue)")
-        }
-    }
-
-    private func paragraphs(_ rows: [PFWorkoutStory.ReviewSection]) -> some View {
-        ForEach(Array(rows.enumerated()), id: \.offset) { index, section in
-            VStack(alignment: .leading, spacing: 6) {
-                Text(hiding.text(section.heading))
-                    .font(StrandFont.subhead.weight(.semibold))
-                    .foregroundStyle(PFWeekColor529.blue)
-                    .accessibilityAddTraits(.isHeader)
-                Text(hiding.text(section.text))
-                    .font(StrandFont.body)
-                    .lineSpacing(3)
-                    .foregroundStyle(StrandPalette.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("pf-review-section-\(index)")
-            }
         }
     }
 }

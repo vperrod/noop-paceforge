@@ -42,7 +42,13 @@ final class WorkoutStoryUITests: XCTestCase {
             let key = "api/workout-story?activity_id=9000000001"
             var story = try XCTUnwrap(files[key] as? [String: Any])
             story["workout_summary"] = [
-                "title": "Running form",
+                "title": "Running form", "sport": "run",
+                "comparisons": [
+                    ["title": "Effort", "left": "Early", "right": "Late",
+                     "rows": [["Heart rate", "132", "139"]], "note": "Synthetic steady stretches."],
+                    ["title": "Stride", "left": "Early", "right": "Late",
+                     "rows": [["Stride · m", "1.02", "1.03"]], "note": "Synthetic step length."]
+                ],
                 "rows": [["heading": "Cadence", "text": "156 → 157 steps/min"]],
                 "sections": [["heading": "A closer look", "text": "Synthetic stride comparison."]]
             ] as [String: Any]
@@ -50,6 +56,28 @@ final class WorkoutStoryUITests: XCTestCase {
                 ["heading": "Your result", "text": "Synthetic pace target met."],
                 ["heading": "Next time", "text": "Repeat the same recovery."],
             ]
+            files[key] = story
+        }
+        if chartVariant == "set-history" || chartVariant == "race-goal" {
+            let key = "api/workout-story?activity_id=9000000001"
+            var story = try XCTUnwrap(files[key] as? [String: Any])
+            var summary: [String: Any] = [
+                "title": "Synthetic outcome",
+                "rows": [["heading": "Session", "text": "Completed"]],
+                "verdict": [["heading": "The result", "text": "Synthetic comparison."]]
+            ]
+            if chartVariant == "set-history" {
+                summary["sport"] = "strength"
+                let lift: [String: Any] = ["name": "Press", "unit": "reps",
+                    "dates": ["2025-01-02", "2025-01-09", "2025-01-16"],
+                    "sets": [[8, 7, 6, 5], [9, 8, 6, 5], [10, 9, 6, 4]]]
+                summary["set_history"] = [lift]
+            } else {
+                summary["sport"] = "race"
+                summary["goal_scenario"] = ["finish": 3760, "plan": 3640, "goal": 3600,
+                    "gaps": [["Running", 60]], "reference_date": "2025-01-02"] as [String: Any]
+            }
+            story["workout_summary"] = summary
             files[key] = story
         }
         if chartVariant == "empty-detail" {
@@ -443,17 +471,70 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(notes.waitForNonExistence(timeout: 15), "A notes-only correction should be saved and queued.")
     }
 
+    func testThreeSessionsSeparateTheOpeningAndClosingSets() throws {
+        let app = try launch(chartVariant: "set-history")
+        openResults(of: "s-mon", in: app)
+        let cue = app.element("pf-open-assessment")
+        XCTAssertTrue(reveal(cue, in: app))
+        cue.tap()
+        let picker = app.element("pf-trend")
+        XCTAssertTrue(reveal(picker, in: app))
+        attach(app, "Strength history")
+        picker.tap()
+        let second = app.buttons["Press · Reps in sets 3 and 4"].firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        second.tap()
+        XCTAssertTrue(app.staticTexts["Press · Reps in sets 3 and 4"].firstMatch.waitForExistence(timeout: 5))
+        app.element("pf-review-Breakdown").tap()
+        XCTAssertTrue(app.staticTexts["What the total hides"].waitForExistence(timeout: 5))
+    }
+
+    func testRaceSavingsAreReversibleAndLabelTheProvisionalReference() throws {
+        let app = try launch(chartVariant: "race-goal")
+        openResults(of: "s-mon", in: app)
+        let cue = app.element("pf-open-assessment")
+        XCTAssertTrue(reveal(cue, in: app))
+        cue.tap()
+        let slider = app.sliders.firstMatch
+        XCTAssertTrue(reveal(slider, in: app))
+        XCTAssertTrue(app.staticTexts["Provisional comparison using the saved splits from 2025-01-02. The finish times match."].exists)
+        XCTAssertTrue(app.element("pf-forecast").label == "1:02:40")
+        slider.adjust(toNormalizedSliderPosition: 1)
+        XCTAssertEqual(app.element("pf-forecast").label, "1:01:40")
+        attach(app, "Race pacing")
+        let reset = app.buttons["Reset"].firstMatch
+        XCTAssertTrue(reveal(reset, in: app))
+        reset.tap()
+        XCTAssertEqual(app.element("pf-forecast").label, "1:02:40")
+    }
+
     func testReviewAssessmentKeepsFullAnalysisAvailable() throws {
         let app = try launch(chartVariant: "review-assessment")
         openResults(of: "s-mon", in: app)
+        let cue = app.element("pf-open-assessment")
+        XCTAssertTrue(cue.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.element("pf-workout-outcome").exists)
+        XCTAssertFalse(app.element("pf-review-section-0").exists)
+        XCTAssertTrue(reveal(cue, in: app))
+        attach(app, "Workout review")
+        cue.tap()
         let result = app.element("pf-review-section-0")
         XCTAssertTrue(result.waitForExistence(timeout: 30))
         XCTAssertTrue(result.label.contains("Synthetic pace target met"))
-        XCTAssertTrue(app.element("pf-workout-outcome").exists)
+        let compare = app.element("pf-compare")
+        XCTAssertTrue(reveal(compare, in: app))
+        attach(app, "Assessment verdict")
+        compare.tap()
+        let stride = app.buttons["Stride"].firstMatch
+        XCTAssertTrue(stride.waitForExistence(timeout: 5))
+        stride.tap()
+        XCTAssertTrue(app.staticTexts["Synthetic step length."].waitForExistence(timeout: 5))
         let breakdown = app.element("pf-review-Breakdown")
         XCTAssertTrue(reveal(breakdown, in: app))
         breakdown.tap()
-        XCTAssertTrue(app.staticTexts["Synthetic stride comparison."].exists)
+        XCTAssertTrue(app.staticTexts["Synthetic stride comparison."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Synthetic step length."].exists)
+        attach(app, "Assessment breakdown")
         app.element("pf-review-Next session").tap()
         XCTAssertTrue(app.staticTexts["Repeat the same recovery."].exists)
         let details = app.element("pf-review-details")
@@ -461,6 +542,11 @@ final class WorkoutStoryUITests: XCTestCase {
         attach(app, "Review assessment")
         details.tap()
         XCTAssertTrue(app.element("pf-story-verdict").waitForExistence(timeout: 10))
+        let back = app.element("pf-return-workout")
+        XCTAssertTrue(reveal(back, in: app))
+        back.tap()
+        XCTAssertTrue(cue.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.element("pf-inspect-execution").exists)
     }
 
     func testARunsResultsShowACollapsedReviewTheStoryAndTechnique() throws {

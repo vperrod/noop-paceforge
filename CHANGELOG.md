@@ -17,6 +17,12 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 588 (iPhone test candidate)
+
+- Open the full assessment from a workout without losing the session view. Compare the effort, read the coach’s reasoning and find a next step for the same sport.
+- Explore matching sets across three strength sessions and see how changes to race splits would affect the finish. The recorded result stays unchanged.
+- Review keeps the outcome and Execution keeps the interactive traces. Today, My Day, Sleep and training navigation use the updated controls.
+
 ## 12.0.13 build 581 (iPhone test candidate)
 
 - Direct My Day and Sleep tabs, training below the rings, dated movement and coaching updates, and one sleep assessment.
