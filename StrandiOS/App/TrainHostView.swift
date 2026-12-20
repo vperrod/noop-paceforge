@@ -50,7 +50,7 @@ struct TrainHostView: View {
     }
 
     var body: some View {
-        ScreenScaffold(title: "Train",
+        ScreenScaffold(title: nil,
                        onRefresh: {
             await PFUnified.model.refresh()
             if chip == .hyrox { await PFHyroxStore.shared.refresh() }
@@ -66,11 +66,18 @@ private struct TrainColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SectionChips(options: TrainChip.visibleChips, selection: $selection, idPrefix: "train-chip",
-                         id: { $0.rawValue }, title: { $0.title })
-            TrainChipBody(chip: selection)
-                .id(selection)
-                .environment(\.screenScaffoldEmbedded, true)
+            if selection == .workouts {
+                NOOPHeading(kicker: "Recent training", title: "Workouts")
+                    .containerIdentifier("train-chip-workouts")
+                TrainWorkoutsChip(selection: $selection)
+                    .environment(\.screenScaffoldEmbedded, true)
+            } else {
+                SectionChips(options: TrainChip.visibleChips, selection: $selection, idPrefix: "train-chip",
+                             id: { $0.rawValue }, title: { $0.title })
+                TrainChipBody(chip: selection)
+                    .id(selection)
+                    .environment(\.screenScaffoldEmbedded, true)
+            }
         }
         .containerIdentifier("train-host")
     }
@@ -89,7 +96,7 @@ private struct TrainChipBody: View {
         case .running: return AnyView(TrainRunningChip())
         case .strength: return AnyView(TrainStrengthChip())
         case .bike: return AnyView(TrainBikeChip())
-        case .workouts: return AnyView(TrainWorkoutsChip())
+        case .workouts: return AnyView(EmptyView())
         case .athlete: return AnyView(AthleteHostView().containerIdentifier("train-chip-content-athlete"))
         }
     }
@@ -137,11 +144,19 @@ private struct TrainStrengthChip: View {
 /// Workouts: PaceForge's latest recordings with their coach-review status on top (each opens the results sheet with the review and "Ask
 /// Coach about this workout"), then NOOP's own list. NOOP's rows are not matched to PaceForge recordings, so the two lists stay apart.
 private struct TrainWorkoutsChip: View {
+    @Binding var selection: TrainChip
     @State private var showRawStrapWorkouts = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             PFSnapshotHost(drawsChrome: false, content: { snapshot in AnyView(TrainCoachReviewsCard(snapshot: snapshot)) })
+            Text("By sport").font(LookFont.text(20, weight: .bold)).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 10)], spacing: 10) {
+                sport(.hyrox, "Race splits", "flag.checkered")
+                sport(.running, "Pace & pulse", "figure.run")
+                sport(.strength, "Sessions", "dumbbell")
+                sport(.bike, "Power", "bicycle")
+            }
             DisclosureGroup(isExpanded: $showRawStrapWorkouts) {
                 WorkoutsView()
                     .padding(.top, 8)
@@ -161,23 +176,43 @@ private struct TrainWorkoutsChip: View {
         }
         .containerIdentifier("train-chip-content-workouts")
     }
+
+    private func sport(_ chip: TrainChip, _ detail: String, _ symbol: String) -> some View {
+        NOOPDestinationTile(title: chip.title, detail: detail, icon: symbol) { selection = chip }
+            .accessibilityIdentifier("train-chip-" + chip.rawValue)
+    }
 }
 
 private struct TrainCoachReviewsCard: View {
     let snapshot: PFSnapshot
+    @State private var showAll = false
 
     var body: some View {
         let recent = PFRecording.latest(snapshot, runsOnly: false, limit: 30)
-        if !recent.isEmpty {
-            PFCard("Workouts & AI reviews", icon: "figure.run") {
-                VStack(spacing: 0) {
-                    ForEach(Array(recent.enumerated()), id: \.element.id) { index, activity in
-                        PFRecordingRow(activity: activity, snapshot: snapshot, showsReview: true)
-                        if index < recent.count - 1 { Divider().overlay(StrandPalette.hairline) }
-                    }
+        if recent.isEmpty {
+            Text("Your recorded sessions will appear here after sync.")
+                .font(StrandFont.subhead).foregroundStyle(NoopLook.textSecondary)
+        } else {
+            let displayed = showAll ? recent : Array(recent.prefix(5))
+            VStack(spacing: 0) {
+                ForEach(Array(displayed.enumerated()), id: \.element.id) { index, activity in
+                    PFRecordingRow(activity: activity, snapshot: snapshot, showsReview: true, compact: true)
+                    if index < displayed.count - 1 { Divider().overlay(StrandPalette.hairline) }
                 }
             }
+            .padding(.horizontal, 15)
+            .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
             .containerIdentifier("train-workouts-coach-reviews")
+            if recent.count > 5 {
+                Button { showAll.toggle() } label: {
+                    Text(showAll ? "Show recent workouts" : "Show all \(recent.count) workouts")
+                        .font(LookFont.text(15, weight: .semibold))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(NoopLook.card, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("train-workouts-expand")
+            }
         }
     }
 }

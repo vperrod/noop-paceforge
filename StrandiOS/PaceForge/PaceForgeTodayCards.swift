@@ -245,7 +245,21 @@ private struct PFTodaySlotCard: View {
     }
 
     var body: some View {
-        PFCard("Today", icon: "calendar") {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(PFFormat.shortDate(info.date) + " · Training").lookCaps(11)
+                Spacer()
+                Button {
+                    UserDefaults.standard.set(CalendarChip.week.rawValue, forKey: CalendarChip.storageKey)
+                    NotificationCenter.default.post(name: .pfSelectTab, object: UnifiedNav.planTab)
+                } label: {
+                    Label("Week", systemImage: "calendar").font(LookFont.text(13, weight: .semibold))
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("today-open-week")
+            }
+            .foregroundStyle(PFColor.sky)
             VStack(alignment: .leading, spacing: 4) {
                 todayRow
                 let sessions = info.week.first { $0.date == info.date }?.items ?? []
@@ -261,6 +275,10 @@ private struct PFTodaySlotCard: View {
                 if let race = info.nextRace, info.today.kind != "race" { raceRow(race) }
             }
         }
+        .padding(.horizontal, 16).padding(.bottom, 12).padding(.top, 4)
+        .background(LinearGradient(colors: [PFColor.sky.opacity(0.2), NoopLook.card],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(PFTodayCard.today.identifier)
         .sheet(isPresented: $showRace) { PFHyroxSheet() }
@@ -317,13 +335,13 @@ private struct PFTodaySlotCard: View {
     private func rowContent(icon: String, title: String, detail: String, showsChevron: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: icon)
-                .font(StrandFont.subhead.weight(.semibold))
+                .font(LookFont.text(18, weight: .bold))
                 .foregroundStyle(StrandPalette.accent)
-                .frame(width: 24)
+                .frame(width: 20)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(StrandFont.subhead.weight(.semibold))
+                    .font(LookFont.text(18, weight: .bold))
                     .foregroundStyle(StrandPalette.textPrimary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -652,6 +670,7 @@ private struct PFTrainingRow: View {
 struct PFDailyReading: View {
     enum Mode { case today, movement, night }
     let mode: Mode
+    @State private var showsContext = false
     var day: String? = nil
     var current: PFTodayCall? = nil
     private let hiding = PFHiding()
@@ -689,9 +708,8 @@ struct PFDailyReading: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 if mode == .today, let verdict = info.action ?? info.call?.verdict {
-                    PFCard("Coach · " + (info.phase ?? "Today"), icon: "sparkles") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(verdict).font(.headline).accessibilityIdentifier("pf-today-call-verdict")
+                    DisclosureGroup(isExpanded: $showsContext) {
+                        VStack(alignment: .leading, spacing: 10) {
                             if let context = info.context, !context.isEmpty { Text(context) }
                             if let habit = info.habit { DisclosureGroup("Evening habits and recovery") { Text(habit) } }
                             if let evidence = info.evidence, !evidence.isEmpty { Text(evidence) }
@@ -701,10 +719,46 @@ struct PFDailyReading: View {
                                     ForEach(info.revisions.indices, id: \.self) { i in Text(info.revisions[i]) }
                                 }
                             }
-                        }.fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 12)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "waveform").foregroundStyle(NoopLook.coachButtonRing)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Coach · " + (info.phase ?? "Today")).lookCaps(11).foregroundStyle(NoopLook.textSecondary)
+                                Text(verdict).font(LookFont.text(16, weight: .bold))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("pf-today-call-verdict")
+                            }
+                        }
+                        .frame(minHeight: 44)
                     }
+                    .tint(NoopLook.textSecondary)
+                    .padding(14)
+                    .background(LinearGradient(colors: [NoopLook.coachButtonRing.opacity(0.20), NoopLook.card],
+                                               startPoint: .leading, endPoint: .trailing),
+                                in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
                 }
-                if !info.movement.isEmpty {
+                if mode == .movement, !info.movement.isEmpty {
+                    Grid(alignment: .leading, horizontalSpacing: 12) {
+                        GridRow {
+                            metric(info, "steps", "Steps")
+                            metric(info, "day_distance_m", "Distance", 1000, " km")
+                            metric(info, "day_active_kcal", "Active kcal")
+                        }
+                    }
+                    .containerIdentifier("myday-totals")
+                    DisclosureGroup("More movement details") {
+                        HStack {
+                            metric(info, "floors_up", "Floors up")
+                            metric(info, "day_resting_kcal", "Resting kcal")
+                            metric(info, "day_total_kcal", "Total kcal")
+                        }.padding(.top, 12)
+                    }
+                    .font(LookFont.text(14, weight: .medium))
+                } else if !info.movement.isEmpty {
                     PFCard("Garmin · Daily movement", icon: "figure.walk") {
                         // This small grid sits in a lazy scrolling column. Measure all its rows together.
                         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
@@ -739,9 +793,9 @@ struct PFDailyReading: View {
                                      _ divisor: Double = 1, _ unit: String = "") -> some View {
         if let n = info.movement[key] {
             VStack(alignment: .leading) {
-                Text(label).font(.caption).foregroundStyle(.secondary)
                 Text((n / divisor).formatted(.number.precision(.fractionLength(0...1))) + unit)
-                    .font(.headline).monospacedDigit().minimumScaleFactor(0.75)
+                    .font(LookFont.numeral(23)).lineLimit(1).minimumScaleFactor(0.65)
+                Text(label).lookCaps(10).foregroundStyle(NoopLook.textSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)

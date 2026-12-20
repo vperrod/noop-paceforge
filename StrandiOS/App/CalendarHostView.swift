@@ -33,7 +33,7 @@ enum CalendarChip: String, CaseIterable, Identifiable {
         guard let stored else { return nil }
         self.init(rawValue: stored == "thisWeek" || stored == "nextWeek" ? Self.week.rawValue : stored)
     }
-    static let visibleChips: [CalendarChip] = [.week, .season, .reports]
+    static let visibleChips: [CalendarChip] = [.week, .season, .calendar, .reports]
 }
 
 /// The Plan tab's root.
@@ -58,7 +58,7 @@ struct CalendarHostView: View {
     }
 
     var body: some View {
-        ScreenScaffold(title: "Plan",
+        ScreenScaffold(title: nil,
                        onRefresh: {
             await PFUnified.model.refresh()
             if chip == .season { await PFCoachPanelsStore.shared.refresh() }

@@ -6,6 +6,105 @@ import StrandDesign
 // so a re-tap of the tab can pop it off the bound path, #135/#198) and the section chips the Insights and Data screens switch with.
 
 /// One titled group: the overline, then the rows in a single grouped card with hairline dividers.
+/// Shared by the tab roots. The controls stay within the safe area when scrolling.
+struct NOOPCoachAction: View {
+    @EnvironmentObject private var router: NavRouter
+    @AppStorage("noop.coachEnabled") private var enabled = true
+    var body: some View {
+        if enabled {
+            Button { router.openCoach() } label: {
+                Image(systemName: "waveform")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .frame(width: 35, height: 35)
+                    .background(Circle().fill(NoopLook.coachButtonRing.opacity(0.22)))
+                    .overlay(Circle().stroke(NoopLook.coachButtonRing.opacity(0.38), lineWidth: 1))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ask Coach")
+            .accessibilityIdentifier("look-coach")
+        }
+    }
+}
+
+struct NOOPPageHeader: View {
+    let title: LocalizedStringKey
+    let back: () -> Void
+    var body: some View {
+        ZStack {
+            Text(title)
+                .lookCaps(13)
+                .foregroundStyle(NoopLook.textPrimary)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 52)
+                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Button(action: back) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(NoopLook.textPrimary)
+                .accessibilityLabel("Back to Today")
+                .accessibilityIdentifier("noop-header-home")
+                Spacer()
+                NOOPCoachAction()
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .background(NoopLook.screenTop.ignoresSafeArea(edges: .top))
+        .overlay(alignment: .bottom) { Divider() }
+        .containerIdentifier("noop-page-header")
+    }
+}
+
+/// A section heading, distinct from the centred navigation title.
+struct NOOPHeading: View {
+    let kicker: String
+    let title: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(kicker).lookCaps(11).foregroundStyle(Color(light: "#007768", dark: "#66E4C8"))
+            Text(title).font(LookFont.text(29, weight: .bold))
+                .foregroundStyle(NoopLook.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct NOOPDestinationTile: View {
+    let title: String
+    let detail: String
+    let icon: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(title).lookCaps(11)
+                    Spacer(minLength: 0)
+                    Image(systemName: icon).font(.system(size: 13))
+                }
+                .foregroundStyle(NoopLook.textSecondary)
+                Text(detail).font(LookFont.text(16, weight: .bold))
+                    .foregroundStyle(PFColor.sky)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14).frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
+            .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct IndexSection<Rows: View>: View {
     let title: LocalizedStringKey
     let rows: () -> Rows

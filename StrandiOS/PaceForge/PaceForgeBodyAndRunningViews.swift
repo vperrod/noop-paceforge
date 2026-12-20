@@ -6,14 +6,63 @@ import StrandDesign
 
 struct PFJournalTabHostView: View {
     var body: some View {
-        ScreenScaffold(title: "Journal",
+        ScreenScaffold(title: nil,
                        onRefresh: {
             await PFDynamicJournalStore.shared.refresh()
             await PFUnified.model.refresh()
         }, lazy: true, topBackground: liquidScaffoldSky()) {
-            PFDynamicJournalSection()
+            NOOPHeading(kicker: Date().formatted(.dateTime.weekday(.wide).day().month(.abbreviated)), title: "Journal")
+            JournalStart()
         }
         .containerIdentifier("journal-tab-host")
+    }
+}
+
+private struct JournalStart: View {
+    @ObservedObject private var store = PFDynamicJournalStore.shared
+    private var remaining: Int? {
+        guard let habits = store.doc?.whoopHabits, !habits.isEmpty else { return nil }
+        return habits.filter { $0.answer != "yes" && $0.answer != "no" }.count
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            NavigationLink {
+                ScreenScaffold(title: nil, onRefresh: { await store.refresh() }) {
+                    PFDynamicJournalSection()
+                }
+                .navigationTitle("Review your habits")
+                .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                VStack(alignment: .leading, spacing: 9) {
+                    Label("Morning · Daily questions", systemImage: "book").lookCaps(11)
+                        .foregroundStyle(PFColor.sky)
+                    HStack {
+                        Text("Review your habits").font(LookFont.text(21, weight: .bold))
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                    }
+                    if let remaining {
+                        Text(remaining == 0 ? "All habits logged" : "\(remaining) unanswered")
+                            .font(LookFont.text(14, weight: .medium)).foregroundStyle(NoopLook.textSecondary)
+                    }
+                }
+                .padding(17).frame(maxWidth: .infinity, alignment: .leading)
+                .background(LinearGradient(colors: [PFColor.sky.opacity(0.2), NoopLook.card], startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("journal-review-habits")
+            VStack(spacing: 0) {
+                IndexRow("Morning check-in", "sunrise", TabRoute.plan529(.journalMorning), id: "journal-morning")
+                IndexRow("Afternoon check-in", "sun.max", TabRoute.plan529(.journalAfternoon), id: "journal-afternoon")
+                IndexRow("Evening check-in", "moon", TabRoute.plan529(.journalEvening), id: "journal-evening")
+                IndexRow("Patterns", "chart.xyaxis.line", TabRoute.plan529(.journalInsights), id: "journal-patterns")
+                IndexRow("Edit questions", "slider.horizontal.3", TabRoute.plan529(.journalCustomise), id: "journal-customise")
+            }
+            .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
+        }
+        .task { if store.doc == nil { await store.refresh() } }
     }
 }
 

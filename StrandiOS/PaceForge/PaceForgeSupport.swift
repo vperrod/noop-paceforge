@@ -120,7 +120,7 @@ struct PFCard: View {
                         .foregroundStyle(NoopLook.textSecondary)
                 }
                 Text(title)
-                    .font(StrandFont.headline)
+                    .font(LookFont.text(17, weight: .bold))
                     .foregroundStyle(NoopLook.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)

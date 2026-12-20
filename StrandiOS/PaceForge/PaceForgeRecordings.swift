@@ -59,39 +59,47 @@ struct PFRecordingRow: View {
     let activity: PFActivity
     let snapshot: PFSnapshot
     var showsReview = false
+    var compact = false
+    private let hiding = PFHiding()
+
+    private var symbol: String {
+        let type = (activity.type ?? activity.name ?? "").lowercased()
+        if activity.isRun { return "figure.run" }
+        if type.contains("bike") || type.contains("cycl") { return "bicycle" }
+        if type.contains("strength") { return "dumbbell" }
+        if type.contains("hyrox") { return "flag.checkered" }
+        if type.contains("ski") { return "figure.skiing.crosscountry" }
+        return "waveform.path.ecg"
+    }
+
+    private var compactRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol).frame(width: 23).foregroundStyle(NoopLook.textSecondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(hiding.text(activity.name ?? activity.type ?? "Workout"))
+                    .font(LookFont.text(16, weight: .semibold)).foregroundStyle(NoopLook.textPrimary)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                let date = activity.startTime.map { PFFormat.shortDate(String($0.prefix(10))) }
+                let status = PFRecording.isReviewed(activity.id, snapshot) ? "Reviewed" : nil
+                Text([date, PFFormat.timeOfDay(activity.startTime), status].compactMap { $0 }.joined(separator: " · "))
+                    .font(LookFont.text(12, weight: .medium)).foregroundStyle(NoopLook.textSecondary)
+            }
+            Spacer(minLength: 2)
+            if let seconds = activity.durationS, seconds > 0 {
+                Text(hiding.text(PFFormat.clock(seconds))).font(LookFont.numeral(19)).lineLimit(1)
+            }
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(NoopLook.textSecondary)
+        }
+        .frame(minHeight: 62)
+        .contentShape(Rectangle())
+    }
     @EnvironmentObject private var coach: AICoachEngine
     @EnvironmentObject private var router: NavRouter
     @State private var showResults = false
 
     var body: some View {
         Button { showResults = true } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(activity.name ?? activity.type ?? "Workout")
-                        .font(StrandFont.subhead.weight(.semibold))
-                        .foregroundStyle(StrandPalette.textPrimary)
-                        .lineLimit(1)
-                    PFSourceTag(source: PFRecording.source(activity))
-                    Spacer(minLength: 6)
-                    Text(activity.startTime.map { PFFormat.shortDate(String($0.prefix(10))) } ?? "")
-                        .font(StrandFont.caption)
-                        .foregroundStyle(StrandPalette.textTertiary)
-                }
-                let metrics = PFRecording.metricsLine(activity)
-                if !metrics.isEmpty {
-                    Text(metrics).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
-                }
-                if showsReview, let line = PFRecording.reviewLine(activity.id, snapshot) {
-                    Text(PFRecording.isReviewed(activity.id, snapshot) ? "Coach review: \(line)" : line)
-                        .font(StrandFont.caption)
-                        .foregroundStyle(PFRecording.isReviewed(activity.id, snapshot) ? StrandPalette.textSecondary : PFColor.warning)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
+            if compact { compactRow } else { detailedRow }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("pf-recording-\(activity.id)")
@@ -99,6 +107,36 @@ struct PFRecordingRow: View {
             PFResultsSheet(workout: PFRecording.workout(activity, snapshot), snapshot: snapshot,
                            onAskCoach: PFResultsSheet.askCoach(coach, router))
         }
+    }
+
+    private var detailedRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(activity.name ?? activity.type ?? "Workout")
+                    .font(StrandFont.subhead.weight(.semibold))
+                    .foregroundStyle(StrandPalette.textPrimary)
+                    .lineLimit(1)
+                PFSourceTag(source: PFRecording.source(activity))
+                Spacer(minLength: 6)
+                Text(activity.startTime.map { PFFormat.shortDate(String($0.prefix(10))) } ?? "")
+                    .font(StrandFont.caption)
+                    .foregroundStyle(StrandPalette.textTertiary)
+            }
+            let metrics = PFRecording.metricsLine(activity)
+            if !metrics.isEmpty {
+                Text(metrics).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+            }
+            if showsReview, let line = PFRecording.reviewLine(activity.id, snapshot) {
+                Text(PFRecording.isReviewed(activity.id, snapshot) ? "Coach review: \(line)" : line)
+                    .font(StrandFont.caption)
+                    .foregroundStyle(PFRecording.isReviewed(activity.id, snapshot) ? StrandPalette.textSecondary : PFColor.warning)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
     }
 }
 

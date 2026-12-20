@@ -64,7 +64,7 @@ struct TodaySixRings: View {
     private var noopCount: Int { noop.filter { $0.score != nil }.count }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             TodayNoopRingGroup(inputs: noop)
             TodayPFRingGroup(noopCount: noopCount, isToday: isToday)
             TodaySixRingsFooter(noopCount: noopCount, isToday: isToday, effortTargetLine: effortTargetLine)
@@ -80,24 +80,19 @@ private struct SixRingsGroupLabel: View {
     let text: String
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(chip)
-                .font(LookFont.text(9, weight: .bold))
-                .tracking(0.5)
-                .textCase(.uppercase)
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Capsule(style: .continuous).fill(color.opacity(0.16)))
+        HStack(spacing: 6) {
+            Image(systemName: chip == "NOOP" ? "sensor.tag.radiowaves.forward" : "applewatch")
+                .font(.system(size: 12, weight: .medium)).accessibilityHidden(true)
+            Text(chip == "NOOP" ? "NOOP" : "PaceForge")
+                .font(LookFont.text(12, weight: .bold))
+                .foregroundStyle(NoopLook.textPrimary)
             Text(text)
-                .font(LookFont.text(10, weight: .medium))
-                .foregroundStyle(NoopLook.textTertiary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .font(LookFont.text(11, weight: .medium))
+                .foregroundStyle(NoopLook.textSecondary)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Rectangle().fill(StrandPalette.hairline).frame(height: 1)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(color)
     }
 }
 
@@ -435,11 +430,6 @@ private struct TodaySixRingsFooter: View {
     @ObservedObject private var store = PFScoresStore.shared
     @State private var isAboutOpen = false
 
-    private static let note: AttributedString = {
-        let text = "Two separate calculations, never merged. [About these scores](noop-about://scores)"
-        return (try? AttributedString(markdown: text)) ?? AttributedString(text)
-    }()
-
     /// Why the PaceForge half is empty, or nil while it has at least one score.
     private var pfReason: String? {
         guard isToday else { return "PaceForge scores show for today only." }
@@ -456,12 +446,18 @@ private struct TodaySixRingsFooter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(Self.note)
-                .font(LookFont.text(11, weight: .medium))
-                .foregroundStyle(NoopLook.textTertiary)
-                .tint(PFColor.sky)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("six-rings-note")
+            Button { isAboutOpen.toggle() } label: {
+                HStack(spacing: 6) {
+                    Text("Compare sources").font(LookFont.text(13, weight: .semibold))
+                    Image(systemName: isAboutOpen ? "chevron.up" : "arrow.right")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(PFColor.sky)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("six-rings-note")
             if let effortTargetLine {
                 Text(effortTargetLine)
                     .font(LookFont.text(12, weight: .medium))
@@ -485,11 +481,7 @@ private struct TodaySixRingsFooter: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .environment(\.openURL, OpenURLAction { url in
-            guard url.scheme == "noop-about" else { return .systemAction }
-            isAboutOpen.toggle()
-            return .handled
-        })
+
     }
 }
 #endif

@@ -83,15 +83,25 @@ struct MyDayView: View {
         return day ?? Repository.logicalDayStart(Date())
     }
 
+    private var dayPageTitle: LocalizedStringKey? {
+        #if os(iOS)
+        nil
+        #else
+        "My Day"
+        #endif
+    }
+
     var body: some View {
-        ScreenScaffold(title: "My Day", subtitle: "Everything your day recorded, in order.",
+        ScreenScaffold(title: dayPageTitle,
                        onRefresh: { await repo.refresh(); await reload() },
                        trailing: { addMenu }) {
             ScrollViewReader { proxy in
                 VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
-                    dayNav
                     #if os(iOS)
+                    HStack { dayNav; addMenu }
                     if PFAPI.isConfigured { PFDailyReading(mode: .movement, day: Repository.localDayKey(dayStart)) }
+                    #else
+                    dayNav
                     #endif
                     if let underStepper { underStepper }
                     if let timeline {
@@ -155,6 +165,7 @@ struct MyDayView: View {
         HStack(spacing: NoopMetrics.cardInnerSpacing) {
             Button { stepDay(-1) } label: {
                 Image(systemName: "chevron.left").font(StrandFont.headline.weight(.semibold))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(StrandPalette.accent)
@@ -171,6 +182,7 @@ struct MyDayView: View {
 
             Button { stepDay(1) } label: {
                 Image(systemName: "chevron.right").font(StrandFont.headline.weight(.semibold))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(isOnLatestDay ? StrandPalette.textTertiary : StrandPalette.accent)

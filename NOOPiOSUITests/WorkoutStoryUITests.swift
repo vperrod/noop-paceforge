@@ -508,6 +508,55 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertEqual(app.element("pf-forecast").label, "1:02:40")
     }
 
+    /// Enter through the production tab buttons, without a screen-specific launch flag.
+    func testEveryPrimaryDestinationFromToday() throws {
+        let app = try launch(myDay: true)
+        let home = app.element("look-day-title")
+        XCTAssertTrue(home.waitForExistence(timeout: 45))
+        XCTAssertTrue(app.element("today-six-rings").waitForExistence(timeout: 20))
+        let coach = app.element("look-coach")
+        XCTAssertTrue(coach.waitForExistence(timeout: 15))
+        XCTAssertTrue(coach.isHittable)
+        XCTAssertGreaterThanOrEqual(coach.frame.minX, home.frame.maxX)
+        XCTAssertGreaterThanOrEqual(app.frame.maxX - coach.frame.maxX, 10)
+        XCTAssertGreaterThanOrEqual(app.element("today-settings").frame.minX, 10)
+        attach(app, "01 Today")
+        let screens = [
+            ("myday", "myday-strip", "02 My Day"),
+            ("sleep", "noop-header-home", "03 Sleep"),
+            ("plan", "calendar-chip-week", "04 Plan"),
+            ("train", "train-chip-content-workouts", "05 Train"),
+            ("health", "health-overview", "06 Health"),
+            ("journal", "journal-review-habits", "07 Journal"),
+            ("more", "more-settings", "08 More")
+        ]
+        for (destination, marker, name) in screens {
+            let item = app.element("look-tab-" + destination)
+            guard item.waitForExistence(timeout: 15), item.isHittable else {
+                XCTFail("Unreachable tab \(destination)")
+                return
+            }
+            item.tap()
+            XCTAssertTrue(app.element(marker).waitForExistence(timeout: 20), name)
+            if destination != "more" {
+                XCTAssertTrue(app.element("noop-header-home").waitForExistence(timeout: 10))
+                XCTAssertTrue(app.element("look-coach").isHittable)
+                XCTAssertTrue(item.isSelected, name)
+            }
+            attach(app, name)
+        }
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        done.tap()
+        let back = app.element("noop-header-home")
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        back.tap()
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
+        coach.tap()
+        XCTAssertTrue(app.element("coach-host").waitForExistence(timeout: 20))
+        attach(app, "09 Coach")
+    }
+
     func testReviewAssessmentKeepsFullAnalysisAvailable() throws {
         let app = try launch(chartVariant: "review-assessment")
         openResults(of: "s-mon", in: app)

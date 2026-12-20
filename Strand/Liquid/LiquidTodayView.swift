@@ -454,6 +454,7 @@ struct LiquidTodayView: View {
                             lookTodayColumn(order)
                         }
                     } else {
+                        todayTools
                         strapBlocks(order)
                     }
                     #else
@@ -477,7 +478,11 @@ struct LiquidTodayView: View {
                     Color.clear.frame(height: 90) // floating tab-bar clearance
                 }
                 .padding(.horizontal, NoopMetrics.screenHPadding)
-                .padding(.top, 30) // sit the title lower into the sky, not jammed under the status bar
+                #if os(iOS)
+                .padding(.top, 5)
+                #else
+                .padding(.top, 30)
+                #endif
             }
             #if os(macOS)
             // Keep the phone-shaped column readable + centred on the wide mac detail pane. The sky is a
@@ -744,9 +749,13 @@ struct LiquidTodayView: View {
         #if os(iOS)
         VStack(alignment: .leading, spacing: 0) {
             lookTopBar
-            LiquidWordmark()
-                .padding(.top, 22)
-                .padding(.bottom, 4)
+            Text("NOOP")
+                .lookCaps(14)
+                .tracking(4)
+                .foregroundStyle(NoopLook.textPrimary)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 10)
+                .accessibilityHidden(true)
         }
         #else
         classicScene
@@ -1008,10 +1017,17 @@ struct LiquidTodayView: View {
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
         // 2. Actionable Today Cockpit (1-line Garmin strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
-        DisclosureGroup("Performance and training detail", isExpanded: $showTrainingDetails) {
-            if showTrainingDetails { PFActionableTodayCockpitSection() }
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("My dashboard")
+                    .font(LookFont.text(19, weight: .bold))
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                if phase4Store.streakChip != nil { PFStreakChipView() }
+            }
+            todayTools
         }
-        // 3. Proactive Morning Journal (ONLY visible when Yesterday's habits aren't logged yet; auto-hides when done)
         PFProactiveJournalBannerCard()
         // 4. My Day + Live Stress Monitor (promoted directly into WHOOP Today flow)
         if mountStage >= 1 && hasHero && shows(.dayGraph) {
@@ -1020,6 +1036,11 @@ struct LiquidTodayView: View {
         if mountStage >= 1 && selectedDayOffset == 0 && shows(.stressMonitor) {
             LookStressMonitorSection(chartOnly: true, todayScore: stress)
         }
+        DisclosureGroup("Performance and training detail", isExpanded: $showTrainingDetails) {
+            if showTrainingDetails { PFActionableTodayCockpitSection() }
+        }
+        .font(LookFont.text(15, weight: .semibold))
+        .frame(minHeight: 44)
         if shows(.trainingRow) {
             PFTodayCards(cards: [], drawsChrome: false, showsHiddenRow: false, showsTrainingRow: true,
                          lastWorkout: nil, containerID: "pf-today-training",
@@ -1167,18 +1188,46 @@ struct LiquidTodayView: View {
     /// again, in a loop (CI simulator profile, 52 s main-thread stall during a simulated sync). One fixed shape
     /// keeps the header's identity and size stable.
     private var lookTopBar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            lookTopBarRow
-            HStack(spacing: 6) {
-                if phase4Store.streakChip != nil { PFStreakChipView() }
-                Spacer(minLength: 0)
-                LiquidAddButton()
-                LiquidShareButton(makeCard: dayShareCard)
+        HStack(spacing: 5) {
+            Button { showSettings = true } label: {
+                ProfileAvatarView(imageData: profile.avatarImageData, size: 33)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Profile and settings")
+            .accessibilityIdentifier("today-settings")
+            Spacer(minLength: 0)
+            lookDayPill
+            Spacer(minLength: 0)
+            LiquidAlertsBellButton()
+                .frame(minWidth: 44, minHeight: 44)
+            if coachEnabled { NOOPCoachAction() }
         }
+        .padding(.bottom, 4)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
-    /// The Day card for the day on screen. A Charge carried from an earlier night is not this day's, so it stays off.
+    private var todayTools: some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 2)
+            LiquidBatteryButton()
+            LiquidAddButton()
+            LiquidShareButton(makeCard: dayShareCard)
+            Button { customizationDestination = .today } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Customize Today")
+            .accessibilityIdentifier("today-customize")
+        }
+        .containerIdentifier("today-tools")
+    }
+
     private func dayShareCard() async -> ShareCardModel {
         let day = cachedStrapDay
         let key = displayDay?.day ?? selectedDayKey
@@ -1199,88 +1248,28 @@ struct LiquidTodayView: View {
         return .day(figures, dayKey: key, effortScale: effortScale)
     }
 
-    private var lookTopBarRow: some View {
-        HStack(spacing: 6) {
-            Button { showSettings = true } label: {
-                Color.clear.frame(width: NoopMetrics.compactControlSize, height: NoopMetrics.compactControlSize)
-            }
-            .nativeLiquidGlassHeaderButton()
-            .overlay {
-                GeometryReader { proxy in
-                    let diameter = min(proxy.size.width, proxy.size.height)
-                    ProfileAvatarView(imageData: profile.avatarImageData, size: diameter)
-                        .frame(width: diameter, height: diameter)
-                        .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
-                }
-                .allowsHitTesting(false)
-            }
-            .nativeLiquidGlassPhotoFinish()
-            .accessibilityLabel("Profile and settings")
-            .accessibilityIdentifier("today-settings")
-            Spacer(minLength: 0)
-            lookDayPill
-            Spacer(minLength: 0)
-            LiquidBatteryButton()
-            LiquidAlertsBellButton()
-            Button { customizationDestination = .today } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(StrandPalette.textPrimary)
-                    .frame(width: NoopMetrics.compactControlSize, height: NoopMetrics.compactControlSize)
-            }
-            .nativeLiquidGlassHeaderButton()
-            .accessibilityLabel("Customize Today")
-            .accessibilityIdentifier("today-customize")
-        }
-    }
-
-    /// ‹ TODAY › : older day on the left, newer on the right (greyed on today); the title opens the calendar.
     private var lookDayPill: some View {
-        HStack(spacing: 0) {
-            Button { stepDay(1) } label: {
-                Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold))
-                    .frame(width: 28, height: 30)
+        Button { showDayPicker = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "calendar").font(.system(size: 13, weight: .medium))
+                Text(selectedLogicalDay.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                    .lookCaps(12).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .disabled(selectedDayOffset >= earliestDayOffset)
-            .accessibilityLabel("Previous day")
-            Button { showDayPicker = true } label: {
-                Text(dayTitle)
-                    .lookCaps(14)
-                    .foregroundStyle(NoopLook.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .padding(.horizontal, 14)
-                    .frame(height: 30)
-                    .background(Capsule(style: .continuous).fill(Color(light: "#C9D0D8", dark: "#4A5056")))
-            }
-            .accessibilityLabel("\(dayTitle). Tap to pick a day.")
-            .accessibilityIdentifier("look-day-title")
-            .popover(isPresented: $showDayPicker) {
-                DatePicker("", selection: dayPickerBinding, in: ...Repository.logicalDay(Date()),
-                           displayedComponents: [.date])
-                    .datePickerStyle(.graphical)
-                    .labelsHidden()
-                    .padding(12)
-                    .frame(minWidth: 320, minHeight: 360)
-                    .liquidPopoverAdaptation()
-            }
-            Button { stepDay(-1) } label: {
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
-                    .frame(width: 28, height: 30)
-            }
-            .disabled(selectedDayOffset == 0)
-            .accessibilityLabel("Next day")
+            .foregroundStyle(NoopLook.textPrimary)
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(NoopLook.tile, in: Capsule())
+            .frame(minHeight: 44).contentShape(Rectangle())
         }
-        .foregroundStyle(NoopLook.textPrimary)
         .buttonStyle(.plain)
-        .background(Capsule(style: .continuous).fill(Color(light: "#DDE2E8", dark: "#35393E")))
-        .fixedSize()
-    }
-
-    private func stepDay(_ delta: Int) {
-        let next = Self.clampedDayOffset(current: selectedDayOffset, delta: delta, maxOffset: earliestDayOffset)
-        guard next != selectedDayOffset else { return }
-        withAnimation(StrandMotion.interactive) { selectedDayOffset = next }
+        .accessibilityLabel("\(dayTitle). Tap to pick a day.")
+        .accessibilityIdentifier("look-day-title")
+        .accessibilityAction(named: Text("Previous day")) { if selectedDayOffset < earliestDayOffset { stepDay(1) } }
+        .accessibilityAction(named: Text("Next day")) { if selectedDayOffset > 0 { stepDay(-1) } }
+        .popover(isPresented: $showDayPicker) {
+            DatePicker("", selection: dayPickerBinding, in: ...Repository.logicalDay(Date()), displayedComponents: [.date])
+                .datePickerStyle(.graphical).labelsHidden().padding(12)
+                .frame(minWidth: 300, minHeight: 350).liquidPopoverAdaptation()
+        }
     }
     #endif
 

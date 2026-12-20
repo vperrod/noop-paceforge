@@ -190,9 +190,9 @@ struct SleepView: View {
                         // ten-child limit). The date header and the Asleep / Woke card lead, then the Sleep ring and Tonight's sleep.
                         Group {
                             VStack(alignment: .leading, spacing: NoopMetrics.gap) {
+                                NOOPNightDial(score: performanceScore(for: heroNight(resolved)))
                                 nightHeaderBlock(resolved)
                             }
-                            .padding(.top, -24)
                             if PFAPI.isConfigured {
                                 PFDailyReading(mode: .night, day: Repository.localDayKey(Date(timeIntervalSince1970: TimeInterval(heroNight(resolved).session.endTs))))
                             }
@@ -3216,6 +3216,34 @@ private extension Repository {
         repo.sleeps = sleeps
         repo.loaded = true
         return repo
+    }
+}
+#endif
+
+#if os(iOS)
+private struct NOOPNightDial: View {
+    let score: Double?
+    private let hiding = PFHiding()
+    var body: some View {
+        if let score, score.isFinite, !hiding.hides(.scores) {
+            ZStack {
+                Circle().stroke(NoopLook.textSecondary.opacity(0.16), lineWidth: 12)
+                Circle().trim(from: 0, to: CGFloat(min(100, max(0, score))) / 100)
+                    .stroke(StrandPalette.restColor, lineWidth: 12)
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: 5) {
+                    Text("NOOP").lookCaps(12).foregroundStyle(NoopLook.textSecondary)
+                    Text("\(Int(score.rounded()))%").font(LookFont.numeral(60))
+                    Text("Sleep").lookCaps(13)
+                }
+                .foregroundStyle(NoopLook.textPrimary)
+            }
+            .frame(width: 198, height: 198)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("noop-night-score")
+        }
     }
 }
 #endif

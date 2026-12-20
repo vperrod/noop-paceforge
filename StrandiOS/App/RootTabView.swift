@@ -50,7 +50,10 @@ struct RootTabView: View {
     /// Selected tab — bound so tab switches can crossfade (README §Motion: ~240ms opacity swap
     /// between tab roots, calm easing). Defaults to Today.
     @State private var showDailyMore = false
-    @AppStorage(HealthChip.storageKey) private var healthSelection = HealthChip.recovery.rawValue
+    @State private var moreAction: MoreAction?
+    private enum MoreAction { case devices, coach, reports, inbox, highlights }
+    @AppStorage("noop.coachEnabled") private var coachEnabled = true
+    @AppStorage(HealthChip.storageKey) private var healthSelection = HealthChip.overview.rawValue
     @State private var selectedTab: Int = 0
     /// One `NavigationPath` per tab, indexed by tab tag. Re-tapping the already-active tab pops
     /// that tab's stack to its root (#135) by clearing its path — an animated pop that leaves the
@@ -92,6 +95,9 @@ struct RootTabView: View {
         Binding(
             get: { barSelection },
             set: { id in
+                if id == "train" {
+                    UserDefaults.standard.set(TrainChip.workouts.rawValue, forKey: TrainChip.storageKey)
+                }
                 if let tag = Self.lookTabs.firstIndex(where: { $0.id == id }) { nativeTabSelection.wrappedValue = tag }
             }
         )
@@ -219,10 +225,10 @@ struct RootTabView: View {
         // the corresponding system material and safe-area behaviour from the same TabView.
         TabView(selection: nativeTabSelection) {
             tab(LiquidTodayView(), "Today", "square.grid.2x2", path: $tabPaths[0], scrollSignal: scrollTop[0]).tag(0)
-            tab(CalendarHostView(), "Plan", "calendar", path: $tabPaths[1], scrollSignal: scrollTop[1]).tag(1)
-            tab(TrainHostView(), "Train", "figure.run", path: $tabPaths[2], scrollSignal: scrollTop[2]).tag(2)
-            tab(HealthHostView(), "Health", "heart.text.square", path: $tabPaths[3], scrollSignal: scrollTop[3]).tag(3)
-            tab(PFJournalTabHostView(), "Journal", "book.pages", path: $tabPaths[4], scrollSignal: scrollTop[4]).tag(4)
+            tab(CalendarHostView(), "Plan", "calendar", path: $tabPaths[1], scrollSignal: scrollTop[1], header: "Plan").tag(1)
+            tab(TrainHostView(), "Train", "figure.run", path: $tabPaths[2], scrollSignal: scrollTop[2], header: "Training history").tag(2)
+            tab(HealthHostView(), "Health", "heart.text.square", path: $tabPaths[3], scrollSignal: scrollTop[3], header: healthTitle).tag(3)
+            tab(PFJournalTabHostView(), "Journal", "book.pages", path: $tabPaths[4], scrollSignal: scrollTop[4], header: "Journal").tag(4)
         }
         .tint(StrandPalette.accent)
         .modifier(AwardCelebrationModifier())
@@ -235,25 +241,14 @@ struct RootTabView: View {
                                  onHealth: { showHealth($0) }, healthSelection: healthSelection)
             }
         }
-        .sheet(isPresented: $showDailyMore) {
+        .sheet(isPresented: $showDailyMore, onDismiss: runMoreAction) {
             NavigationStack {
-                List {
-                    Button("Coach") {
-                        showDailyMore = false
-                        Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 400_000_000)
-                            presentCoach()
-                        }
-                    }
-                    NavigationLink("Settings", value: MoreDestination.settings)
-                    NavigationLink("Data", value: MoreDestination.data)
-                    NavigationLink("Alarms", value: MoreDestination.alarms)
-                    NavigationLink("Rhythm", value: MoreDestination.rhythm)
-                    NavigationLink("Lab Book", value: MoreDestination.labBook)
-                }
-                .navigationTitle("More")
-                .moreDestinations()
-                .toolbar { Button("Done") { showDailyMore = false } }
+                dailyMore
+                    .navigationTitle("More")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .moreDestinations()
+                    .tabRouteDestinations()
+                    .toolbar { Button("Done") { showDailyMore = false } }
             }
         }
         // #1841: the same "Hide bar when scrolling" preference Android drives its own bar with. Here the
@@ -585,8 +580,82 @@ struct RootTabView: View {
         }
     }
 
+    private var dailyMore: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                IndexSection("Your NOOP") {
+                    NavigationLink { AthleteHostView() } label: { moreLabel("Athlete profile", "person") }
+                        .buttonStyle(.plain)
+                    if coachEnabled { moreButton("Coach", "waveform", .coach) }
+                    moreButton("Inbox", "bell", .inbox)
+                    moreButton("Reports", "doc.text", .reports)
+                    if coachEnabled { moreButton("Highlights", "sparkles", .highlights) }
+                }
+                IndexSection("Connections") {
+                    moreButton("Devices", "applewatch", .devices)
+                    IndexRow("Data", "square.stack.3d.up", MoreDestination.data, id: "more-data")
+                    IndexRow("Settings", "slider.horizontal.3", MoreDestination.settings, id: "more-settings")
+                }
+                IndexSection("Tools") {
+                    IndexRow("Alarms", "alarm", MoreDestination.alarms, id: "more-alarms")
+                    IndexRow("Rhythm", "waveform.path.ecg", MoreDestination.rhythm, id: "more-rhythm")
+                    IndexRow("Lab Book", "book.closed", MoreDestination.labBook, id: "more-lab")
+                }
+            }
+            .padding(16)
+            .containerIdentifier("noop-more")
+        }
+        .background(LookScreenGradient().ignoresSafeArea())
+    }
+
+    private func moreLabel(_ label: String, _ symbol: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).frame(width: 26).foregroundStyle(PFColor.sky)
+            Text(label).font(LookFont.text(16, weight: .semibold)).foregroundStyle(NoopLook.textPrimary)
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(NoopLook.textSecondary)
+        }
+        .padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
+        .overlay(alignment: .bottom) { Divider().padding(.leading, 16) }
+    }
+
+    private func moreButton(_ title: String, _ symbol: String, _ action: MoreAction) -> some View {
+        Button {
+            moreAction = action
+            showDailyMore = false
+        } label: { moreLabel(title, symbol) }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("more-" + title.lowercased())
+    }
+
+    private func runMoreAction() {
+        guard let action = moreAction else { return }
+        moreAction = nil
+        switch action {
+        case .coach: presentCoach()
+        case .devices: showDevices = true
+        case .inbox:
+            go(to: UnifiedNav.planTab)
+            tabPaths[UnifiedNav.planTab].append(TabRoute.plan529(.inbox))
+        case .reports:
+            UserDefaults.standard.set(CalendarChip.reports.rawValue, forKey: CalendarChip.storageKey)
+            go(to: UnifiedNav.planTab)
+        case .highlights:
+            Self.setCoachChip("insights")
+            presentCoach()
+        }
+    }
+
+    private var healthTitle: LocalizedStringKey {
+        switch HealthChip(rawValue: healthSelection) {
+        case .day: return "My Day"
+        case .sleep: return "Sleep"
+        default: return "Health"
+        }
+    }
+
     private func tab<V: View>(_ view: V, _ title: LocalizedStringKey, _ icon: String,
-                              path: Binding<NavigationPath>, scrollSignal: Int) -> some View {
+                              path: Binding<NavigationPath>, scrollSignal: Int, header: LocalizedStringKey? = nil) -> some View {
         // Each primary tab gets its OWN NavigationStack so the in-content NavigationLinks (e.g. the Today
         // dashboard card rows) both navigate AND render opaque. An ORPHANED NavigationLink (no
         // NavigationStack ancestor) renders its whole label in a disabled/translucent state — that was
@@ -597,6 +666,9 @@ struct RootTabView: View {
         // TabRoute values, registered here ONCE per stack (a double registration double-pushes, #38).
         NavigationStack(path: path) {
             view
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if let header { NOOPPageHeader(title: header) { go(to: UnifiedNav.todayTab) } }
+                }
                 .background(StrandPalette.surfaceBase.ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
                 .tabRouteDestinations()

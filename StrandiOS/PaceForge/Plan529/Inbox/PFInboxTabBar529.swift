@@ -13,8 +13,8 @@ struct PFInboxTabBar529: View {
     let healthSelection: String
     @ObservedObject private var inbox = PFInboxStore529.shared
     private let entries = [
-        ("today","Today","house"),("myday","My Day","clock"),("sleep","Sleep","moon.stars"),("plan","Plan","calendar"),
-        ("train","Train","figure.run"),("health","Health","heart"),("journal","Journal","book"),("more","More","line.3.horizontal")
+        ("today","Today","house"),("myday","My Day","waveform.path.ecg"),("sleep","Sleep","moon.stars"),("plan","Plan","calendar"),
+        ("train","Train","dumbbell"),("health","Health","heart"),("journal","Journal","book"),("more","More","line.3.horizontal")
     ]
     private var active: String {
         guard selection == "health" else { return selection }
@@ -26,7 +26,7 @@ struct PFInboxTabBar529: View {
         case "more": onMore()
         case "myday": onHealth(.day)
         case "sleep": onHealth(.sleep)
-        case "health": onHealth(.recovery)
+        case "health": onHealth(.overview)
         default: selection = id
         }
     }
@@ -41,7 +41,7 @@ struct PFInboxTabBar529: View {
                         Text(entry.1).font(.caption2).lineLimit(1).minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .foregroundStyle(entry.0 == active ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(entry.0 == active ? PFColor.sky : NoopLook.textSecondary)
                     .contentShape(Rectangle())
                     .overlay(alignment: .topTrailing) {
                         if unread {
@@ -56,8 +56,12 @@ struct PFInboxTabBar529: View {
                 .accessibilityAddTraits(active == entry.0 ? .isSelected : [])
             }
         }
-        .padding(4).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(NoopLook.tile))
+        .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(StrandPalette.hairline, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 3)
         .padding(.horizontal, 10)
+        .padding(.bottom, 3)
         .task { await inbox.refreshIfStale() }
     }
 }

@@ -10,7 +10,7 @@ import StrandDesign
 // of a screen that exists elsewhere, drawn in this screen's scroll view. NOOP's and PaceForge's numbers are never merged.
 
 enum HealthChip: String, CaseIterable, Identifiable {
-    case day, sleep, recovery, body, vitals, journal, trends
+    case overview, day, sleep, recovery, body, vitals, journal, trends
 
     /// The chip on show, shared with the shell so a link can land on a chip. Kept between launches.
     static let storageKey = "noop.health.chip.v2"
@@ -19,6 +19,7 @@ enum HealthChip: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .overview: return "Overview"
         case .day: return "Day"
         case .sleep: return "Sleep"
         case .recovery: return "Recovery"
@@ -28,12 +29,12 @@ enum HealthChip: String, CaseIterable, Identifiable {
         case .trends: return "Trends"
         }
     }
-    static let visibleChips: [HealthChip] = [.recovery, .sleep, .body, .vitals, .trends]
+    static let visibleChips: [HealthChip] = [.overview, .recovery, .sleep, .body, .vitals, .trends]
 }
 
 /// The Health tab's root.
 struct HealthHostView: View {
-    @AppStorage(HealthChip.storageKey) private var chipRaw = HealthChip.recovery.rawValue
+    @AppStorage(HealthChip.storageKey) private var chipRaw = HealthChip.overview.rawValue
 
     private var chip: HealthChip {
         let parsed = HealthChip(rawValue: chipRaw) ?? .recovery
@@ -57,7 +58,7 @@ struct HealthHostView: View {
         } else if chip == .sleep {
             SleepView()
         } else {
-        ScreenScaffold(title: "Health",
+        ScreenScaffold(title: nil,
                        onRefresh: { await PFUnified.model.refresh() }, lazy: true, topBackground: liquidScaffoldSky()) {
             HealthColumn(selection: selection)
         }
@@ -71,13 +72,83 @@ private struct HealthColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if selection == .overview {
+                HealthSummary(selection: $selection)
+            } else {
             SectionChips(options: HealthChip.visibleChips, selection: $selection, idPrefix: "health-chip",
                          id: { $0.rawValue }, title: { $0.title })
             HealthChipBody(chip: selection)
                 .id(selection)
                 .environment(\.screenScaffoldEmbedded, true)
+            }
         }
         .containerIdentifier("health-host")
+    }
+}
+
+private struct HealthSummary: View {
+    @Binding var selection: HealthChip
+    @ObservedObject private var store = PFPhase4Store.shared
+    private let hiding = PFHiding()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            NOOPHeading(kicker: "Daily readings", title: "Health")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 10)], spacing: 10) {
+                NOOPDestinationTile(title: "Vitals", detail: "Daily readings", icon: "waveform.path.ecg") { selection = .vitals }
+                    .accessibilityIdentifier("health-chip-vitals")
+                NOOPDestinationTile(title: "Trends", detail: "Over time", icon: "chart.xyaxis.line") { selection = .trends }
+                    .accessibilityIdentifier("health-chip-trends")
+            }
+            if let age = store.docs.healthspan.value?.bodyAge {
+                NavigationLink {
+                    PFHealthspanScreen()
+                } label: {
+                    ZStack {
+                        PFBodyAgeBlob(color: Color(light: "#007768", dark: "#43DDB6"), seed: 1)
+                            .frame(width: 218, height: 218)
+                            .accessibilityHidden(true)
+                        VStack(spacing: 4) {
+                            Text("Body age").lookCaps(12)
+                            Text(hiding.shown(PFHealthspanFormat.rangeText(low: age.low, high: age.high), .body))
+                                .font(LookFont.numeral(52)).lineLimit(1).minimumScaleFactor(0.65)
+                            Label("View estimate", systemImage: "chevron.right")
+                                .font(LookFont.text(12, weight: .semibold)).foregroundStyle(PFColor.sky)
+                        }
+                    }
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 240)
+                    .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("health-age-estimate")
+            }
+            VStack(spacing: 0) {
+                detail(.recovery, "Recovery", "heart")
+                Divider()
+                detail(.body, "Body composition", "figure.stand")
+                Divider()
+                IndexRow("Lab book", "book.closed", MoreDestination.labBook, id: "health-overview-lab")
+                detail(.sleep, "Sleep", "moon.stars")
+            }
+            .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
+        }
+        .task { await store.refreshIfStale() }
+        .containerIdentifier("health-overview")
+    }
+
+    private func detail(_ chip: HealthChip, _ title: String, _ symbol: String) -> some View {
+        Button { selection = chip } label: {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).frame(width: 26).foregroundStyle(PFColor.sky)
+                Text(title).font(LookFont.text(16, weight: .semibold))
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(NoopLook.textSecondary)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("health-chip-" + chip.rawValue)
     }
 }
 
@@ -90,6 +161,7 @@ private struct HealthChipBody: View {
 
     private var content: AnyView {
         switch chip {
+        case .overview: return AnyView(EmptyView())
         case .day: return AnyView(HealthDayChip())
         case .sleep: return AnyView(HealthSleepChip())
         case .recovery: return AnyView(HealthRecoveryChip())

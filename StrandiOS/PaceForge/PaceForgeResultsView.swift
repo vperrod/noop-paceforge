@@ -132,7 +132,7 @@ struct PFResultsSheet: View {
                 }
             }
             .background(StrandPalette.surfaceBase.ignoresSafeArea())
-            .navigationTitle(workout.name ?? "Session")
+            .navigationTitle("Workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -640,11 +640,16 @@ private struct PFResultsHeader: View {
     let weather: PFWeather?
 
     var body: some View {
-        PFCard(activity?.name ?? workout.name ?? "Session", icon: "checkmark.circle.fill") {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(whenLine)
-                    .font(StrandFont.subhead)
-                    .foregroundStyle(StrandPalette.textSecondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Label(whenLine, systemImage: "calendar")
+                .font(LookFont.text(13, weight: .medium))
+                .foregroundStyle(NoopLook.textSecondary)
+            Text(activity?.name ?? workout.name ?? "Session")
+                .font(LookFont.text(26, weight: .bold))
+                .foregroundStyle(NoopLook.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Group {
                 if !noteLine.isEmpty {
                     Text(noteLine)
                         .font(StrandFont.caption)
@@ -782,32 +787,30 @@ private struct PFStatTiles: View {
         }
         let more = highlights.isEmpty ? Array(items.dropFirst(6)) : items
         if !first.isEmpty {
-            PFCard("Summary", icon: "list.bullet.rectangle") {
-                VStack(alignment: .leading, spacing: 12) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
-                              alignment: .leading, spacing: 16) {
-                        ForEach(Array(first.enumerated()), id: \.offset) { _, tile in
-                            PFFigure(value: tile.value, unit: tile.unit, label: tile.label)
-                        }
+            VStack(alignment: .leading, spacing: 12) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
+                          alignment: .leading, spacing: 16) {
+                    ForEach(Array(first.enumerated()), id: \.offset) { _, tile in
+                        PFFigure(value: tile.value, unit: tile.unit, label: tile.label)
                     }
-                    if !more.isEmpty {
-                        DisclosureGroup("More stats") {
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
-                                      alignment: .leading, spacing: 16) {
-                                ForEach(more) { tile in
-                                    PFFigure(value: tile.value, unit: tile.unit, label: tile.label)
-                                }
-                            }.padding(.top, 10)
-                        }
+                }
+                if !more.isEmpty {
+                    DisclosureGroup("More stats") {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
+                                  alignment: .leading, spacing: 16) {
+                            ForEach(more) { tile in
+                                PFFigure(value: tile.value, unit: tile.unit, label: tile.label)
+                            }
+                        }.padding(.top, 10)
                     }
-                    // The corrected figures lead; what the watch recorded stays beside them, never replaced.
-                    if !hidesHeartRate, let recorded = activity.recordedHr {
-                        Text("Recorded by the watch: avg \(recorded.avg), max \(recorded.peak) bpm")
-                            .font(LookFont.text(12, weight: .medium))
-                            .foregroundStyle(NoopLook.textTertiary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("pf-results-recorded-hr")
-                    }
+                }
+                // The corrected figures lead; what the watch recorded stays beside them, never replaced.
+                if !hidesHeartRate, let recorded = activity.recordedHr {
+                    Text("Recorded by the watch: avg \(recorded.avg), max \(recorded.peak) bpm")
+                        .font(LookFont.text(12, weight: .medium))
+                        .foregroundStyle(NoopLook.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("pf-results-recorded-hr")
                 }
             }
             .containerIdentifier("pf-results-summary")
