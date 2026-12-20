@@ -557,7 +557,9 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30), "The results should list the story's pieces.")
         XCTAssertTrue(app.element("pf-story-readout-time_to_zone").exists, "The results should carry the readouts.")
         attach(app, "I Full view from My Day, top")
-        XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app), "The chart should scroll into view.")
+        // The My Day tempo run only has a story trace, unlike the device-chart fixture on the Week tab.
+        XCTAssertFalse(app.element("pf-charts-hr-chart").exists)
+        XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The tempo run's heart rate should scroll into view.")
         attach(app, "J Full view from My Day, chart")
         XCTAssertTrue(reveal(app.element("pf-story-row-3"), in: app), "The rows should scroll into view.")
         attach(app, "K Full view from My Day, rows")

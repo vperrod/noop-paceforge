@@ -327,8 +327,8 @@ struct PFHRByDeviceChart: View {
     let selectedID: String?
     @Binding var cursorMinutes: Double?
 
-    private func selectTime(at point: CGPoint, plot: CGRect, proxy: ChartProxy) {
-        let x = min(max(point.x - plot.minX, 0), plot.width)
+    private func selectTime(atX position: CGFloat, plot: CGRect, proxy: ChartProxy) {
+        let x = min(max(position - plot.minX, 0), plot.width)
         if let minutes: Double = proxy.value(atX: x) {
             cursorMinutes = minutes
         }
@@ -424,7 +424,7 @@ struct PFHRByDeviceChart: View {
             }
         }
         // A vertical swipe starting on the plot must keep scrolling the workout.
-        // Observe the horizontal drag alongside the parent ScrollView's gesture.
+        // Use My Day’s directional recognizer so vertical gestures can reach the parent on iOS 18+.
         .chartOverlay { proxy in
             GeometryReader { geo in
                 if let anchor = proxy.plotFrame {
@@ -432,16 +432,12 @@ struct PFHRByDeviceChart: View {
                     Rectangle()
                         .fill(.clear)
                         .contentShape(Rectangle())
-                        .simultaneousGesture(
-                            DragGesture(minimumDistance: 8)
-                                .onChanged { drag in
-                                    guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
-                                    selectTime(at: drag.location, plot: plot, proxy: proxy)
-                                }
-                        )
+                        .modifier(MyDaySidewaysScrub { x in
+                            selectTime(atX: x, plot: plot, proxy: proxy)
+                        })
                         .simultaneousGesture(
                             SpatialTapGesture().onEnded { tap in
-                                selectTime(at: tap.location, plot: plot, proxy: proxy)
+                                selectTime(atX: tap.location.x, plot: plot, proxy: proxy)
                             }
                         )
                         .accessibilityHidden(true)
