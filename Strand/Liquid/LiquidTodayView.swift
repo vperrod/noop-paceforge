@@ -1019,16 +1019,9 @@ struct LiquidTodayView: View {
                          lastWorkout: nil, containerID: "pf-today-cards-main",
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
-        // 2. Actionable Today Cockpit (1-line Garmin strip + Morning Brief + Sport Performance Pulse + Tonight Levers)
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text("My dashboard")
-                    .font(LookFont.text(19, weight: .bold))
-                    .foregroundStyle(NoopLook.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 4)
-                if phase4Store.streakChip != nil { PFStreakChipView() }
-            }
+        // Keep quick actions together above the day trace. The dashboard has its own heading below.
+        HStack(spacing: 4) {
+            if phase4Store.streakChip != nil { PFStreakChipView() }
             todayTools
         }
         PFProactiveJournalBannerCard()
