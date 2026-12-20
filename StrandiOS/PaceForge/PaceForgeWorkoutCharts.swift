@@ -327,6 +327,13 @@ struct PFHRByDeviceChart: View {
     let selectedID: String?
     @Binding var cursorMinutes: Double?
 
+    private func selectTime(at point: CGPoint, plot: CGRect, proxy: ChartProxy) {
+        let x = min(max(point.x - plot.minX, 0), plot.width)
+        if let minutes: Double = proxy.value(atX: x) {
+            cursorMinutes = minutes
+        }
+    }
+
     private func fill(_ span: PFChartSpan) -> Color {
         if let selectedID, selectedID == span.windowID { return PFWeekColor529.blue.opacity(0.38) }
         let opacity = span.motionRep != nil ? 0.23 : (["estimated", "planned"].contains(span.basis ?? "") ? 0.08 : 0.15)
@@ -416,7 +423,31 @@ struct PFHRByDeviceChart: View {
                 }
             }
         }
-        .chartXSelection(value: $cursorMinutes)
+        // A vertical swipe starting on the plot must keep scrolling the workout.
+        // Observe the horizontal drag alongside the parent ScrollView's gesture.
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                if let anchor = proxy.plotFrame {
+                    let plot = geo[anchor]
+                    Rectangle()
+                        .fill(.clear)
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 8)
+                                .onChanged { drag in
+                                    guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
+                                    selectTime(at: drag.location, plot: plot, proxy: proxy)
+                                }
+                        )
+                        .simultaneousGesture(
+                            SpatialTapGesture().onEnded { tap in
+                                selectTime(at: tap.location, plot: plot, proxy: proxy)
+                            }
+                        )
+                        .accessibilityHidden(true)
+                }
+            }
+        }
         .chartXAxis {
             AxisMarks(values: PFWorkoutCharts.timeTicks(duration).map { $0 / 60 }) { value in
                 AxisValueLabel {

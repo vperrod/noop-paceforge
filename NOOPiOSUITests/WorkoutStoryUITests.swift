@@ -163,12 +163,15 @@ final class WorkoutStoryUITests: XCTestCase {
         add(screenshot)
     }
 
-    /// Scrolls down until the element can be tapped.
+    /// Stop as soon as the target is reachable. Rows above the visible area need a downward drag.
     @discardableResult
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 24) -> Bool {
-        for _ in 0..<maxSwipes where !(element.exists && element.isHittable) {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        for _ in 0..<maxSwipes {
+            let present = element.exists
+            if present && element.isHittable { return true }
+            let above = present && element.frame.midY < app.frame.midY
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.3 : 0.7))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.7 : 0.3))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
         return element.exists && element.isHittable
@@ -185,7 +188,10 @@ final class WorkoutStoryUITests: XCTestCase {
     private func openTab(_ tab: String, in app: XCUIApplication) {
         let button = app.element("workout-tab-\(tab)")
         XCTAssertTrue(button.waitForExistence(timeout: 20))
-        for _ in 0..<18 where !button.isHittable { app.swipeDown() }
+        for _ in 0..<18 {
+            if button.isHittable { break }
+            app.swipeDown()
+        }
         XCTAssertTrue(button.isHittable)
         button.tap()
     }
@@ -301,7 +307,7 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(reveal(app.staticTexts.matching(NSPredicate(format: "label == %@", "Matching written protocols and surface/incline only. These are differences, not proof of improvement: effort, conditions and recovery method still matter.")).firstMatch, in: app))
         XCTAssertTrue(app.element("pf-charts-progress-selector").exists)
         attach(app, "S4 Matching workout performance and28-day comparison, synthetic")
-        XCTAssertTrue(reveal(app.staticTexts.matching(NSPredicate(format: "label == %@", "Equal rolling 7-day windows ending with this recording. Garmin-recorded time may omit earlier work. More training time alone is not performance improvement.")).firstMatch, in: app))
+        XCTAssertTrue(reveal(app.staticTexts.matching(NSPredicate(format: "label == %@", "Equal rolling 7-day windows ending with this activity record. Recorded or reported time may omit earlier work. More training time alone is not performance improvement.")).firstMatch, in: app))
         XCTAssertTrue(app.staticTexts["125.5 minutes · 4 recordings"].exists)
         attach(app, "S5 Equal training windows, synthetic")
     }
@@ -485,7 +491,19 @@ final class WorkoutStoryUITests: XCTestCase {
         openTab("execution", in: app)
         XCTAssertTrue(app.element("pf-story-technique").waitForExistence(timeout: 10), "A run should carry the technique card.")
         XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
+        let plot = app.element("pf-charts-hr-chart")
+        let start = plot.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+        let end = plot.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        let cursor = app.element("pf-effort-cursor")
+        XCTAssertTrue(cursor.exists)
+        XCTAssertNotEqual(cursor.label, "Drag across the chart")
         attach(app, "B Run heart-rate chart with the pieces")
+        let previousY = plot.frame.minY
+        let up = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        plot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: up, withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertLessThan(plot.frame.minY, previousY - 30, "A vertical drag on the chart must scroll the workout.")
         XCTAssertTrue(reveal(app.element("pf-story-technique-cadence"), in: app), "The technique charts should scroll into view.")
         attach(app, "D Run technique")
     }
@@ -516,7 +534,9 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertFalse(app.element("pf-story-row-0").exists, "No pieces means no piece rows.")
         XCTAssertFalse(app.element("pf-story-readout-rest_drops").exists, "No readouts should be listed.")
         XCTAssertFalse(app.element("pf-story-technique").exists, "A strength session has no running technique.")
-        XCTAssertTrue(reveal(app.element("pf-charts-hr-chart"), in: app), "The heart-rate chart should be on the screen.")
+        // This fixture has a workout-story trace and no device-charts document.
+        XCTAssertFalse(app.element("pf-charts-hr-chart").exists)
+        XCTAssertTrue(reveal(app.element("pf-story-hr-chart"), in: app), "The recorded strength heart rate should be on the screen.")
         attach(app, "F Strength heart-rate chart without pieces")
         XCTAssertTrue(reveal(app.element("pf-story-log"), in: app), "The log should scroll into view.")
         attach(app, "G Strength log")
@@ -524,7 +544,9 @@ final class WorkoutStoryUITests: XCTestCase {
 
     func testAMyDayWorkoutOpensOnTheStoryAndItsStrapRecordingOpensAtTheTop() throws {
         let app = try launch(myDay: true)
-        app.openChip("Health", "day")
+        let myDay = app.element("look-tab-myday")
+        XCTAssertTrue(myDay.waitForExistence(timeout: 20))
+        myDay.tap()
         XCTAssertTrue(app.element("myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
         let row = app.element("myday-row-workout-garmin")
         for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
