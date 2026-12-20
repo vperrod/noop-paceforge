@@ -64,7 +64,7 @@ struct CalendarHostView: View {
             if chip == .season { await PFCoachPanelsStore.shared.refresh() }
             if chip == .week { await PFWeekPlanStore.shared.refresh() }
             if chip == .reports { await PFPeriodAssessmentStore.shared.refresh() }
-        }, lazy: true, topBackground: liquidScaffoldSky()) {
+        }, lazy: chip != .week, topBackground: liquidScaffoldSky()) {
             CalendarColumn(selection: selection)
         }
         .modifier(PFWeekScrollHost())
@@ -91,6 +91,7 @@ private struct CalendarColumn: View {
             PFPlanConflictsBanner()
             SectionChips(options: CalendarChip.visibleChips, selection: $selection, idPrefix: "calendar-chip",
                          id: { $0.rawValue }, title: { $0.title })
+                .id("plan-chips-start")
             CalendarChipHost(chip: selection)
                 .id(selection)
                 .environment(\.screenScaffoldEmbedded, true)

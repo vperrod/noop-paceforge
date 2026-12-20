@@ -671,6 +671,7 @@ struct PFDailyReading: View {
     enum Mode { case today, movement, night }
     let mode: Mode
     @State private var showsContext = false
+    @State private var showsMovement = false
     var day: String? = nil
     var current: PFTodayCall? = nil
     private let hiding = PFHiding()
@@ -759,41 +760,48 @@ struct PFDailyReading: View {
                     }
                     .font(LookFont.text(14, weight: .medium))
                 } else if !info.movement.isEmpty {
-                    DisclosureGroup {
-                        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
-                            GridRow {
-                                metric(info, "steps", "Steps")
-                                metric(info, "day_distance_m", "Distance", 1000, " km")
-                                metric(info, "floors_up", "Floors up")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button { showsMovement.toggle() } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "figure.walk")
+                                Text("Movement")
+                                Spacer()
+                                if let steps = info.movement["steps"] {
+                                    Text("\(steps.formatted(.number.precision(.fractionLength(0)))) steps")
+                                        .foregroundStyle(NoopLook.textSecondary).monospacedDigit()
+                                }
+                                Image(systemName: showsMovement ? "chevron.up" : "chevron.down")
+                                    .foregroundStyle(NoopLook.textSecondary).accessibilityHidden(true)
                             }
-                            GridRow {
-                                metric(info, "day_active_kcal", "Active kcal")
-                                metric(info, "day_resting_kcal", "Resting kcal")
-                                metric(info, "day_total_kcal", "Total kcal")
-                            }
-                            GridRow {
-                                metric(info, "day_active_s", "Active min", 60)
-                                metric(info, "day_highly_active_s", "High min", 60)
-                                metric(info, "day_sedentary_s", "Sedentary min", 60)
-                            }
+                            .font(LookFont.text(15, weight: .semibold))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.top, 12)
-                        Text("Daily movement from Garmin").font(.caption).foregroundStyle(.secondary)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "figure.walk")
-                            Text("Movement")
-                            Spacer()
-                            if let steps = info.movement["steps"] {
-                                Text("\(steps.formatted(.number.precision(.fractionLength(0)))) steps")
-                                    .foregroundStyle(NoopLook.textSecondary).monospacedDigit()
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("pf-today-movement")
+                        .accessibilityValue(showsMovement ? "Expanded" : "Collapsed")
+                        if showsMovement {
+                            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                                GridRow {
+                                    metric(info, "steps", "Steps")
+                                    metric(info, "day_distance_m", "Distance", 1000, " km")
+                                    metric(info, "floors_up", "Floors up")
+                                }
+                                GridRow {
+                                    metric(info, "day_active_kcal", "Active kcal")
+                                    metric(info, "day_resting_kcal", "Resting kcal")
+                                    metric(info, "day_total_kcal", "Total kcal")
+                                }
+                                GridRow {
+                                    metric(info, "day_active_s", "Active min", 60)
+                                    metric(info, "day_highly_active_s", "High min", 60)
+                                    metric(info, "day_sedentary_s", "Sedentary min", 60)
+                                }
                             }
+                            .padding(.top, 12)
+                            Text("Daily movement from Garmin").font(.caption).foregroundStyle(.secondary)
                         }
-                        .font(LookFont.text(15, weight: .semibold))
-                        .frame(minHeight: 44)
                     }
-                    .accessibilityIdentifier("pf-today-movement")
-                    .tint(NoopLook.textPrimary)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 3)
                     .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))

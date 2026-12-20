@@ -11,6 +11,7 @@ struct PFPlanWeekChip: View {
     @StateObject private var index = PFDocStore529<PFPlanWeekIndexDoc>(path: PFDocPath529.weekIndex, showsSavedFirst: true)
     @ObservedObject private var router = PFPlan529Router.shared
     @State private var selected: String?
+    @Environment(\.planScrollProxy) private var scrollProxy
 
     init(week: String? = nil) {
         self.week = week
@@ -31,6 +32,11 @@ struct PFPlanWeekChip: View {
             }
         }
         .containerIdentifier("calendar-chip-content-week")
+        // A shorter week must not inherit the bottom offset of the report.
+        // Leave the position intact when a workout or assessment is dismissed.
+        .onChange(of: selected) { _, _ in
+            scrollProxy?.scrollTo("plan-chips-start", anchor: .top)
+        }
         .task { await index.refreshIfStale() }
         // A deep link asks for a week; it is taken once and cleared, so the chip pages freely afterwards.
         .onChange(of: router.week, initial: true) { _, request in
