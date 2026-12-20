@@ -86,11 +86,12 @@ private struct CalendarColumn: View {
     @Binding var selection: CalendarChip
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 0) {
             PFPageNote(key: "training")
             PFPlanConflictsBanner()
             SectionChips(options: CalendarChip.visibleChips, selection: $selection, idPrefix: "calendar-chip",
                          id: { $0.rawValue }, title: { $0.title })
+                .padding(.bottom, 12)
                 .id("plan-chips-start")
             CalendarChipHost(chip: selection)
                 .id(selection)

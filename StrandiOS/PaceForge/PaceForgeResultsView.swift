@@ -222,12 +222,12 @@ struct PFResultsSheet: View {
     private var workoutTabs: some View {
         ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
+                HStack(spacing: 12) {
                     ForEach(PFWorkoutDetailTab.allCases) { tab in
                         let selected = workoutTab == tab
                         Button { workoutTab = tab } label: {
                             Text(tab.title)
-                                .font(StrandFont.subhead.weight(selected ? .bold : .medium))
+                                .font(LookFont.text(14, weight: selected ? .bold : .medium))
                                 .foregroundStyle(selected ? StrandPalette.textPrimary : StrandPalette.textSecondary)
                                 .frame(minHeight: 44)
                                 .overlay(alignment: .bottom) {
@@ -691,13 +691,11 @@ private struct PFResultsHeader: View {
             Image(systemName: heat.isHot ? "thermometer.sun" : "thermometer.medium")
                 .font(StrandFont.scaled(13))
                 .foregroundStyle(heat.isHot ? PFColor.warning : PFColor.sky)
-            PFChip(text: heat.chipText, color: heat.isHot ? PFColor.warning : PFColor.sky)
+            Text(heat.chipText + (heat.humidity.map { " · \(Safe.int($0))% humidity" } ?? ""))
+                .font(StrandFont.caption.weight(.medium))
+                .foregroundStyle(heat.isHot ? PFColor.warning : NoopLook.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("pf-heat-chip")
-            if let humidity = heat.humidity {
-                Text("humidity \(Safe.int(humidity)) %")
-                    .font(StrandFont.caption)
-                    .foregroundStyle(StrandPalette.textTertiary)
-            }
             PFInfoButton(id: PFExplainerID.heat)
         }
         .padding(.top, 4)
@@ -715,7 +713,7 @@ private struct PFResultsHeader: View {
     private var noteLine: String {
         var bits: [String] = []
         if let activity { bits.append(PFSport.label(activity.type)) }
-        if let temp = weather?.tempC {
+        if activity?.heat?.tempC == nil, let temp = weather?.tempC {
             bits.append("\(Safe.int(temp))\u{00B0}" + (weather?.desc.map { " " + $0 } ?? ""))
         }
         return bits.joined(separator: " \u{00B7} ")

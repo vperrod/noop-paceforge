@@ -41,7 +41,8 @@ struct PFInboxTabBar529: View {
                         Text(entry.1).font(.caption2).lineLimit(1).minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .foregroundStyle(entry.0 == active ? PFColor.sky : NoopLook.textSecondary)
+                    .foregroundStyle(entry.0 == active ? PFColor.actionBlue : NoopLook.textSecondary)
+                    .fontWeight(entry.0 == active ? .semibold : .regular)
                     .contentShape(Rectangle())
                     .overlay(alignment: .topTrailing) {
                         if unread {

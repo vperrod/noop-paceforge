@@ -270,9 +270,9 @@ struct PFWeekReport529: View {
             if row.assessment {
                 Button { open(row, assessment: true) } label: {
                     Text("Assessment").font(LookFont.text(13, weight: .semibold))
-                        .foregroundStyle(PFColor.sky)
+                        .foregroundStyle(PFColor.actionBlue)
                         .padding(.horizontal, 10).frame(minHeight: 34)
-                        .background(PFColor.sky.opacity(0.10), in: Capsule())
+                        .background(PFColor.actionBlue.opacity(0.10), in: Capsule())
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

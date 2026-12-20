@@ -22,6 +22,7 @@ enum PFColor {
     static var critical: Color { StrandPalette.statusCritical }
     static let violet = Color(hex: "#9B7BFF")
     static var sky: Color { StrandPalette.restColor }
+    static let actionBlue = Color(light: "#005F94", dark: "#82CEFF")
 
     static func workout(_ kind: String?) -> Color {
         switch kind ?? "" {

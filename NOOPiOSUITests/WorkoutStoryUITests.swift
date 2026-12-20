@@ -565,6 +565,8 @@ final class WorkoutStoryUITests: XCTestCase {
         let assessment = app.element("plan529-assessment-858a201b")
         XCTAssertTrue(row.waitForExistence(timeout: 30))
         XCTAssertTrue(week.label.contains("46"))
+        XCTAssertGreaterThanOrEqual(assessment.frame.height, 44)
+        XCTAssertLessThanOrEqual(row.frame.maxX, assessment.frame.minX)
         XCTAssertTrue(row.isHittable)
         XCTAssertTrue(assessment.isHittable)
         attach(app, "15 Past week")
@@ -615,6 +617,7 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(reveal(run, in: app))
         run.tap()
         let summary = app.element("pf-workout-outcome")
+        XCTAssertTrue(app.element("pf-heat-chip").waitForExistence(timeout: 20))
         XCTAssertTrue(summary.waitForExistence(timeout: 30))
         let assessment = app.element("pf-open-assessment")
         XCTAssertTrue(reveal(assessment, in: app))
@@ -672,7 +675,7 @@ final class WorkoutStoryUITests: XCTestCase {
             ("sleep", "noop-header-home", "03 Sleep"),
             ("plan", "calendar-chip-week", "04 Plan"),
             ("train", "train-chip-content-workouts", "05 Train"),
-            ("health", "health-overview", "06 Health"),
+            ("health", "health-overview-stress", "06 Health"),
             ("journal", "journal-review-habits", "07 Journal"),
             ("more", "more-settings", "08 More")
         ]
@@ -684,6 +687,10 @@ final class WorkoutStoryUITests: XCTestCase {
             }
             item.tap()
             XCTAssertTrue(app.element(marker).waitForExistence(timeout: 20), name)
+            if destination == "health" {
+                XCTAssertTrue(app.element("health-chip-vitals").isHittable)
+                XCTAssertTrue(app.element(marker).isHittable)
+            }
             if destination != "more" {
                 XCTAssertTrue(app.element("noop-header-home").waitForExistence(timeout: 10))
                 XCTAssertTrue(app.element("look-coach").isHittable)

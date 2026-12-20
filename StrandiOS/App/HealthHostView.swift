@@ -106,7 +106,7 @@ private struct HealthSummary: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("health-chip-vitals")
                 NavigationLink(value: TabRoute.stress) {
-                    healthTile("Stress", "24 hours", "See the day", PFColor.sky)
+                    healthTile("Stress", "24 hours", "See the day", PFColor.actionBlue)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("health-overview-stress")
@@ -124,7 +124,7 @@ private struct HealthSummary: View {
                             Text(hiding.shown(PFHealthspanFormat.rangeText(low: age.low, high: age.high), .body))
                                 .font(LookFont.numeral(52)).lineLimit(1).minimumScaleFactor(0.65)
                             Label("View estimate", systemImage: "chevron.right")
-                                .font(LookFont.text(12, weight: .semibold)).foregroundStyle(PFColor.sky)
+                                .font(LookFont.text(12, weight: .semibold)).foregroundStyle(PFColor.actionBlue)
                         }
                     }
                     .foregroundStyle(NoopLook.textPrimary)
@@ -166,7 +166,7 @@ private struct HealthSummary: View {
     private func detail(_ chip: HealthChip, _ title: String, _ symbol: String) -> some View {
         Button { selection = chip } label: {
             HStack(spacing: 14) {
-                Image(systemName: symbol).frame(width: 26).foregroundStyle(PFColor.sky)
+                Image(systemName: symbol).frame(width: 26).foregroundStyle(PFColor.actionBlue)
                 Text(title).font(LookFont.text(16, weight: .semibold))
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(NoopLook.textSecondary)
