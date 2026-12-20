@@ -15,11 +15,14 @@ struct PFSessionReading {
 
     init?(_ story: PFWorkoutStory) {
         let summary = story.workoutSummary
-        guard story.coachingStatus != "awaiting_answers",
-              !story.reviewAssessment.isEmpty || summary != nil else { return nil }
+        guard story.coachingStatus != "awaiting_answers" else { return nil }
         self.story = story
         let coach = story.coachingStatus == "ready" && !story.sourceOnly && story.assessmentKind != "recording_only"
             ? story.readyCoaching : nil
+        // Some activities receive a full coach assessment without a separate measured
+        // comparison. Preserve the dedicated evidence-only views for pacing and practice.
+        let evidenceOnly = ["recorded_pacing", "prescription_only", "athlete_report"].contains(story.assessmentKind ?? "")
+        guard !story.reviewAssessment.isEmpty || summary != nil || (coach != nil && !evidenceOnly) else { return nil }
         let fallback = story.reviewAssessment.filter { !$0.heading.lowercased().hasPrefix("next ") }
         let lead = summary?.verdict ?? []
         let evidence = lead.isEmpty ? Array(fallback.prefix(2)) : lead
@@ -90,8 +93,13 @@ struct PFSessionReading {
             context += coach.workOn.map { Section(heading: "What to work on", text: $0) }
             actions = coach.nextTime.map { Section(heading: "Next time", text: $0) } + actions
         }
-        byline = coach.map { relevant($0.summary) } == true ? "Coach’s review" :
-            story.coachingPending ? "Session analysis · Coach review pending" : "Session analysis"
+        if story.coachingPending {
+            byline = "Session analysis · Coach review pending"
+        } else if evidenceOnly || story.sourceOnly || story.assessmentKind == "recording_only" {
+            byline = "Workout evidence"
+        } else {
+            byline = coach == nil ? "Session analysis" : "Coach’s review"
+        }
         if main.isEmpty, let row = (context + actions).first(where: { relevant($0.text) }) ?? evidence.first { main = [row] }
         guard !main.isEmpty else { return nil }
         verdict = fresh(main)
@@ -165,11 +173,17 @@ struct PFWorkoutDebrief: View {
                         switch part {
                         case .verdict:
                             Text(hiding.text(reading.title)).font(.title.bold()).accessibilityAddTraits(.isHeader)
-                            paragraphs(reading.verdict)
+                            paragraphs(reading.verdict, omittingHeading: reading.title)
                             if let decision = reading.decision {
-                                PFCard("What I’d do", icon: "arrow.forward.circle") {
-                                    Text(hiding.text(decision)).fixedSize(horizontal: false, vertical: true)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("What I’d do").lookCaps(11).foregroundStyle(StrandPalette.accent)
+                                    Text(hiding.text(decision))
+                                        .font(StrandFont.body)
+                                        .lineSpacing(4)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
+                                .padding(.leading, 14)
+                                .overlay(alignment: .leading) { Capsule().fill(StrandPalette.accent).frame(width: 3) }
                             }
                             comparisons
                         case .breakdown:
@@ -228,13 +242,15 @@ struct PFWorkoutDebrief: View {
         }
     }
 
-    private func paragraphs(_ rows: [PFWorkoutStory.ReviewSection]) -> some View {
+    private func paragraphs(_ rows: [PFWorkoutStory.ReviewSection], omittingHeading: String? = nil) -> some View {
         ForEach(Array(rows.enumerated()), id: \.offset) { index, section in
             VStack(alignment: .leading, spacing: 7) {
-                Text(hiding.text(section.heading))
-                    .font(StrandFont.subhead.weight(.semibold))
-                    .foregroundStyle(PFWeekColor529.blue)
-                    .accessibilityAddTraits(.isHeader)
+                if section.heading != omittingHeading {
+                    Text(hiding.text(section.heading))
+                        .font(StrandFont.subhead.weight(.semibold))
+                        .foregroundStyle(PFWeekColor529.blue)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 Text(hiding.text(section.text))
                     .font(StrandFont.body)
                     .lineSpacing(4)
@@ -260,33 +276,11 @@ struct PFWorkoutDebrief: View {
                         .pickerStyle(.menu)
                         .accessibilityIdentifier("pf-compare")
                         if study.comparisons.indices.contains(index) {
-                            table(study.comparisons[index])
+                            PFPairedReadings(item: study.comparisons[index])
                         }
                     }
                 }
             }
-        }
-    }
-
-    @ViewBuilder private func table(_ item: PFWorkoutStudy.Comparison) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
-            GridRow {
-                Color.clear.frame(width: 1, height: 1)
-                Text(hiding.text(item.left))
-                Text(hiding.text(item.right))
-            }.foregroundStyle(StrandPalette.textSecondary)
-            ForEach(Array(item.rows.enumerated()), id: \.offset) { _, row in
-                GridRow {
-                    Text(hiding.text(row.label))
-                    Text(hiding.text(row.first)).monospacedDigit()
-                    Text(hiding.text(row.last)).monospacedDigit().foregroundStyle(StrandPalette.accent)
-                }.accessibilityElement(children: .combine)
-            }
-        }
-        .font(StrandFont.subhead)
-        .fixedSize(horizontal: false, vertical: true)
-        if let note = item.note {
-            Text(hiding.text(note)).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
         }
     }
 
@@ -360,6 +354,34 @@ struct PFWorkoutDebrief: View {
             let difference = PFWorkoutStudy.Race.clock(abs(row.seconds))
             LabeledContent(hiding.text(row.name), value: row.seconds == 0 ? "On plan" : (row.seconds > 0 ? "+" : "−") + difference)
                 .monospacedDigit()
+        }
+    }
+}
+
+struct PFPairedReadings: View {
+    let item: PFWorkoutStudy.Comparison
+    private let hiding = PFHiding()
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+            GridRow {
+                Text("Measure").frame(maxWidth: .infinity, alignment: .leading)
+                Text(hiding.text(item.left)).gridColumnAlignment(.trailing)
+                Text(hiding.text(item.right)).gridColumnAlignment(.trailing)
+            }.foregroundStyle(StrandPalette.textSecondary)
+            ForEach(Array(item.rows.enumerated()), id: \.offset) { _, row in
+                Divider().gridCellUnsizedAxes(.horizontal)
+                GridRow {
+                    Text(hiding.text(row.label))
+                    Text(hiding.text(row.first)).monospacedDigit()
+                    Text(hiding.text(row.last)).monospacedDigit().foregroundStyle(StrandPalette.accent)
+                }.accessibilityElement(children: .combine)
+            }
+        }
+        .font(StrandFont.subhead)
+        .fixedSize(horizontal: false, vertical: true)
+        if let note = item.note {
+            Text(hiding.text(note)).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
         }
     }
 }

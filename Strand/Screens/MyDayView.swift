@@ -226,7 +226,7 @@ struct MyDayView: View {
         NoopCard(tint: StrandPalette.metricRose) {
             VStack(alignment: .leading, spacing: NoopMetrics.cardInnerSpacing) {
                 HStack(alignment: .firstTextBaseline) {
-                    Button(zoomCenter == nil ? "6 h" : "Full day") {
+                    Button {
                         if zoomCenter != nil {
                             zoomCenter = nil
                         } else {
@@ -234,9 +234,14 @@ struct MyDayView: View {
                             zoomCenter = scrubDate ?? timeline.dayStart.addingTimeInterval(
                                 timeline.dayEnd.timeIntervalSince(timeline.dayStart) * fraction)
                         }
+                    } label: {
+                        Text(zoomCenter == nil ? "Zoom to 6h" : "Full day")
+                            .font(StrandFont.footnote.weight(.semibold))
+                            .padding(.horizontal, 12).frame(height: 32)
+                            .background(StrandPalette.surfaceInset, in: Capsule())
+                            .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .frame(minWidth: 44, minHeight: 44)
                     .accessibilityIdentifier("myday-zoom")
                     Spacer()
                     Text(readout(timeline))
@@ -268,10 +273,10 @@ struct MyDayView: View {
                             .buttonStyle(.plain)
                     }
                 }
+                chips(timeline)
                 MyDayStrip(timeline: timeline, showStress: showStress, showSteps: showSteps, showEnergy: showEnergy,
                            showGarminStress: showGarminStress, hiddenEventIds: dismissedIds, scrubDate: $scrubDate, zoomCenter: zoomCenter)
                     .accessibilityIdentifier("myday-strip")
-                chips(timeline)
                 outsideNotes(timeline)
             }
         }
@@ -643,6 +648,8 @@ private struct MyDayChip: View {
                 .padding(.vertical, 6)
                 .background(isOn ? StrandPalette.accent : StrandPalette.surfaceInset, in: Capsule())
                 .overlay(Capsule().stroke(isOn ? StrandPalette.accent : StrandPalette.hairline, lineWidth: 1))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])

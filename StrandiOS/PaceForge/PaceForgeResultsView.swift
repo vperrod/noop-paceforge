@@ -33,7 +33,12 @@ struct PFResultsSheet: View {
     @State private var rematched: PFWorkout?
     private var workout: PFWorkout { rematched ?? opened }
 
-    init(workout: PFWorkout, snapshot: PFSnapshot, onAskCoach: ((String) -> Void)? = nil, strapRow: WorkoutRow? = nil) {
+    @State private var assessmentRequested: Bool
+    @State private var showingAssessment = false
+
+    init(workout: PFWorkout, snapshot: PFSnapshot, onAskCoach: ((String) -> Void)? = nil,
+         strapRow: WorkoutRow? = nil, opensAssessment: Bool = false) {
+        _assessmentRequested = State(initialValue: opensAssessment)
         self.strapRow = strapRow
         opened = workout
         self.snapshot = snapshot
@@ -264,15 +269,12 @@ struct PFResultsSheet: View {
                 Text("The coach is waiting for your input. You can still explore the recorded session.")
                     .fixedSize(horizontal: false, vertical: true)
             } else if let story = storyLoader.story, let reading = PFSessionReading(story) {
-                NavigationLink {
-                    PFWorkoutDebrief(reading: reading, canDiscuss: reviewID != nil,
-                                     discussion: { AnyView(workoutDiscussion) },
-                                     details: { AnyView(reviewDetails(results)) })
-                } label: {
+                Button { showingAssessment = true } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: "waveform").font(.title2).foregroundStyle(StrandPalette.accent)
+                        Image(systemName: "waveform").font(.title2).foregroundStyle(NoopLook.coachButtonRing)
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(reading.byline).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
+                            Text(reading.byline + " · Full assessment")
+                                .lookCaps(10).foregroundStyle(NoopLook.textSecondary)
                             Text(reviewHiding.text(reading.title)).font(StrandFont.body.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -280,12 +282,24 @@ struct PFResultsSheet: View {
                         Image(systemName: "chevron.right").foregroundStyle(StrandPalette.textSecondary)
                     }
                     .padding(16)
-                    .background(NoopLook.segmentOff, in: RoundedRectangle(cornerRadius: 16))
+                    .background(LinearGradient(colors: [NoopLook.coachButtonRing.opacity(0.24), NoopLook.card],
+                                               startPoint: .leading, endPoint: .trailing),
+                                in: RoundedRectangle(cornerRadius: 16))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Open full assessment")
                 .accessibilityIdentifier("pf-open-assessment")
+                .navigationDestination(isPresented: $showingAssessment) {
+                    PFWorkoutDebrief(reading: reading, canDiscuss: reviewID != nil,
+                                     discussion: { AnyView(workoutDiscussion) },
+                                     details: { AnyView(reviewDetails(results)) })
+                }
+                .onAppear {
+                    guard assessmentRequested else { return }
+                    assessmentRequested = false
+                    showingAssessment = true
+                }
                 .id(activeActivityID)
             } else {
                 reviewDetails(results)
@@ -1438,26 +1452,10 @@ private struct PFWorkoutOutcome: View {
         PFCard(hiding.text(summary.title), icon: "chart.bar.fill") {
             VStack(alignment: .leading, spacing: 10) {
                 comparison
-                ForEach(Array(summary.rows.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { Divider() }
-                    let segment = index - (summary.rows.count - summary.durations.count)
-                    LabeledContent {
-                        Text(hiding.text(row.text))
-                            .font(StrandFont.body.weight(.semibold))
-                            .foregroundStyle(StrandPalette.accent)
-                            .monospacedDigit()
-                            .multilineTextAlignment(.trailing)
-                    } label: {
-                        HStack(spacing: 6) {
-                            if summary.durations.indices.contains(segment) {
-                                Circle().fill(colors[segment]).frame(width: 8, height: 8).accessibilityHidden(true)
-                            }
-                            Text(hiding.text(row.heading))
-                        }
-                    }
-                    .font(StrandFont.subhead)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityElement(children: .combine)
+                if let pair = runComparison {
+                    PFPairedReadings(item: pair)
+                } else {
+                    outcomeRows
                 }
                 if let note = summary.note {
                     Text(hiding.text(note))
@@ -1468,6 +1466,46 @@ private struct PFWorkoutOutcome: View {
             }
         }
         .containerIdentifier("pf-workout-outcome")
+    }
+
+    // Use the early and late windows together only when they cover every summary row.
+    // The final five minutes are a separate comparison inside the full assessment.
+    private var runComparison: PFWorkoutStudy.Comparison? {
+        let study = summary.study
+        guard study.sport == "run" else { return nil }
+        let pairs = study.comparisons.filter { $0.title == "Stride" || $0.title == "Effort" }
+        guard let first = pairs.first,
+              pairs.allSatisfy({ $0.left == first.left && $0.right == first.right }) else { return nil }
+        let readings = pairs.flatMap { $0.rows }
+        let ordered = summary.rows.compactMap { row in
+            readings.first { $0.label == row.heading || $0.label.hasPrefix(row.heading + " · ") }
+        }
+        guard ordered.count == summary.rows.count else { return nil }
+        return PFWorkoutStudy.Comparison(title: summary.title, left: first.left, right: first.right, rows: ordered)
+    }
+
+    private var outcomeRows: some View {
+        ForEach(Array(summary.rows.enumerated()), id: \.offset) { index, row in
+            if index > 0 { Divider() }
+            let segment = index - (summary.rows.count - summary.durations.count)
+            LabeledContent {
+                Text(hiding.text(row.text))
+                    .font(StrandFont.body.weight(.semibold))
+                    .foregroundStyle(StrandPalette.accent)
+                    .monospacedDigit()
+                    .multilineTextAlignment(.trailing)
+            } label: {
+                HStack(spacing: 6) {
+                    if summary.durations.indices.contains(segment) {
+                        Circle().fill(colors[segment]).frame(width: 8, height: 8).accessibilityHidden(true)
+                    }
+                    Text(hiding.text(row.heading))
+                }
+            }
+            .font(StrandFont.subhead)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private let colors: [Color] = [PFWeekColor529.blue, .mint, .purple]

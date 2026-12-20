@@ -188,13 +188,13 @@ private struct TrainCoachReviewsCard: View {
     @State private var showAll = false
 
     var body: some View {
-        let recent = PFRecording.latest(snapshot, runsOnly: false, limit: 30)
+        let recent = PFRecording.latest(snapshot, runsOnly: false, limit: snapshot.activities.count)
         if recent.isEmpty {
             Text("Your recorded sessions will appear here after sync.")
                 .font(StrandFont.subhead).foregroundStyle(NoopLook.textSecondary)
         } else {
             let displayed = showAll ? recent : Array(recent.prefix(5))
-            VStack(spacing: 0) {
+            LazyVStack(spacing: 0) {
                 ForEach(Array(displayed.enumerated()), id: \.element.id) { index, activity in
                     PFRecordingRow(activity: activity, snapshot: snapshot, showsReview: true, compact: true)
                     if index < displayed.count - 1 { Divider().overlay(StrandPalette.hairline) }

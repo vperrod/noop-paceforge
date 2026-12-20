@@ -759,8 +759,7 @@ struct PFDailyReading: View {
                     }
                     .font(LookFont.text(14, weight: .medium))
                 } else if !info.movement.isEmpty {
-                    PFCard("Garmin · Daily movement", icon: "figure.walk") {
-                        // This small grid sits in a lazy scrolling column. Measure all its rows together.
+                    DisclosureGroup {
                         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
                             GridRow {
                                 metric(info, "steps", "Steps")
@@ -772,18 +771,44 @@ struct PFDailyReading: View {
                                 metric(info, "day_resting_kcal", "Resting kcal")
                                 metric(info, "day_total_kcal", "Total kcal")
                             }
-                            if mode == .today {
-                                GridRow {
-                                    metric(info, "day_active_s", "Active min", 60)
-                                    metric(info, "day_highly_active_s", "High min", 60)
-                                    metric(info, "day_sedentary_s", "Sedentary min", 60)
-                                }
+                            GridRow {
+                                metric(info, "day_active_s", "Active min", 60)
+                                metric(info, "day_highly_active_s", "High min", 60)
+                                metric(info, "day_sedentary_s", "Sedentary min", 60)
                             }
                         }
+                        .padding(.top, 12)
+                        Text("Daily movement from Garmin").font(.caption).foregroundStyle(.secondary)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "figure.walk")
+                            Text("Movement")
+                            Spacer()
+                            if let steps = info.movement["steps"] {
+                                Text("\(steps.formatted(.number.precision(.fractionLength(0)))) steps")
+                                    .foregroundStyle(NoopLook.textSecondary).monospacedDigit()
+                            }
+                        }
+                        .font(LookFont.text(15, weight: .semibold))
+                        .frame(minHeight: 44)
                     }
+                    .accessibilityIdentifier("pf-today-movement")
+                    .tint(NoopLook.textPrimary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 3)
+                    .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
                 }
                 if mode == .today, let sleep = info.sleepReading, !sleep.isEmpty {
-                    Text(sleep).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    DisclosureGroup {
+                        Text(sleep).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    } label: {
+                        Label("How you slept", systemImage: "moon.stars")
+                            .font(LookFont.text(15, weight: .semibold)).frame(minHeight: 44)
+                    }
+                    .tint(NoopLook.textPrimary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 3)
+                    .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
                 }
             }
         }

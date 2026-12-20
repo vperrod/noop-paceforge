@@ -15,6 +15,14 @@ struct PFWorkoutStudy {
         let rows: [Row]
         let note: String?
 
+        init(title: String, left: String, right: String, rows: [Row]) {
+            self.title = title
+            self.left = left
+            self.right = right
+            self.rows = rows
+            self.note = nil
+        }
+
         init?(_ value: PFJ) {
             guard let title = value["title"].text, let left = value["left"].text,
                   let right = value["right"].text else { return nil }

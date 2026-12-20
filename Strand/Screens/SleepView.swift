@@ -186,18 +186,24 @@ struct SleepView: View {
                         // in the upper band; the night scene itself is the fixed topBackground.
                         // Customize sits at the end of the hero (not floating in a blank band).
                         #if os(iOS)
-                        // A Group so the night header, the hero and the planner card are one child of this builder (the column is at its
-                        // ten-child limit). The date header and the Asleep / Woke card lead, then the Sleep ring and Tonight's sleep.
                         Group {
-                            VStack(alignment: .leading, spacing: NoopMetrics.gap) {
-                                NOOPNightDial(score: performanceScore(for: heroNight(resolved)))
+                            if let night = displayedNight(resolved) {
+                                let key = Repository.localDayKey(Date(timeIntervalSince1970: TimeInterval(night.session.endTs)))
+                                nightNavHeader(trailing: night.spanLabel)
+                                NOOPNightDial(score: performanceScore(for: night),
+                                              source: repo.importedSleep[key]?.performancePct == nil ? "NOOP" : "WHOOP")
+                                if night.stages.asleep > 0 {
+                                    nightTotals(night, day: key, model: resolved)
+                                }
+                                sleepWindowRow(night)
+                                if PFAPI.isConfigured { PFDailyReading(mode: .night, day: key) }
+                                if nightOffset == 0 || navNight != nil {
+                                    DisclosureGroup("Strap score and contributing factors") {
+                                        restHero(resolved)
+                                    }
+                                }
+                            } else {
                                 nightHeaderBlock(resolved)
-                            }
-                            if PFAPI.isConfigured {
-                                PFDailyReading(mode: .night, day: Repository.localDayKey(Date(timeIntervalSince1970: TimeInterval(heroNight(resolved).session.endTs))))
-                            }
-                            DisclosureGroup("Strap score and contributing factors") {
-                                restHero(resolved)
                             }
                         }
                         #else
@@ -516,6 +522,52 @@ struct SleepView: View {
     private func heroNight(_ model: SleepModel) -> Night {
         (nightOffset == 0 ? model.night : navNight) ?? model.night
     }
+
+    #if os(iOS)
+    private func displayedNight(_ model: SleepModel) -> Night? {
+        if nightOffset == 0, !model.isStubNight { return model.night }
+        if let night = navNight { return night }
+        if let session = sessionRow(at: nightOffset) { return stubNight(for: session) }
+        return nil
+    }
+
+    private func nightTotals(_ night: Night, day: String, model: SleepModel) -> some View {
+        let imported = repo.importedSleep[day]
+        let previous = repo.strapDays.filter { $0.day <= day }
+        let need = imported?.needMin ?? SleepModel.sleepNeedMin(days: previous)
+        let restorative = night.stages.deep + night.stages.rem
+        // The current ledger belongs to the newest scored day only. Never carry it to a browsed night.
+        let current = previous.last(where: { ($0.totalSleepMin ?? 0) > 0 })?.day == day
+        let debt = imported?.debtMin ?? (nightOffset == 0 && current ? model.sleepDebt.latest : nil)
+        return VStack(spacing: 0) {
+            nightMetric("Time asleep", "bed.double", night.stages.asleep)
+            Divider()
+            nightMetric(imported?.needMin == nil ? "Estimated sleep need" : "Sleep need", "moon", need)
+            if restorative > 0 {
+                Divider()
+                nightMetric("Restorative sleep", "sparkles", restorative)
+            }
+            if let debt, debt.isFinite, debt >= 0 {
+                Divider()
+                nightMetric("Sleep debt", "clock", debt)
+            }
+        }
+        .padding(.horizontal, 15)
+        .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
+        .containerIdentifier("sleep-night-totals")
+    }
+
+    private func nightMetric(_ title: String, _ symbol: String, _ minutes: Double) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol).frame(width: 20).foregroundStyle(StrandPalette.restColor)
+            Text(title).font(LookFont.text(15, weight: .medium))
+            Spacer(minLength: 4)
+            Text(durationText(minutes)).font(LookFont.text(16, weight: .bold)).monospacedDigit()
+        }
+        .frame(minHeight: 48)
+        .accessibilityElement(children: .combine)
+    }
+    #endif
 
     /// The sleep-performance score (0–100) for a SPECIFIC night: the imported WHOOP figure for that
     /// night's LOCAL wake-day when the export carried one, else the resolved Rest composite for that
@@ -2264,6 +2316,7 @@ struct SleepView: View {
                     Image(systemName: "chevron.left")
                         .font(StrandFont.headline)
                         .foregroundStyle(nightOffset >= lastIndex ? StrandPalette.textTertiary : StrandPalette.accent)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(LiquidPressStyle())
                 .disabled(nightOffset >= lastIndex)
@@ -2288,6 +2341,7 @@ struct SleepView: View {
                     Image(systemName: "chevron.right")
                         .font(StrandFont.headline)
                         .foregroundStyle(nightOffset == 0 ? StrandPalette.textTertiary : StrandPalette.accent)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(LiquidPressStyle())
                 .disabled(nightOffset == 0)
@@ -3223,6 +3277,7 @@ private extension Repository {
 #if os(iOS)
 private struct NOOPNightDial: View {
     let score: Double?
+    let source: String
     private let hiding = PFHiding()
     var body: some View {
         if let score, score.isFinite, !hiding.hides(.scores) {
@@ -3232,7 +3287,7 @@ private struct NOOPNightDial: View {
                     .stroke(StrandPalette.restColor, lineWidth: 12)
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 5) {
-                    Text("NOOP").lookCaps(12).foregroundStyle(NoopLook.textSecondary)
+                    Text(source).lookCaps(12).foregroundStyle(NoopLook.textSecondary)
                     Text("\(Int(score.rounded()))%").font(LookFont.numeral(60))
                     Text("Sleep").lookCaps(13)
                 }

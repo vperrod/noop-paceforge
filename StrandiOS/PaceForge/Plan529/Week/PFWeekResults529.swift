@@ -7,6 +7,7 @@ struct PFResultsTarget529: Identifiable, Equatable {
     var title: String?
     var date: String?
     var isRace = false
+    var opensAssessment = false
 }
 
 /// Presents the existing `PFResultsSheet` for a `PFResultsTarget529`.
@@ -21,7 +22,7 @@ struct PFResultsLink529: ViewModifier {
             if let snapshot = model.snapshot {
                 // The results sheet reads the PaceForge model from the environment; PFSnapshotHost supplied it on the old screens.
                 PFResultsSheet(workout: PFWeekLookup529.workout(for: item, in: snapshot), snapshot: snapshot,
-                               onAskCoach: PFResultsSheet.askCoach(coach, router))
+                               onAskCoach: PFResultsSheet.askCoach(coach, router), opensAssessment: item.opensAssessment)
                     .environmentObject(model)
             } else {
                 PFWeekState529(kind: .loading, message: "Loading the results")

@@ -73,10 +73,16 @@ final class MyDayUITests: XCTestCase {
         if !coach.exists { app.swipeUp() }
         XCTAssertTrue(coach.waitForExistence(timeout: 15))
         if plan.exists { XCTAssertLessThan(plan.frame.minY, coach.frame.minY) }
+        let movement = element(app, "pf-today-movement")
+        if !movement.isHittable { app.swipeUp() }
+        XCTAssertTrue(movement.waitForExistence(timeout: 10))
+        XCTAssertTrue(movement.isHittable)
+        movement.tap()
         let floors = element(app, "pf-movement-floors_up")
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
         for step in 0..<4 {
+            if floors.exists && floors.isHittable && floors.frame.maxY < app.frame.height - 125 { break }
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
             Thread.sleep(forTimeInterval: 1.5)
             attach(app, "Connected coach " + String(step))

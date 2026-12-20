@@ -58,10 +58,10 @@ struct HealthHostView: View {
         } else if chip == .sleep {
             SleepView()
         } else {
-        ScreenScaffold(title: nil,
-                       onRefresh: { await PFUnified.model.refresh() }, lazy: true, topBackground: liquidScaffoldSky()) {
-            HealthColumn(selection: selection)
-        }
+            ScreenScaffold(title: nil,
+                           onRefresh: { await PFUnified.model.refresh() }, lazy: true, topBackground: liquidScaffoldSky()) {
+                HealthColumn(selection: selection)
+            }
         }
     }
 }
@@ -75,11 +75,11 @@ private struct HealthColumn: View {
             if selection == .overview {
                 HealthSummary(selection: $selection)
             } else {
-            SectionChips(options: HealthChip.visibleChips, selection: $selection, idPrefix: "health-chip",
-                         id: { $0.rawValue }, title: { $0.title })
-            HealthChipBody(chip: selection)
-                .id(selection)
-                .environment(\.screenScaffoldEmbedded, true)
+                SectionChips(options: HealthChip.visibleChips, selection: $selection, idPrefix: "health-chip",
+                             id: { $0.rawValue }, title: { $0.title })
+                HealthChipBody(chip: selection)
+                    .id(selection)
+                    .environment(\.screenScaffoldEmbedded, true)
             }
         }
         .containerIdentifier("health-host")
@@ -87,6 +87,7 @@ private struct HealthColumn: View {
 }
 
 private struct HealthSummary: View {
+    @EnvironmentObject private var repo: Repository
     @Binding var selection: HealthChip
     @ObservedObject private var store = PFPhase4Store.shared
     private let hiding = PFHiding()
@@ -95,10 +96,20 @@ private struct HealthSummary: View {
         VStack(alignment: .leading, spacing: 14) {
             NOOPHeading(kicker: "Daily readings", title: "Health")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 10)], spacing: 10) {
-                NOOPDestinationTile(title: "Vitals", detail: "Daily readings", icon: "waveform.path.ecg") { selection = .vitals }
-                    .accessibilityIdentifier("health-chip-vitals")
-                NOOPDestinationTile(title: "Trends", detail: "Over time", icon: "chart.xyaxis.line") { selection = .trends }
-                    .accessibilityIdentifier("health-chip-trends")
+                Button { selection = .vitals } label: {
+                    if let rate = repo.today?.restingHr, rate > 0, !hiding.hides(.scores) {
+                        healthTile("Vitals", "\(rate) bpm", "Resting heart rate", StrandPalette.accent)
+                    } else {
+                        healthTile("Vitals", "Monitor", "Daily readings", StrandPalette.accent)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("health-chip-vitals")
+                NavigationLink(value: TabRoute.stress) {
+                    healthTile("Stress", "24 hours", "See the day", PFColor.sky)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("health-overview-stress")
             }
             if let age = store.docs.healthspan.value?.bodyAge {
                 NavigationLink {
@@ -129,12 +140,27 @@ private struct HealthSummary: View {
                 detail(.body, "Body composition", "figure.stand")
                 Divider()
                 IndexRow("Lab book", "book.closed", MoreDestination.labBook, id: "health-overview-lab")
+                Divider()
                 detail(.sleep, "Sleep", "moon.stars")
+                Divider()
+                detail(.trends, "Trends", "chart.xyaxis.line")
             }
             .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
         }
         .task { await store.refreshIfStale() }
         .containerIdentifier("health-overview")
+    }
+
+    private func healthTile(_ title: String, _ value: String, _ caption: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).lookCaps(11)
+            Text(value).font(LookFont.text(18, weight: .bold)).foregroundStyle(color)
+            Text(caption).font(LookFont.text(12, weight: .medium))
+        }
+        .foregroundStyle(NoopLook.textSecondary)
+        .padding(14).frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+        .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
+        .contentShape(Rectangle())
     }
 
     private func detail(_ chip: HealthChip, _ title: String, _ symbol: String) -> some View {

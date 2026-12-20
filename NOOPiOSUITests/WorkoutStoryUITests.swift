@@ -38,6 +38,54 @@ final class WorkoutStoryUITests: XCTestCase {
             charts["hr"] = ["garmin": ["samples": (0...48).map { [$0 * 10, 110 + $0 % 12] }, "gap_s": 15],
                             "whoop": ["samples": (0...48).map { [$0 * 10, 130 + $0 % 12] }, "gap_s": 15]]
         }
+        if chartVariant == "coach-from-train" || chartVariant == "coach-only" {
+            let key = "api/workout-story?activity_id=9000000001"
+            var story = try XCTUnwrap(files[key] as? [String: Any])
+            story["coaching_status"] = "ready"
+            story["coaching_units"] = [["id": "run", "name": "Steady running"]]
+            let coaching: [String: Any] = [
+                "summary": "Your stride held up as the run went on. You kept the same rhythm after warming up and covered almost the same ground with each step. Your heart rate rose a little at the same power. If you could still talk comfortably at the end, I’d leave your form alone.",
+                "wentWell": ["Your cadence stayed steady through the closing stretch."],
+                "workOn": ["Keep the first ten minutes relaxed so you can settle into an easy rhythm."],
+                "nextTime": ["Choose two flat stretches at the same pace. On the second stretch, check whether you can still say a full sentence without needing an extra breath."],
+                "improve": "Let the pace come to you on easy days. Save the faster turnover for your next interval session.",
+                "reasoning": "You held the same power and your heart rate rose by seven beats a minute. Shorter steps would have given me a reason to check for fatigue. Here your steps stayed just as long.",
+                "comparison": "Use this run as a reference. Next time, compare the same part of the route after the warm-up.",
+                "exercise_assessments": [["id": "run", "verdict": "maintained",
+                    "assessment": "Your rhythm barely changed between the two stretches. You took one extra step a minute late in the run without losing length."]]
+            ]
+            story["reading"] = ["structured": coaching]
+            story["review_assessment"] = []
+            story["workout_summary"] = nil
+            if chartVariant == "coach-from-train" {
+                let comparisons: [[String: Any]] = [
+                    ["title": "Stride", "left": "Early", "right": "Late", "rows":
+                        [["Cadence · steps/min", "168", "169"], ["Stride · m", "1.02", "1.03"]]],
+                    ["title": "Effort", "left": "Early", "right": "Late", "rows":
+                        [["Power · W", "215", "215"], ["Heart rate · bpm", "132", "139"]]]
+                ]
+                story["workout_summary"] = [
+                    "title": "Early and late in the run", "sport": "run", "comparisons": comparisons,
+                    "note": "Typical readings from minutes 5–10 and 25–30.",
+                    "rows": [["heading": "Cadence", "text": "168 → 169 steps/min"],
+                             ["heading": "Stride", "text": "1.02 → 1.03 m"],
+                             ["heading": "Power", "text": "215 → 215 W"],
+                             ["heading": "Heart rate", "text": "132 → 139 bpm"]]
+                ] as [String: Any]
+            }
+            files[key] = story
+            if extra.contains("week:2026-W46") {
+                let path = "data/plan-week/2026-W46.json"
+                var week = try XCTUnwrap(files[path] as? [String: Any])
+                var days = try XCTUnwrap(week["days"] as? [[String: Any]])
+                var items = try XCTUnwrap(days[0]["items"] as? [[String: Any]])
+                items[0]["activity_id"] = "9000000001"
+                items[0]["title"] = "Easy run"
+                days[0]["items"] = items
+                week["days"] = days
+                files[path] = week
+            }
+        }
         if chartVariant == "review-assessment" {
             let key = "api/workout-story?activity_id=9000000001"
             var story = try XCTUnwrap(files[key] as? [String: Any])
@@ -509,6 +557,87 @@ final class WorkoutStoryUITests: XCTestCase {
     }
 
     /// Enter through the production tab buttons, without a screen-specific launch flag.
+    func testPastWeekAssessmentReturnsToTheSameWeek() throws {
+        let app = try launch(["-Plan529Open", "week:2026-W46"], chartVariant: "coach-from-train")
+        app.openTab("Plan")
+        let week = app.element("plan529-week-label")
+        let row = app.element("plan529-report-session-858a201b")
+        let assessment = app.element("plan529-assessment-858a201b")
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        XCTAssertTrue(week.label.contains("46"))
+        XCTAssertTrue(row.isHittable)
+        XCTAssertTrue(assessment.isHittable)
+        attach(app, "15 Past week")
+        assessment.tap()
+        let verdict = app.element("pf-review-section-0")
+        XCTAssertTrue(verdict.waitForExistence(timeout: 30))
+        XCTAssertTrue(verdict.label.contains("Your stride held up"))
+        attach(app, "16 Assessment from past week")
+        let back = app.element("pf-return-workout")
+        XCTAssertTrue(reveal(back, in: app))
+        back.tap()
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        done.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(week.label.contains("46"))
+        row.tap()
+        XCTAssertTrue(app.element("pf-open-assessment").waitForExistence(timeout: 20))
+        XCTAssertFalse(verdict.exists)
+        done.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(week.label.contains("46"))
+    }
+
+    func testCoachWithoutComparisonSummary() throws {
+        let app = try launch(chartVariant: "coach-only")
+        openResults(of: "s-mon", in: app)
+        let assessment = app.element("pf-open-assessment")
+        XCTAssertTrue(reveal(assessment, in: app))
+        assessment.tap()
+        let verdict = app.element("pf-review-section-0")
+        XCTAssertTrue(verdict.waitForExistence(timeout: 20))
+        XCTAssertTrue(verdict.label.contains("Your stride held up"))
+    }
+
+    func testTrainOpensCompleteCoachReviewAndExecution() throws {
+        let app = try launch(myDay: true, chartVariant: "coach-from-train")
+        let train = app.element("look-tab-train")
+        XCTAssertTrue(train.waitForExistence(timeout: 30))
+        train.tap()
+        let run = app.element("pf-recording-9000000001")
+        XCTAssertTrue(run.waitForExistence(timeout: 30))
+        XCTAssertTrue(reveal(run, in: app))
+        run.tap()
+        let summary = app.element("pf-workout-outcome")
+        XCTAssertTrue(summary.waitForExistence(timeout: 30))
+        let assessment = app.element("pf-open-assessment")
+        XCTAssertTrue(reveal(assessment, in: app))
+        attach(app, "10 Run review from Train")
+        assessment.tap()
+        let verdict = app.element("pf-review-section-0")
+        XCTAssertTrue(verdict.waitForExistence(timeout: 20))
+        XCTAssertTrue(verdict.label.contains("Your stride held up"))
+        XCTAssertTrue(verdict.label.contains("Your heart rate rose"))
+        attach(app, "11 Coach verdict")
+        app.element("pf-review-Breakdown").tap()
+        let reasoning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "seven beats a minute")).firstMatch
+        XCTAssertTrue(reasoning.waitForExistence(timeout: 10))
+        attach(app, "12 Coach breakdown")
+        app.element("pf-review-Next session").tap()
+        let prescription = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Choose two flat stretches")).firstMatch
+        XCTAssertTrue(prescription.waitForExistence(timeout: 10))
+        attach(app, "13 Coach next session")
+        let back = app.element("pf-return-workout")
+        XCTAssertTrue(reveal(back, in: app))
+        back.tap()
+        XCTAssertTrue(summary.waitForExistence(timeout: 15))
+        openTab("execution", in: app)
+        XCTAssertFalse(summary.exists)
+        XCTAssertTrue(app.element("workout-tab-execution").isSelected)
+        attach(app, "14 Run execution from Train")
+    }
+
     func testEveryPrimaryDestinationFromToday() throws {
         let app = try launch(myDay: true)
         let home = app.element("look-day-title")
@@ -519,7 +648,19 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(coach.isHittable)
         XCTAssertGreaterThanOrEqual(coach.frame.minX, home.frame.maxX)
         XCTAssertGreaterThanOrEqual(app.frame.maxX - coach.frame.maxX, 10)
-        XCTAssertGreaterThanOrEqual(app.element("today-settings").frame.minX, 10)
+        let profile = app.element("today-settings")
+        let inbox = app.element("today-alerts")
+        XCTAssertGreaterThanOrEqual(profile.frame.minX, 10)
+        XCTAssertTrue(inbox.waitForExistence(timeout: 10))
+        for button in [profile, home, inbox, coach] {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.minY, app.frame.minY + 40)
+        }
+        XCTAssertLessThanOrEqual(profile.frame.maxX, home.frame.minX)
+        XCTAssertLessThanOrEqual(home.frame.maxX, inbox.frame.minX)
+        XCTAssertLessThanOrEqual(inbox.frame.maxX, coach.frame.minX)
         attach(app, "01 Today")
         let screens = [
             ("myday", "myday-strip", "02 My Day"),

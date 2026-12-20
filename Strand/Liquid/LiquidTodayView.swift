@@ -361,11 +361,14 @@ struct LiquidTodayView: View {
                 let dx = value.translation.width, dy = value.translation.height
                 guard abs(dx) > abs(dy) * 1.5, abs(dx) > 50 else { return }
                 let delta = TodayView.daySwipeDelta(dx: dx)
-                let next = Self.clampedDayOffset(current: selectedDayOffset, delta: delta,
-                                                 maxOffset: earliestDayOffset)
-                guard next != selectedDayOffset else { return }
-                withAnimation(StrandMotion.interactive) { selectedDayOffset = next }
+                stepDay(delta)
             }
+    }
+
+    private func stepDay(_ delta: Int) {
+        let next = Self.clampedDayOffset(current: selectedDayOffset, delta: delta, maxOffset: earliestDayOffset)
+        guard next != selectedDayOffset else { return }
+        withAnimation(StrandMotion.interactive) { selectedDayOffset = next }
     }
 
     static func clampedDayOffset(current: Int, delta: Int, maxOffset: Int) -> Int {
@@ -1179,14 +1182,8 @@ struct LiquidTodayView: View {
         return String(Safe.int(value))
     }
 
-    /// Top bar: profile, the ‹ TODAY › day pill, the strap battery / sync control and the customise button, with the
-    /// streak chip on its own line under them. At 402 pt the pill, battery and customise button already leave no
-    /// room for the chip beside them (tried for WHOOP's single row: on the iPhone 17 Pro simulator the trailing
-    /// customize/add/share controls ran off the live edge), so the chip still takes the second line instead of the
-    /// bar choosing between two shapes with `ViewThatFits`: that choice flipped while the sync capsule animated, and
-    /// every flip destroyed and rebuilt the battery button and made the Today ScrollView measure its whole content
-    /// again, in a loop (CI simulator profile, 52 s main-thread stall during a simulated sync). One fixed shape
-    /// keeps the header's identity and size stable.
+    /// Keep the sync capsule in the dashboard. Its width changes while syncing and must
+    /// never resize the date, displace the inbox or push Coach outside the safe area.
     private var lookTopBar: some View {
         HStack(spacing: 5) {
             Button { showSettings = true } label: {
@@ -1201,7 +1198,6 @@ struct LiquidTodayView: View {
             lookDayPill
             Spacer(minLength: 0)
             LiquidAlertsBellButton()
-                .frame(minWidth: 44, minHeight: 44)
             if coachEnabled { NOOPCoachAction() }
         }
         .padding(.bottom, 4)
@@ -4134,37 +4130,26 @@ private struct LiquidAlertsBellButton: View {
     @ObservedObject private var history = PFAlertHistoryStore.shared
     @ObservedObject private var inbox = PFInboxStore529.shared
     @ObservedObject private var landing = PFInboxLanding529.shared
-    @ObservedObject private var liveStore = LiveSnapshotStore.shared
     @State private var showInbox = false
     /// What a tapped inbox line opens, held until the sheet has gone so the 495 activity sheet cannot race its dismissal.
     @State private var pendingOpen: PFInboxRow529?
-    /// The strap-sync capsule is open (the same debounced signal the battery button uses). It widens leftward into the header's spare
-    /// room, so the bell steps aside until it closes.
-    @State private var syncing = false
-
     private var unread: Int { inbox.unreadCount }
 
     var body: some View {
         if PFAPI.isConfigured {
-            // A ZStack, not a Group: the modifiers below must stay on one view while the button inside comes and goes. The button leaves
-            // while the capsule is open, and the sync signal, the sheet and the baseline stay.
-            ZStack {
-                if syncing {
-                    Color.clear.frame(width: 0, height: NoopMetrics.compactControlSize)
-                } else {
-                    Button { showInbox = true } label: {
-                        Image(systemName: "bell")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(StrandPalette.textPrimary)
-                            .frame(width: NoopMetrics.compactControlSize, height: NoopMetrics.compactControlSize)
-                    }
-                    .nativeLiquidGlassHeaderButton()
-                    .overlay(alignment: .topTrailing) { badge }
-                    .accessibilityLabel(unread > 0 ? String(localized: "Inbox, \(unread) unread") : String(localized: "Inbox"))
-                    .accessibilityIdentifier("today-alerts")
-                }
+            Button { showInbox = true } label: {
+                Image(systemName: "bell")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .frame(width: 33, height: 33)
+                    .background(NoopLook.tile, in: Circle())
+                    .overlay(alignment: .topTrailing) { badge.allowsHitTesting(false) }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .debouncedSyncSignal(liveStore.snapshot.backfilling, into: $syncing)
+            .buttonStyle(.plain)
+            .accessibilityLabel(unread > 0 ? String(localized: "Inbox, \(unread) unread") : String(localized: "Inbox"))
+            .accessibilityIdentifier("today-alerts")
             .sheet(isPresented: $showInbox, onDismiss: openPending) {
                 NavigationStack {
                     PFInbox529 { row in

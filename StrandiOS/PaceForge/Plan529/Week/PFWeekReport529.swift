@@ -1,10 +1,7 @@
 import SwiftUI
 import StrandDesign
 
-/// R1: a finished week is its report, in the order every report has: the verdict, the key numbers (planned against done), What went well
-/// (open), then closed until tapped: What to change (what held you back, the one thing not to do, the decision for next week), Sessions
-/// (your races, the week's sessions as one line each, recovery from each device in its own chart) and Expert notes (the links to the
-/// long tables).
+/// The week opens on its recorded sessions. The full weekly reading follows the list.
 struct PFWeekReport529: View {
     let week: String
     let doc: PFPlanWeekDoc
@@ -18,6 +15,16 @@ struct PFWeekReport529: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            header
+            if let verdict = report?.verdict, !verdict.isEmpty {
+                Text(hiding.text(verdict))
+                    .font(LookFont.text(17, weight: .semibold))
+                    .foregroundStyle(NoopLook.textPrimary)
+                    .lineLimit(3)
+                    .accessibilityIdentifier("plan529-verdict")
+            }
+            sessionRows
+            Text("Weekly review").font(LookFont.text(21, weight: .bold)).accessibilityAddTraits(.isHeader)
             top
             if let review = report?.review, !review.isEmpty { PFReviewLinkRow530(week: week) }
             plannedAgainstDone
@@ -63,12 +70,10 @@ struct PFWeekReport529: View {
     @ViewBuilder private var sessionsSection: some View {
         let races = report?.races ?? []
         let series = report?.nights?.series ?? []
-        let hasRows = !PFReportSessions543.rows(doc).isEmpty
-        if !races.isEmpty || !series.isEmpty || hasRows {
-            PFDisclosure(title: "Sessions", intro: "The week table", startsOpen: false, nested: false, id: "week-sessions") {
+        if !races.isEmpty || !series.isEmpty {
+            PFDisclosure(title: "Races and recovery", intro: nil, startsOpen: false, nested: false, id: "week-sessions") {
                 VStack(alignment: .leading, spacing: 12) {
                     if !races.isEmpty { racesCard(races) }
-                    if hasRows { sessionRows }
                     if let nights = report?.nights, !series.isEmpty { nightsCard(nights, series) }
                 }
             }
@@ -79,15 +84,9 @@ struct PFWeekReport529: View {
 
     private var top: some View {
         VStack(alignment: .leading, spacing: 10) {
-            header
             PFWeekPills529(pills: pills)
-            if let verdict = report?.verdict, !verdict.isEmpty {
-                Text(hiding.text(verdict))
-                    .font(PFPlanFont543.text(22, weight: .bold))
-                    .foregroundStyle(NoopLook.textPrimary)
-                    .lineSpacing(1)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("plan529-verdict")
+            if let verdict = report?.verdict, verdict.count > 110 {
+                PFWeekBody529(text: verdict)
             }
             if let story = report?.story, !story.isEmpty {
                 PFWeekBody529(text: story).accessibilityIdentifier("plan529-story")
@@ -188,50 +187,98 @@ struct PFWeekReport529: View {
         .containerIdentifier("plan529-planned-against-done")
     }
 
-    /// Each session of the week once, the coach's first, with where it ended up as a word. The week's workouts are not repeated as cards.
-    @ViewBuilder private var sessionRows: some View {
-        let rows = PFReportSessions543.rows(doc)
-        if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { offset, row in
-                    if offset > 0 { PFDivider529() }
-                    Button {
-                        if let id = row.resultsActivityID { hooks.openResults(PFResultsTarget529(id: id, title: row.title, date: nil)) }
-                        else if let id = row.sessionID { hooks.openSession(id) }
-                        else if let activity = row.activityID { hooks.openResults(PFResultsTarget529(id: activity, title: row.title, date: nil)) }
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.title)
-                                    .font(PFPlanFont543.text(16, weight: .semibold))
-                                    .foregroundStyle(NoopLook.textPrimary)
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                if row.isCoach {
-                                    Text(PFPlanRow543.coachSource)
-                                        .font(PFPlanFont543.text(15, weight: .regular))
-                                        .foregroundStyle(PFColor.violet)
-                                }
-                            }
-                            Spacer(minLength: 6)
-                            Text(row.state)
-                                .font(PFPlanFont543.text(16, weight: .semibold))
-                                .foregroundStyle(NoopLook.textPrimary)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(NoopLook.textSecondary)
-                                .accessibilityHidden(true)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(row.sentence)
-                    .accessibilityIdentifier("plan529-report-session-\(row.sessionID ?? row.activityID ?? String(offset))")
+    private struct Entry {
+        let day: PFPlanWeekDoc.Day
+        let item: PFPlanWeekDoc.Item
+        var title: String { PFPlanRow543.clean(item.title) ?? (item.kind == "race" ? "Race" : "Workout") }
+        var recording: String? {
+            if item.kind == "race" { return item.activityId }
+            return PFPlanRow543.resultsActivityID(item) ?? (item.sessionId == nil ? item.activityId : nil)
+        }
+        var assessment: Bool {
+            recording != nil && (item.review?.state == "ready" || item.stateLabel == "Reviewed")
+        }
+        var detail: String {
+            var label = PFPlanRow543.stateWord(item)
+            if label == "To do" { label = "Not done" }
+            let date = day.date.map { PFFormat.shortDate($0) } ?? day.title ?? day.dow
+            let time = item.done?.minutes.map { "\($0) min" } ?? item.result?.time
+            let state = assessment ? nil : label
+            return [date, time, state].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+
+    private func open(_ row: Entry, assessment: Bool) {
+        if let id = row.recording {
+            hooks.openResults(PFResultsTarget529(id: id, title: row.title, date: row.day.date,
+                                                isRace: row.item.kind == "race", opensAssessment: assessment))
+        } else if let id = row.item.sessionId { hooks.openSession(id) }
+    }
+
+    private var sessionRows: some View {
+        let rows: [Entry] = (doc.days ?? []).flatMap { day in
+            (day.items ?? []).filter { PFPlanRow543.isSession($0) || $0.kind == "race" }
+                .map { Entry(day: day, item: $0) }
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Workouts").font(LookFont.text(21, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let time = doc.hours?.doneLabel {
+                    Text(hiding.text(time + " trained")).font(StrandFont.subhead).foregroundStyle(NoopLook.textSecondary)
                 }
             }
-            .containerIdentifier("plan529-report-sessions")
+            if rows.isEmpty { PFWeekSub529(text: "No workouts in this week’s plan.") }
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { PFDivider529() }
+                    sessionRow(row, index: index)
+                }
+            }
+            .padding(.horizontal, 14)
+            .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
+        }
+        .containerIdentifier("plan529-report-sessions")
+    }
+
+    private func sessionRow(_ row: Entry, index: Int) -> some View {
+        let key = row.item.sessionId ?? row.recording ?? String(index)
+        let available = row.recording != nil || row.item.sessionId != nil
+        return HStack(spacing: 8) {
+            Button { open(row, assessment: false) } label: {
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(hiding.text(row.title)).font(LookFont.text(16, weight: .semibold))
+                            .foregroundStyle(NoopLook.textPrimary)
+                        Text(hiding.text(row.detail)).font(LookFont.text(13, weight: .medium))
+                            .foregroundStyle(NoopLook.textSecondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if available {
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(NoopLook.textSecondary)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, 11)
+                .frame(minHeight: 62)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!available)
+            .accessibilityIdentifier("plan529-report-session-" + key)
+            if row.assessment {
+                Button { open(row, assessment: true) } label: {
+                    Text("Assessment").font(LookFont.text(13, weight: .semibold))
+                        .foregroundStyle(PFColor.sky)
+                        .padding(.horizontal, 10).frame(minHeight: 34)
+                        .background(PFColor.sky.opacity(0.10), in: Capsule())
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Assessment for \(hiding.text(row.title)), \(hiding.text(row.detail))")
+                .accessibilityIdentifier("plan529-assessment-" + key)
+            }
         }
     }
 

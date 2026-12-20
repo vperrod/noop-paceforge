@@ -17,6 +17,12 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 589 (iPhone test candidate)
+
+- Today keeps the day picker, Inbox and Coach in reach. My Day, Sleep, Plan, Train, Health, Journal and More have new layouts.
+- Open a past week to see its workouts in date order. Choose a workout or go straight to an available assessment, then return to the same week.
+- Compare the early and late parts of a run side by side. Open the full coaching assessment even when no separate comparison is available.
+
 ## 12.0.13 build 588 (iPhone test candidate)
 
 - Open the full assessment from a workout without losing the session view. Compare the effort, read the coach’s reasoning and find a next step for the same sport.
