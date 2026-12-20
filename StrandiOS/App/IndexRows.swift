@@ -17,7 +17,10 @@ struct IndexSection<Rows: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).strandOverline()
+            Text(title)
+                .font(StrandFont.headline)
+                .foregroundStyle(NoopLook.textPrimary)
+                .accessibilityAddTraits(.isHeader)
             // Zero internal padding so each row owns its own comfortable insets + height; the rows draw their own hairline
             // separators, and the clip trims the last one inside the card's rounded corners.
             NoopCard(padding: 0) {
@@ -57,7 +60,7 @@ struct IndexRow<Route: Hashable>: View {
                     .foregroundStyle(StrandPalette.textTertiary)
             }
             .padding(.horizontal, 16)
-            .frame(minHeight: 44)
+            .frame(minHeight: 54)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) {
@@ -91,13 +94,14 @@ struct SectionChips<Option: Hashable>: View {
                         let isOn = option == selection
                         Button { selection = option } label: {
                             Text(title(option))
-                                .lookCaps(12)
+                                .font(StrandFont.subhead.weight(isOn ? .bold : .medium))
                                 .foregroundStyle(isOn ? NoopLook.textPrimary : NoopLook.textSecondary)
                                 .lineLimit(1)
-                                .padding(.horizontal, 14)
-                                .frame(height: 34)
-                                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(isOn ? NoopLook.segmentOn : NoopLook.segmentOff))
+                                .padding(.horizontal, 6)
+                                .frame(minHeight: 44)
+                                .overlay(alignment: .bottom) {
+                                    if isOn { Capsule().fill(StrandPalette.accent).frame(height: 2) }
+                                }
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

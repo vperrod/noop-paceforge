@@ -40,7 +40,7 @@ extension Notification.Name {
 extension View {
     /// The tile every block of the Week screens sits in.
     func pfWeekCard() -> some View {
-        self.padding(14)
+        self.padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
     }
@@ -51,8 +51,8 @@ struct PFWeekOverline529: View {
 
     var body: some View {
         Text(text)
-            .font(PFPlanFont543.text(15, weight: .semibold))
-            .foregroundStyle(NoopLook.textSecondary)
+            .font(StrandFont.headline)
+            .foregroundStyle(NoopLook.textPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }

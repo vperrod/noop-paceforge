@@ -36,8 +36,8 @@ struct PFJournalQuestionRow530: View {
                         Text(title)
                             .font(PFPlanFont543.text(15, weight: .semibold))
                             .foregroundStyle(NoopLook.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                         if !note.isEmpty {
                             Image(systemName: showsNote ? "chevron.up" : "chevron.down")
                                 .font(.system(size: 10, weight: .semibold))

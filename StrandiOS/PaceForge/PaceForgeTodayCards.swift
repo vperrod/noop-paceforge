@@ -152,7 +152,7 @@ private struct PFTheCallCard: View {
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous)
                             .fill(LinearGradient(colors: NoopLook.outlookBar, startPoint: .leading, endPoint: .trailing))
                     )
                 }

@@ -152,7 +152,8 @@ struct PFInbox529: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+            .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous)
+                .fill(isUnread ? NoopLook.row : NoopLook.card))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

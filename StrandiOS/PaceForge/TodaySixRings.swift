@@ -230,12 +230,18 @@ struct PFRingDetailSheet: View {
     @ObservedObject private var reports = PFReportsStore.shared
     @Environment(\.dismiss) private var dismiss
 
-    private var scoreText: String {
-        switch kind {
-        case .recovery: return values.recovery.map { String(Safe.int($0)) + "%" } ?? "\u{2013}"
-        case .sleep: return values.sleep.map { String(Safe.int($0)) + "%" } ?? "\u{2013}"
-        case .strain: return values.strain.map { PFFormat.oneDecimal($0) + " of 21" } ?? "\u{2013}"
-        }
+    private var detailDial: some View {
+        let strain = kind == .strain
+        let score = strain ? values.strain : (kind == .sleep ? values.sleep : values.recovery)
+        let tint = strain ? NoopLook.effort : (kind == .sleep ? NoopLook.rest : score.map { NoopLook.chargeColor($0) } ?? NoopLook.track)
+        let number = score.map { strain ? PFFormat.oneDecimal($0) : String(Safe.int($0)) }
+        let goal = strain && score != nil ? LookDial.targetArc(low: values.strainLow, high: values.strainHigh, max: 21) : nil
+        return RingDial(fraction: score.map { LookDial.fraction($0, max: strain ? 21 : 100) } ?? 0,
+                        color: tint, valueText: number ?? "–", unitText: strain || score == nil ? nil : "%",
+                        target: goal, diameter: 224, style: .hero, wordmark: "PACEFORGE",
+                        titleLines: [kind.title], accessibilityName: kind.title)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("pf-ring-detail-score")
     }
 
     /// Lines the readout does not carry: the sleep line and Garmin's own sleep score, the Strain target.
@@ -279,16 +285,18 @@ struct PFRingDetailSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 6) {
-                        PFChip(text: "PaceForge", color: PFColor.sky)
+                        Image(systemName: "applewatch").accessibilityHidden(true)
                         Text("Garmin data via PaceForge")
                             .font(LookFont.text(11, weight: .medium))
                             .foregroundStyle(NoopLook.textTertiary)
                     }
                     if !hidingScores {
-                        Text(scoreText)
-                            .font(LookFont.numeral(44))
-                            .foregroundStyle(NoopLook.textPrimary)
-                            .accessibilityIdentifier("pf-ring-detail-score")
+                        detailDial
+                        if kind == .strain {
+                            Text("Strain is measured on a scale from 0 to 21.")
+                                .font(StrandFont.caption)
+                                .foregroundStyle(NoopLook.textSecondary)
+                        }
                         ForEach(factLines, id: \.self) { line in PFParagraph(line) }
                     }
                     if !hidingScores { PFRingExplainSection(kind: kind, values: values) }

@@ -79,7 +79,7 @@ struct PFCoachView: View {
                         .foregroundStyle(NoopLook.textSecondary)
                         .accessibilityHidden(true)
                     Text("Waiting on you")
-                        .lookCaps(12.5)
+                        .font(StrandFont.subhead.weight(.semibold))
                         .foregroundStyle(NoopLook.textPrimary)
                         .lineLimit(1)
                     PFChip(text: "\(count)", color: PFNeutral.other)
@@ -91,8 +91,9 @@ struct PFCoachView: View {
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous).fill(NoopLook.card))
+                .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius, style: .continuous)
+                    .fill(LinearGradient(colors: [PFColor.violet.opacity(0.18), NoopLook.card], startPoint: .leading, endPoint: .trailing)))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

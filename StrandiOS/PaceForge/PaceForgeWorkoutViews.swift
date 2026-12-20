@@ -46,10 +46,11 @@ struct PFWorkoutRow: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(PFColor.workout(workout.kind))
-                .frame(width: 4)
-                .frame(minHeight: 40)
+            Image(systemName: workout.hasResults ? "checkmark.circle" : "calendar")
+                .font(StrandFont.headline)
+                .foregroundStyle(PFColor.workout(workout.kind))
+                .frame(width: 24, height: 44)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(workout.name ?? "Workout")
                     .font(StrandFont.headline)

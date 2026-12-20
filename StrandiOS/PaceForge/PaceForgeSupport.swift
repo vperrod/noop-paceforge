@@ -120,8 +120,10 @@ struct PFCard: View {
                         .foregroundStyle(NoopLook.textSecondary)
                 }
                 Text(title)
-                    .lookCaps(12.5)
+                    .font(StrandFont.headline)
                     .foregroundStyle(NoopLook.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 if let trailing { trailing() }
                 if let info { PFInfoButton(id: info) }

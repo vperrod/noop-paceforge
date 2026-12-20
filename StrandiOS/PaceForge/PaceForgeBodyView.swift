@@ -247,7 +247,7 @@ private struct PFBodyHero: View {
     var body: some View {
         PFCard("Weight \u{00B7} " + PFFormat.shortDate(doc.date), icon: "scalemass") {
             VStack(alignment: .leading, spacing: 4) {
-                Text(weight).font(StrandFont.rounded(40)).foregroundStyle(StrandPalette.textPrimary)
+                Text(weight).font(LookFont.numeral(42)).monospacedDigit().foregroundStyle(StrandPalette.textPrimary)
                 if let line { Text(line).font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary) }
             }
         }
@@ -306,7 +306,7 @@ private struct PFTrendCard: View {
                 HStack(alignment: .top, spacing: 28) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(info?.label ?? "").strandOverline()
-                        Text(currentText).font(StrandFont.rounded(26)).foregroundStyle(StrandPalette.textPrimary)
+                        Text(currentText).font(LookFont.numeral(28)).monospacedDigit().foregroundStyle(StrandPalette.textPrimary)
                     }
                     if let goal {
                         VStack(alignment: .leading, spacing: 2) {

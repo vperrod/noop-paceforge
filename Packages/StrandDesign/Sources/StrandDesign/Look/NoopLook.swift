@@ -15,10 +15,10 @@ public enum NoopLook {
     public enum Hex {
         // Screen backgrounds: standard and alternate (cards) dark.
         public static let bgStd = "#101518"
-        public static let bgAlt = "#1A2227"
+        public static let bgAlt = "#19242B"
         /// Legacy card fill on iPhone dark: a step lighter than the gradient's top so cards read at the top edge.
-        public static let surface = "#222B31"
-        public static let surfaceTop = "#283239"
+        public static let surface = "#1C272E"
+        public static let surfaceTop = "#27363F"
         public static let inset = "#151B1F"
         public static let border = "#2A3339"
         public static let borderHighlight = "#35404A"
@@ -57,16 +57,16 @@ public enum NoopLook {
     public static let screenBottom = Color(light: "#E9EDF2", dark: Hex.bgStd)
 
     /// Monitor tile / small card on the gradient.
-    public static let tile = Color(light: "#FFFFFF", dark: "#313438")
+    public static let tile = Color(light: "#FFFFFF", dark: "#22313A")
     /// Opt-in WHOOP-matched dark card (2026-12-01 Home/score-detail re-skin): the WHOOP reference's own card
     /// fill, darker than `tile`. Light mode keeps the same white as `tile` — this look is dark-only by design.
-    public static let lookMatchedTile = Color(light: "#FFFFFF", dark: "#1B2023")
+    public static let lookMatchedTile = Color(light: "#FFFFFF", dark: "#1A242A")
     /// A row sitting on a tile or card (activity row, button).
-    public static let row = Color(light: "#EEF1F5", dark: "#3A3F45")
+    public static let row = Color(light: "#EEF1F5", dark: "#27363F")
     /// The card behind the "today vs. last 30 days" rows and the sleep detail.
     public static let card = Color(light: "#FFFFFF", dark: "#1C272E")
     /// Inside the gradient border of an insight card.
-    public static let insightFill = Color(light: "#FFFFFF", dark: "#1B1F26")
+    public static let insightFill = Color(light: "#FFFFFF", dark: "#1D2833")
     /// The deepest card (the "What is it?" card, the legend strip).
     public static let cardDeep = Color(light: "#E4E8EE", dark: "#14181B")
     /// Empty part of a ring, track and bar.
@@ -80,14 +80,14 @@ public enum NoopLook {
     /// Diagonal hatching on an empty stage track.
     public static let hatch = Color(light: "#C9D0D8", dark: "#3F454B")
     /// The pill that holds the selected segment in a W / M / 6M control.
-    public static let segmentOn = Color(light: "#FFFFFF", dark: "#393D46")
-    public static let segmentOff = Color(light: "#DDE2E8", dark: "#1C2023")
+    public static let segmentOn = Color(light: "#FFFFFF", dark: "#283B46")
+    public static let segmentOff = Color(light: "#DDE2E8", dark: "#10191E")
 
     // MARK: Text
 
     public static let textPrimary = Color(light: "#10181F", dark: "#FFFFFF")
-    public static let textSecondary = Color(light: "#4A5560", dark: "#B0B5BA")
-    public static let textTertiary = Color(light: "#6F7A86", dark: "#8A9097")
+    public static let textSecondary = Color(light: "#4A5560", dark: "#C0CDD6")
+    public static let textTertiary = Color(light: "#6F7A86", dark: "#A4B7C3")
     public static let textMuted = Color(light: "#8C96A1", dark: "#5D6369")
 
     // MARK: Data colours (same in both schemes)
