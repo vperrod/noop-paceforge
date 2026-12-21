@@ -152,6 +152,7 @@ private struct HealthSummary: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("health-age-estimate")
+                PFWatchAgeRow(report: report)
             }
             VStack(spacing: 0) {
                 detail(.recovery, "Recovery", "heart")

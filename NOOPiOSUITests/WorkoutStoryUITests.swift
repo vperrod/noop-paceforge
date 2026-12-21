@@ -208,6 +208,18 @@ final class WorkoutStoryUITests: XCTestCase {
             }
             files[key] = story
         }
+        if chartVariant == "health-evidence" {
+            let path = "data/healthspan.json"
+            var doc = try XCTUnwrap(files[path] as? [String: Any])
+            var items = try XCTUnwrap(doc["items"] as? [String: Any])
+            var item = try XCTUnwrap(items["healthspan"] as? [String: Any])
+            var metric = try XCTUnwrap(item["metric"] as? [String: Any])
+            metric["garmin_fitness_age"] = ["value": 37.6, "date": "2030-03-12"] as [String: Any]
+            item["metric"] = metric
+            items["healthspan"] = item
+            doc["items"] = items
+            files[path] = doc
+        }
         if chartVariant == "running-evidence" {
             var standing = try XCTUnwrap(files["data/standing.json"] as? [String: Any])
             var domains = try XCTUnwrap(standing["domains"] as? [[String: Any]])
@@ -689,7 +701,7 @@ final class WorkoutStoryUITests: XCTestCase {
     }
 
     func testAgeShowsTheInputsAndProfile() throws {
-        let app = try launch(myDay: true)
+        let app = try launch(myDay: true, chartVariant: "health-evidence")
         let tab = app.element("look-tab-health")
         XCTAssertTrue(tab.waitForExistence(timeout: 35))
         tab.tap()
@@ -697,6 +709,10 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(estimate.waitForExistence(timeout: 30))
         XCTAssertTrue(estimate.label.contains("Profile age 40"))
         XCTAssertTrue(estimate.label.contains("9 of 9"))
+        let fitness = app.element("garmin-fitness-age")
+        XCTAssertTrue(fitness.waitForExistence(timeout: 10))
+        XCTAssertTrue(fitness.label.contains("37.6"))
+        XCTAssertTrue(fitness.label.contains("2030-03-12"))
         attach(app, "Profile and estimated age")
         estimate.tap()
         XCTAssertTrue(app.element("pf-body-age-range").waitForExistence(timeout: 20))

@@ -218,6 +218,8 @@ struct PFHealthspan: Equatable {
     /// "Our calculation of the published WHOOP Healthspan method, not WHOOP's number."
     var label: String?
     var age: Double?
+    var garminFitnessAge: Double?
+    var garminFitnessAgeDate: String?
     var sex: String?
     var windowDays: Int?
     var inputsAvailable: Int?
@@ -993,6 +995,12 @@ enum PFIntelDocsParse {
         out.asOf = m["as_of"].text
         out.label = m["label"].text
         out.age = m["age"].double
+        let watch = m["garmin_fitness_age"]
+        if let age = watch["value"].double, age.isFinite, age > 0,
+           let stamp = watch["date"].text, stamp.count == 10 {
+            out.garminFitnessAge = age
+            out.garminFitnessAgeDate = stamp
+        }
         out.sex = m["sex"].text
         out.windowDays = m["window_days"].int
         out.inputsAvailable = m["inputs_available"].int

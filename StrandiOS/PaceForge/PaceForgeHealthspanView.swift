@@ -1,6 +1,30 @@
 import SwiftUI
 import StrandDesign
 
+/// Garmin's separate estimate carries its own measurement date.
+struct PFWatchAgeRow: View {
+    let report: PFHealthspan
+
+    var body: some View {
+        if let value = report.garminFitnessAge, let date = report.garminFitnessAgeDate {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Garmin fitness age").font(StrandFont.body.weight(.semibold))
+                    Text(date).font(StrandFont.caption).foregroundStyle(NoopLook.textSecondary)
+                }
+                Spacer()
+                Text(PFFormat.oneDecimal(value)).font(LookFont.numeral(26))
+                    .foregroundStyle(PFColor.actionBlue)
+            }
+            .padding(16)
+            .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("garmin-fitness-age")
+        }
+    }
+}
+
+
 // Healthspan, in the look: the HEALTHSPAN header with the days to the next weekly update, a week stepper, a hero card with our
 // own drawn blob showing the BODY AGE AS A RANGE (never one precise number) and how many years younger or older that is, the
 // PACE OF AGING ruler (-1.0x to 3.0x, a marker and a range whisker), GO TO links, the drivers with a 10-segment bar and the
@@ -448,6 +472,9 @@ struct PFHealthspanBody: View {
                 header
                 weekStepper
                 hero
+                if isCurrent, !hiding.hides(.body), !hiding.hides(.scores) {
+                    PFWatchAgeRow(report: healthspan)
+                }
                 paceSection
                 if isCurrent {
                     if let meaning = item.base.meaning {
