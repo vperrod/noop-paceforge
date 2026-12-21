@@ -17,6 +17,10 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 591 (iPhone test candidate)
+
+- Today keeps the streak, device charge, add, share and customize controls directly below the date. Both rows stay visible as you scroll the dashboard.
+
 ## 12.0.13 build 590 (iPhone test candidate)
 
 - The connected Today calendar follows the local date. A strap reading from a different day carries its own date.
