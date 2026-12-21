@@ -262,9 +262,16 @@ struct LiquidTodayView: View {
 
     // MARK: - Day navigation (ported from classic Today: swipe + calendar, day-keyed reads)
 
-    /// The logical day the selector resolves to (offset 0 = today's logical day, rolls at 04:00).
+    /// Connected training follows the calendar date, as on the web. Keep strap scoring on its own day.
+    private var dayPickerAnchor: Date {
+        #if os(iOS)
+        if PFAPI.isConfigured { return Date() }
+        #endif
+        return Repository.logicalDay(Date())
+    }
+
     private var selectedLogicalDay: Date {
-        let base = Repository.logicalDay(Date())
+        let base = dayPickerAnchor
         return Calendar.current.date(byAdding: .day, value: -selectedDayOffset, to: base) ?? base
     }
     /// The day key the day-scoped read-outs key on. At offset 0 follows repo.today?.day.
@@ -326,7 +333,7 @@ struct LiquidTodayView: View {
     /// How far back navigation can go (whole days from the earliest banked day to today).
     private var earliestDayOffset: Int {
         Self.maxDayOffset(earliestDayKey: repo.freshness.earliestDay,
-                          todayKey: Repository.logicalDayKey(Date()))
+                          todayKey: Repository.localDayKey(dayPickerAnchor))
     }
     /// The big header title: Today / Yesterday / weekday for older days.
     private var dayTitle: String {
@@ -347,7 +354,7 @@ struct LiquidTodayView: View {
             get: { selectedLogicalDay },
             set: { newValue in
                 selectedDayOffset = Self.pickedDayOffset(pickedDate: newValue,
-                                                         anchorLogicalDay: Repository.logicalDay(Date()))
+                                                         anchorLogicalDay: dayPickerAnchor)
                 showDayPicker = false
             }
         )
@@ -990,7 +997,10 @@ struct LiquidTodayView: View {
                              unit: nil, target: target, route: .metric(HeroRingMetric.effort), onGuide: { guideSection = .effort }),
         ]
         // The Effort target is stated once, on its own card in My Day; the dial only draws the arc.
-        return TodaySixRings(noop: inputs, isToday: selectedDayOffset == 0, effortTargetLine: nil)
+        let shownDay = Repository.localDayKey(selectedLogicalDay)
+        let strapDay = displayDay?.day ?? selectedDayKey
+        return TodaySixRings(noop: inputs, isToday: selectedDayOffset == 0, effortTargetLine: nil,
+                             strapDate: strapDay == shownDay ? nil : PFFormat.dayTitle(strapDay))
         // onGeometryChange, not a preference: the preference route never delivered a value from this scroll view. It reports the
         // Bool, so the action (and a re-render of the dashboard) runs only when the strip appears or goes, not every frame.
         .onGeometryChange(for: Bool.self) {
@@ -1241,7 +1251,7 @@ struct LiquidTodayView: View {
         Button { showDayPicker = true } label: {
             HStack(spacing: 6) {
                 Image(systemName: "calendar").font(.system(size: 13, weight: .medium))
-                Text(selectedLogicalDay.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                Text(PFFormat.dayTitle(Repository.localDayKey(selectedLogicalDay)))
                     .lookCaps(12).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(NoopLook.textPrimary)
@@ -1255,7 +1265,7 @@ struct LiquidTodayView: View {
         .accessibilityAction(named: Text("Previous day")) { if selectedDayOffset < earliestDayOffset { stepDay(1) } }
         .accessibilityAction(named: Text("Next day")) { if selectedDayOffset > 0 { stepDay(-1) } }
         .popover(isPresented: $showDayPicker) {
-            DatePicker("", selection: dayPickerBinding, in: ...Repository.logicalDay(Date()), displayedComponents: [.date])
+            DatePicker("", selection: dayPickerBinding, in: ...dayPickerAnchor, displayedComponents: [.date])
                 .datePickerStyle(.graphical).labelsHidden().padding(12)
                 .frame(minWidth: 300, minHeight: 350).liquidPopoverAdaptation()
         }

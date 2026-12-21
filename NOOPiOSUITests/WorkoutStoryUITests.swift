@@ -208,6 +208,19 @@ final class WorkoutStoryUITests: XCTestCase {
             }
             files[key] = story
         }
+        if chartVariant == "running-evidence" {
+            var standing = try XCTUnwrap(files["data/standing.json"] as? [String: Any])
+            var domains = try XCTUnwrap(standing["domains"] as? [[String: Any]])
+            let i = try XCTUnwrap(domains.firstIndex { ($0["id"] as? String) == "running" })
+            domains[i]["metrics"] = [
+                ["id": "run_5k", "label": "5K", "value": 1212, "unit": "time", "display": "20:12",
+                 "effort_detail": "9 Mar 2030 · Treadmill · 5.00 km", "note": "Recorded on a treadmill."],
+                ["id": "run_10k", "label": "10K", "value": 2541, "unit": "time", "display": "42:21",
+                 "effort_detail": "5 Feb 2030 · Run · 10.04 km"]
+            ] as [[String: Any]]
+            standing["domains"] = domains
+            files["data/standing.json"] = standing
+        }
         files[chartsKey] = charts
         if correction {
             let key = "api/workout-story?activity_id=9000000001"
@@ -644,6 +657,50 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertFalse(summary.exists)
         XCTAssertTrue(app.element("workout-tab-execution").isSelected)
         attach(app, "14 Run execution from Train")
+    }
+
+    func testRunningResultsAndForecastHaveDistinctSources() throws {
+        let app = try launch(myDay: true, chartVariant: "running-evidence")
+        let tab = app.element("look-tab-train")
+        XCTAssertTrue(tab.waitForExistence(timeout: 35))
+        tab.tap()
+        let running = app.element("train-chip-running")
+        XCTAssertTrue(running.waitForExistence(timeout: 20))
+        XCTAssertTrue(reveal(running, in: app))
+        running.tap()
+        let result = app.element("athlete-run-run_5k")
+        let forecast = app.element("athlete-predictions")
+        XCTAssertTrue(result.waitForExistence(timeout: 20))
+        XCTAssertTrue(forecast.waitForExistence(timeout: 20))
+        XCTAssertTrue(result.label.contains("20:12"))
+        XCTAssertTrue(result.label.contains("5.00 km"))
+        XCTAssertTrue(result.label.contains("Treadmill"))
+        XCTAssertTrue(forecast.label.contains("20:30"))
+        XCTAssertFalse(app.element("athlete-run-hm_shape").exists)
+        attach(app, "Running times and watch forecast")
+        result.tap()
+        let done = app.element("pf-standing-metric-done")
+        XCTAssertTrue(done.waitForExistence(timeout: 15))
+        done.tap()
+        XCTAssertTrue(reveal(forecast, in: app))
+        forecast.tap()
+        XCTAssertTrue(app.element("athlete-predictions-done").waitForExistence(timeout: 15))
+        attach(app, "Forecast pace by distance")
+    }
+
+    func testAgeShowsTheInputsAndProfile() throws {
+        let app = try launch(myDay: true)
+        let tab = app.element("look-tab-health")
+        XCTAssertTrue(tab.waitForExistence(timeout: 35))
+        tab.tap()
+        let estimate = app.element("health-age-estimate")
+        XCTAssertTrue(estimate.waitForExistence(timeout: 30))
+        XCTAssertTrue(estimate.label.contains("Profile age 40"))
+        XCTAssertTrue(estimate.label.contains("9 of 9"))
+        attach(app, "Profile and estimated age")
+        estimate.tap()
+        XCTAssertTrue(app.element("pf-body-age-range").waitForExistence(timeout: 20))
+        attach(app, "Health calculation")
     }
 
     func testEveryPrimaryDestinationFromToday() throws {

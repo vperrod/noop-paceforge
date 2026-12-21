@@ -115,7 +115,8 @@ struct PFAthleteRunTime: Identifiable, Equatable {
     let label: String
     var text: String
     var band: Int?
-    /// The Standing metric the cell opens; nil for the shape-equivalent cell.
+    var effortDetail: String?
+    /// The Standing metric the cell opens.
     var standingId: String?
 }
 
@@ -323,7 +324,7 @@ enum PFAthleteBuild {
             out.tiles[index].rows = family
         }
 
-        out.runTimes = runTimes(standing, fit)
+        out.runTimes = runTimes(standing)
         out.predictions = predictions(profile)
         out.zones = zones(profile)
         out.records = (profile?.personalRecords ?? []) + (docs?.benchmarks ?? [])
@@ -573,17 +574,13 @@ enum PFAthleteBuild {
 
     // MARK: Running times
 
-    private static func runTimes(_ standing: PFStanding?, _ fit: PFAthleteFitness?) -> [PFAthleteRunTime] {
-        var out: [PFAthleteRunTime] = []
-        let wanted: [(String, String)] = [("run_5k", "5K"), ("run_10k", "10K"), ("run_half", "Half")]
-        for (id, label) in wanted {
-            guard let metric = standing?.metric(id), metric.value != nil || metric.display != nil else { continue }
-            out.append(PFAthleteRunTime(id: id, label: label, text: metric.valueText, band: metric.band, standingId: id))
+    static func runTimes(_ standing: PFStanding?) -> [PFAthleteRunTime] {
+        let wanted = [("run_5k", "5K"), ("run_10k", "10K"), ("run_half", "Half marathon"), ("run_marathon", "Marathon")]
+        return wanted.compactMap { id, label in
+            guard let metric = standing?.metric(id), let seconds = metric.value, seconds.isFinite, seconds > 0 else { return nil }
+            return PFAthleteRunTime(id: id, label: label, text: metric.display ?? PFFormat.clock(seconds),
+                                    band: metric.band, effortDetail: metric.effortDetail, standingId: id)
         }
-        if let sec = fit?.halfMarathonEquivalentSec {
-            out.append(PFAthleteRunTime(id: "hm_shape", label: "Half now", text: PFFormat.clock(sec), band: nil, standingId: nil))
-        }
-        return out
     }
 
     // MARK: Race predictions and heart-rate zones

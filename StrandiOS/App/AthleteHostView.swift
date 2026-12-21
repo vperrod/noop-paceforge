@@ -49,15 +49,20 @@ private struct TrainRunningContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if athlete.predictions == nil && athlete.zones == nil && athlete.tile("vo2max") == nil && athlete.tile("lt_pace") == nil {
+            if athlete.runTimes.isEmpty && athlete.predictions == nil && athlete.zones == nil && athlete.tile("vo2max") == nil && athlete.tile("lt_pace") == nil {
                 PFCard("Nothing here yet", icon: "figure.run") {
                     PFParagraph("Race predictions and heart-rate zones appear here once PaceForge has synced your watch.")
                 }
             }
-            runTiles
+            if !athlete.runTimes.isEmpty {
+                AthleteRunTimes(times: athlete.runTimes) { time in
+                    if let id = time.standingId { sheet = .standing(id) }
+                }
+            }
             if let predictions = athlete.predictions {
                 AthletePredictionsCard(predictions: predictions) { sheet = .predictions }
             }
+            runTiles
             if let zones = athlete.zones {
                 AthleteZonesCard(zones: zones) { sheet = .zones }
             }
@@ -66,8 +71,8 @@ private struct TrainRunningContent: View {
             if let goal = snapshot.insights.goalPrognosis {
                 PFRunningGoalCard(goal: goal).accessibilityIdentifier("train-running-goal")
             } else {
-                PFCard("Prediction", icon: "target") {
-                    PFParagraph("PaceForge predicts a finish only for a road-race goal. For HYROX, the plan on the HYROX chip has your realistic and stretch times.")
+                PFCard("Road race goal", icon: "target") {
+                    PFParagraph("Choose a road race to compare your goal with a running forecast. HYROX has its own race estimates.")
                 }
                 .accessibilityIdentifier("train-running-goal")
             }
@@ -104,6 +109,10 @@ private struct TrainRunningContent: View {
             if let predictions = athlete.predictions { AthletePredictionsSheet(predictions: predictions) }
         case .zones:
             if let zones = athlete.zones { AthleteZonesSheet(zones: zones) }
+        case .standing(let id):
+            if let metric = snapshot.standing?.metric(id) {
+                PFStandingMetricSheet(metric: metric, plan: snapshot.standing?.plan(metric.planId))
+            }
         default:
             EmptyView()
         }
@@ -638,41 +647,37 @@ private struct AthleteRunTimes: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Running").lookCaps(10.5, weight: .semibold).foregroundStyle(NoopLook.textTertiary)
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(times) { time in
-                    Button { onTap(time) } label: { cell(time) }
-                        .buttonStyle(.plain)
-                        .disabled(time.standingId == nil)
-                        .accessibilityIdentifier("athlete-run-\(time.id)")
-                }
-            }
-            Text("Best recent times from your runs, and the half marathon your current shape equals.")
-                .font(LookFont.text(11, weight: .medium))
-                .foregroundStyle(NoopLook.textTertiary)
+            Text("Recorded runs").lookCaps(12, weight: .semibold).foregroundStyle(StrandPalette.accent)
+            Text("Fastest efforts near each distance in the last 400 days.")
+                .font(StrandFont.subhead).foregroundStyle(NoopLook.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            ForEach(times) { time in
+                Divider().overlay(StrandPalette.hairline)
+                Button { onTap(time) } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(time.label).font(StrandFont.body.weight(.semibold))
+                            Spacer()
+                            Text(time.text).font(LookFont.numeral(21))
+                            Image(systemName: "chevron.right").font(.caption)
+                        }
+                        if let detail = time.effortDetail {
+                            Text(detail).font(StrandFont.subhead).foregroundStyle(NoopLook.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(time.standingId == nil)
+                .accessibilityIdentifier("athlete-run-\(time.id)")
+            }
         }
-        .padding(12)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AthleteLook.cardShape.fill(NoopLook.card))
-    }
-
-    private func cell(_ time: PFAthleteRunTime) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(time.text)
-                .font(LookFont.numeral(20))
-                .foregroundStyle(NoopLook.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(time.label).lookCaps(10, weight: .semibold).foregroundStyle(NoopLook.textTertiary).lineLimit(1)
-            if time.band != nil {
-                PFBandBar(band: time.band, height: 4)
-            } else {
-                Color.clear.frame(height: 8)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
     }
 }
 
@@ -1020,8 +1025,8 @@ private struct AthletePredictionsCard: View {
     private var shown: [PFAthletePrediction] { predictions.garmin }
 
     private var caption: String {
-        guard let date = predictions.garminDate else { return "Garmin" }
-        return "Garmin \u{00B7} as of " + PFFormat.shortDate(date)
+        guard let date = predictions.garminDate else { return "Watch estimates · Date unavailable" }
+        return "Watch estimates · " + date
     }
 
     var body: some View {
@@ -1029,7 +1034,7 @@ private struct AthletePredictionsCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     if showsTitle {
-                        Text("Race predictions").lookCaps(10.5, weight: .semibold).foregroundStyle(NoopLook.textTertiary)
+                        Text("Garmin race forecast").lookCaps(12, weight: .semibold).foregroundStyle(PFColor.actionBlue)
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right")
@@ -1151,7 +1156,7 @@ private struct AthletePredictionsSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if !predictions.garmin.isEmpty { garminCard }
                     PFCard("What it is", icon: "questionmark.circle") {
-                        PFParagraph("An estimate of the finish time your current fitness points to, as Garmin's watch forecasts it. It is not a promise. Only the latest forecast is held, so no change over time is shown.")
+                        PFParagraph("Garmin estimates these finish times. A timed effort on a treadmill or outdoors can differ from the forecast. Pace is the forecast time divided by the race distance.")
                     }
                 }
                 .padding(.horizontal, 16)

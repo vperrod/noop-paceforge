@@ -153,7 +153,7 @@ private struct TrainWorkoutsChip: View {
             Text("By sport").font(LookFont.text(20, weight: .bold)).accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 10)], spacing: 10) {
                 sport(.hyrox, "Race splits", "flag.checkered")
-                sport(.running, "Pace & pulse", "figure.run")
+                sport(.running, "Times & pace", "figure.run")
                 sport(.strength, "Sessions", "dumbbell")
                 sport(.bike, "Power", "bicycle")
             }

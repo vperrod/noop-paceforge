@@ -17,6 +17,12 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 590 (iPhone test candidate)
+
+- The connected Today calendar follows the local date. A strap reading from a different day carries its own date.
+- Health distinguishes the saved profile age from the estimated body age and shows input coverage.
+- Running separates recorded distances and times from Garmin forecasts. Tap a result for its details.
+
 ## 12.0.13 build 589 (iPhone test candidate)
 
 - Today keeps the day picker, Inbox and Coach in reach. My Day, Sleep, Plan, Train, Health, Journal and More have new layouts.

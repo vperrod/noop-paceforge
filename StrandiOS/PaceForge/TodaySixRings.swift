@@ -60,12 +60,13 @@ struct TodaySixRings: View {
     let isToday: Bool
     /// "Effort target 52-71, NOOP": the target the Effort ring's arc draws and whose it is; nil when the ring has no target.
     var effortTargetLine: String?
+    var strapDate: String? = nil
 
     private var noopCount: Int { noop.filter { $0.score != nil }.count }
 
     var body: some View {
         VStack(spacing: 10) {
-            TodayNoopRingGroup(inputs: noop)
+            TodayNoopRingGroup(inputs: noop, strapDate: strapDate)
             TodayPFRingGroup(noopCount: noopCount, isToday: isToday)
             TodaySixRingsFooter(noopCount: noopCount, isToday: isToday, effortTargetLine: effortTargetLine)
         }
@@ -100,10 +101,11 @@ private struct SixRingsGroupLabel: View {
 
 private struct TodayNoopRingGroup: View {
     let inputs: [SixRingNoopInput]
+    let strapDate: String?
 
     var body: some View {
         VStack(spacing: 8) {
-            SixRingsGroupLabel(chip: "NOOP", color: NoopLook.textSecondary, text: String(localized: "WHOOP strap"))
+            SixRingsGroupLabel(chip: "NOOP", color: NoopLook.textSecondary, text: String(localized: "WHOOP strap") + (strapDate.map { " · " + $0 } ?? ""))
             HStack(spacing: 0) {
                 ForEach(Array(inputs.enumerated()), id: \.offset) { _, input in
                     SixRingCell(spec: Self.spec(input), route: input.route, action: input.onGuide)

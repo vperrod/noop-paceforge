@@ -111,24 +111,43 @@ private struct HealthSummary: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("health-overview-stress")
             }
-            if let age = store.docs.healthspan.value?.bodyAge {
+            if let report = store.docs.healthspan.value, let age = report.bodyAge,
+               !hiding.hides(.scores), !hiding.hides(.body) {
                 NavigationLink {
                     PFHealthspanScreen()
                 } label: {
-                    ZStack {
-                        PFBodyAgeBlob(color: Color(light: "#007768", dark: "#43DDB6"), seed: 1)
-                            .frame(width: 218, height: 218)
-                            .accessibilityHidden(true)
-                        VStack(spacing: 4) {
-                            Text("Body age").lookCaps(12)
-                            Text(hiding.shown(PFHealthspanFormat.rangeText(low: age.low, high: age.high), .body))
-                                .font(LookFont.numeral(52)).lineLimit(1).minimumScaleFactor(0.65)
-                            Label("View estimate", systemImage: "chevron.right")
+                    VStack(spacing: 0) {
+                        ZStack {
+                            PFBodyAgeBlob(color: Color(light: "#007768", dark: "#43DDB6"), seed: 1)
+                                .frame(width: 218, height: 218)
+                                .accessibilityHidden(true)
+                            VStack(spacing: 4) {
+                                Text("Body age estimate").lookCaps(11)
+                                Text(hiding.shown(PFHealthspanFormat.rangeText(low: age.low, high: age.high), .body))
+                                    .font(LookFont.numeral(52)).lineLimit(1).minimumScaleFactor(0.65)
+                                if let years = report.age {
+                                    Text("Profile age \(Safe.int(years))")
+                                        .font(LookFont.text(14, weight: .semibold))
+                                        .accessibilityIdentifier("health-profile-age")
+                                }
+                            }
+                        }
+                        VStack(spacing: 5) {
+                            if let count = report.inputsAvailable, let total = report.inputsTotal {
+                                Text("\(count) of \(total) inputs" + (report.windowDays.map { " · \($0) days" } ?? ""))
+                                    .font(StrandFont.subhead)
+                            }
+                            if let asOf = report.asOf {
+                                Text("PaceForge · " + asOf).font(StrandFont.caption)
+                                    .foregroundStyle(NoopLook.textSecondary)
+                            }
+                            Label("See calculation", systemImage: "chevron.right")
                                 .font(LookFont.text(12, weight: .semibold)).foregroundStyle(PFColor.actionBlue)
                         }
                     }
                     .foregroundStyle(NoopLook.textPrimary)
                     .frame(maxWidth: .infinity, minHeight: 240)
+                    .padding(.bottom, 16)
                     .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
                 }
                 .buttonStyle(.plain)

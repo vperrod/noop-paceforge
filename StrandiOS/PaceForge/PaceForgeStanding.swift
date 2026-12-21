@@ -162,6 +162,8 @@ struct PFStandingMetric: Identifiable, Equatable {
     var trend: PFStandingTrend?
     var planId: String?
     var note: String?
+    /// Date, surface, and measured distance of this specific effort, if supplied.
+    var effortDetail: String?
 
     var isRated: Bool { PFBand.isRated(band) }
     var bandName: String { PFBand.name(band: isRated ? band : nil, serverLabel: isRated ? bandLabel : nil) }
@@ -357,6 +359,7 @@ enum PFStandingParse {
         out.why = m["why"].text
         out.trend = trend(m["trend"])
         out.planId = m["plan_id"].idString
+        out.effortDetail = m["effort_detail"].text
         out.note = m["note"].text
         return out
     }

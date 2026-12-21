@@ -33,6 +33,23 @@ final class PaceForgeStandingTests: XCTestCase {
        {"id":"grip","label":"Grip","unit":"kg","how":"grip 52 kg","norm_note":null,"logged":null}]}}
     """
 
+    func testRecordedTimesKeepDistanceAndDateWithoutForecasts() throws {
+        let standing = try XCTUnwrap(PFStandingParse.standing(json("""
+        {"domains":[{"id":"running","metrics":[
+          {"id":"run_5k","label":"5K","value":1212,"display":"20:12","effort_detail":"9 Mar 2030 · Treadmill · 5.00 km"},
+          {"id":"run_10k","label":"10K","value":0},
+          {"id":"run_half","label":"Half","display":"—"},
+          {"id":"run_marathon","label":"Marathon","value":12000}
+        ]}]}
+        """)))
+        let times = PFAthleteBuild.runTimes(standing)
+        XCTAssertEqual(times.map(\.id), ["run_5k", "run_marathon"])
+        XCTAssertEqual(times.map(\.text), ["20:12", "3:20:00"])
+        XCTAssertEqual(times.first?.effortDetail, "9 Mar 2030 · Treadmill · 5.00 km")
+        XCTAssertNil(times.last?.effortDetail)
+        XCTAssertTrue(PFAthleteBuild.runTimes(nil).isEmpty)
+    }
+
     // MARK: Parsing
 
     func testMetricReadsValueBandNormSourceTrendAndPlan() throws {
