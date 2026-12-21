@@ -413,6 +413,18 @@ struct LiquidTodayView: View {
         let _ = NoopDiag.count(NoopRateCounters.bodyPasses)
         #endif
         ScrollViewReader { proxy in
+        VStack(spacing: 0) {
+        #if os(iOS)
+        // Keep both rows in the safe area. Only the dashboard below them scrolls.
+        VStack(spacing: 4) {
+            lookTopBar
+            todayTools
+        }
+        .padding(.horizontal, NoopMetrics.screenHPadding)
+        .padding(.top, 5)
+        .padding(.bottom, 4)
+        .fixedSize(horizontal: false, vertical: true)
+        #endif
         ScrollView {
             VStack(spacing: 0) {
                 // Zero-height scroll-to-top anchor (#198 follow-up): the target for an at-root Today re-tap.
@@ -464,7 +476,6 @@ struct LiquidTodayView: View {
                             lookTodayColumn(order)
                         }
                     } else {
-                        todayTools
                         strapBlocks(order)
                     }
                     #else
@@ -539,7 +550,9 @@ struct LiquidTodayView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2),
                    value: showsStickyDials)
+        .clipped()
         #endif
+        }
         .onPreferenceChange(PullOffsetKey.self) { handlePull($0) }
         // The sky is a FIXED full-bleed backdrop drawn behind the scroll content, edge-to-edge under the
         // status bar. A ScrollView background does not scroll with the content, so pulling down never
@@ -757,16 +770,12 @@ struct LiquidTodayView: View {
 
     @ViewBuilder private var scene: some View {
         #if os(iOS)
-        VStack(alignment: .leading, spacing: 0) {
-            lookTopBar
-            Text("NOOP")
-                .lookCaps(14)
-                .tracking(4)
-                .foregroundStyle(NoopLook.textPrimary)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 10)
-                .accessibilityHidden(true)
-        }
+        Text("NOOP")
+            .lookCaps(14)
+            .tracking(4)
+            .foregroundStyle(NoopLook.textPrimary)
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
         #else
         classicScene
         #endif
@@ -1029,11 +1038,6 @@ struct LiquidTodayView: View {
                          lastWorkout: nil, containerID: "pf-today-cards-main",
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)
         }
-        // Keep quick actions together above the day trace. The dashboard has its own heading below.
-        HStack(spacing: 4) {
-            if phase4Store.streakChip != nil { PFStreakChipView() }
-            todayTools
-        }
         PFProactiveJournalBannerCard()
         // 4. My Day + Live Stress Monitor (promoted directly into WHOOP Today flow)
         if mountStage >= 1 && hasHero && shows(.dayGraph) {
@@ -1185,7 +1189,7 @@ struct LiquidTodayView: View {
         return String(Safe.int(value))
     }
 
-    /// Keep the sync capsule in the dashboard. Its width changes while syncing and must
+    /// Keep the sync capsule on the second row. Its width changes while syncing and must
     /// never resize the date, displace the inbox or push Coach outside the safe area.
     private var lookTopBar: some View {
         HStack(spacing: 5) {
@@ -1209,6 +1213,9 @@ struct LiquidTodayView: View {
 
     private var todayTools: some View {
         HStack(spacing: 8) {
+            if PFAPI.isConfigured && selectedDayOffset == 0 && phase4Store.streakChip != nil {
+                PFStreakChipView()
+            }
             Spacer(minLength: 2)
             LiquidBatteryButton()
             LiquidAddButton()

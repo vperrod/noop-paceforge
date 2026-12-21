@@ -67,6 +67,17 @@ final class MyDayUITests: XCTestCase {
         let plan = element(app, "pf-today-session")
         XCTAssertTrue(rings.waitForExistence(timeout: 25))
         XCTAssertTrue(plan.waitForExistence(timeout: 30))
+        let date = element(app, "look-day-title")
+        let controls = ["today-quick-actions", "share-card-today", "today-customize"].map { element(app, $0) }
+        XCTAssertTrue(date.isHittable)
+        for control in controls {
+            XCTAssertTrue(control.isHittable, control.identifier)
+            XCTAssertGreaterThanOrEqual(control.frame.minY, date.frame.maxY)
+            XCTAssertLessThanOrEqual(control.frame.maxY, rings.frame.minY)
+            XCTAssertGreaterThanOrEqual(control.frame.minX, 10)
+            XCTAssertLessThanOrEqual(control.frame.maxX, app.frame.maxX - 10)
+        }
+        let headerY = controls.map { $0.frame.midY }
         attach(app, "Connected Today")
         XCTAssertLessThan(rings.frame.maxY, plan.frame.minY)
         let coach = element(app, "pf-today-call-verdict")
@@ -74,13 +85,16 @@ final class MyDayUITests: XCTestCase {
         XCTAssertTrue(coach.waitForExistence(timeout: 15))
         if plan.exists { XCTAssertLessThan(plan.frame.minY, coach.frame.minY) }
         let movement = element(app, "pf-today-movement")
-        if !movement.isHittable { app.swipeUp() }
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
         XCTAssertTrue(movement.waitForExistence(timeout: 10))
+        for _ in 0..<3 {
+            if movement.isHittable && movement.frame.maxY < app.frame.height - 125 { break }
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
         XCTAssertTrue(movement.isHittable)
         movement.tap()
         let floors = element(app, "pf-movement-floors_up")
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
         for step in 0..<4 {
             if floors.exists && floors.isHittable && floors.frame.maxY < app.frame.height - 125 { break }
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
@@ -92,6 +106,10 @@ final class MyDayUITests: XCTestCase {
         XCTAssertLessThan(floors.frame.maxY, app.frame.height - 125, "Movement must clear the tab bar.")
         XCTAssertTrue(floors.label.contains("8"))
         XCTAssertTrue(element(app, "pf-movement-day_total_kcal").exists)
+        for (control, y) in zip(controls, headerY) {
+            XCTAssertTrue(control.isHittable, control.identifier)
+            XCTAssertEqual(control.frame.midY, y, accuracy: 1.0, control.identifier)
+        }
         attach(app, "Connected movement")
     }
 
