@@ -1030,6 +1030,17 @@ enum PFBuilder {
         out.teAerobic = a["training_effect_aerobic"].double
         out.teAnaerobic = a["training_effect_anaerobic"].double
         out.cadence = a["avg_running_cadence"].double
+        // Some gym recordings use the treadmill profile. Apply the server's low-motion
+        // screen only to untrusted distances outside its usable belt pace range.
+        if out.type == "treadmill_running", out.paceTrusted == false,
+           out.paceStatus != "athlete_confirmed", out.paceStatus != "awaiting_athlete",
+           let metres = out.distanceM, metres > 0, metres < 400,
+           let cadence = out.cadence, cadence < 110,
+           let seconds = out.durationS, seconds * 1000 / metres > 900 {
+            out.distanceM = nil
+            out.avgPaceSecPerKm = nil
+            out.paceStatus = "unreliable_distance"
+        }
         out.strideCm = a["avg_stride_length"].double
         out.groundContactMs = a["avg_ground_contact_time"].double
         out.avgPower = a["avg_power"].double

@@ -780,7 +780,11 @@ private struct PFStatTiles: View {
         put("pace", a.paceStatus == "athlete_confirmed" ? "Pace (yours)" : a.paceTrusted == false ? "Pace (est.)" : "Pace", positive(pace).map { PFFormat.pace($0) }, "/km")
         put("avgHr", a.hasCorrectedHr ? String(localized: "Avg HR (corrected)") : "Avg HR", whole(positive(a.avgHr)), "bpm")
         put("maxHr", a.hasCorrectedHr ? String(localized: "Max HR (corrected)") : "Max HR", whole(positive(a.maxHr)), "bpm")
-        put("dist", "Distance", km.map { String(format: "%.2f", $0) }, "km")
+        if a.paceStatus == "unreliable_distance" {
+            put("dist", "Distance", "Unreliable")
+        } else {
+            put("dist", "Distance", km.map { String(format: "%.2f", $0) }, "km")
+        }
         put("ate", "Aerobic TE", positive(a.teAerobic).map { PFFormat.oneDecimal($0) })
         put("ane", "Anaerobic TE", positive(a.teAnaerobic).map { PFFormat.oneDecimal($0) })
         put("kcal", race == nil ? "Calories" : "Calories (Garmin)", whole(positive(a.calories)), "kcal")

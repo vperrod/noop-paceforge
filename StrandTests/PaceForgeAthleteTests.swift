@@ -11,6 +11,23 @@ final class PaceForgeAthleteTests: XCTestCase {
         rows.map { PFAthletePoint(date: $0.0, value: $0.1) }
     }
 
+    func testLowMotionBeltActivityKeepsTimeAndHeartRateWithoutInventingPace() throws {
+        var row: [String: Any] = ["activity_id": "gym", "activity_type": "treadmill_running",
+                                  "pace_trusted": false, "distance_meters": 320, "duration_seconds": 2700,
+                                  "avg_pace_sec_per_km": 8437.5, "avg_running_cadence": 25, "avg_hr": 121]
+        let gym = try XCTUnwrap(PFBuilder.activity(PFJ(row)))
+        XCTAssertEqual(gym.paceStatus, "unreliable_distance")
+        XCTAssertNil(gym.distanceM)
+        XCTAssertNil(gym.avgPaceSecPerKm)
+        XCTAssertEqual(gym.durationS, 2700)
+        XCTAssertEqual(gym.avgHr, 121)
+        row["pace_status"] = "athlete_confirmed"
+        XCTAssertEqual(PFBuilder.activity(PFJ(row))?.distanceM, 320)
+        row.removeValue(forKey: "pace_status")
+        row["duration_seconds"] = 112
+        XCTAssertEqual(PFBuilder.activity(PFJ(row))?.distanceM, 320)
+    }
+
     private func snapshot() -> PFSnapshot {
         PFSnapshot(today: PFToday(), coach: PFCoach(), weeks: [], insights: PFInsights(ctl: 40, atl: 50, tsb: -10))
     }
