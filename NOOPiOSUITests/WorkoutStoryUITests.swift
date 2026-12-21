@@ -723,6 +723,10 @@ final class WorkoutStoryUITests: XCTestCase {
         let app = try launch(myDay: true)
         let home = app.element("look-day-title")
         XCTAssertTrue(home.waitForExistence(timeout: 45))
+        let calendarDate = DateFormatter()
+        calendarDate.locale = Locale(identifier: "en_GB")
+        calendarDate.dateFormat = "EEE d MMM"
+        XCTAssertTrue(home.label.contains(calendarDate.string(from: Date())), home.label)
         XCTAssertTrue(app.element("today-six-rings").waitForExistence(timeout: 20))
         let coach = app.element("look-coach")
         XCTAssertTrue(coach.waitForExistence(timeout: 15))

@@ -1248,10 +1248,11 @@ struct LiquidTodayView: View {
     }
 
     private var lookDayPill: some View {
-        Button { showDayPicker = true } label: {
+        let calendarDate = PFFormat.dayTitle(Repository.localDayKey(selectedLogicalDay))
+        return Button { showDayPicker = true } label: {
             HStack(spacing: 6) {
                 Image(systemName: "calendar").font(.system(size: 13, weight: .medium))
-                Text(PFFormat.dayTitle(Repository.localDayKey(selectedLogicalDay)))
+                Text(calendarDate)
                     .lookCaps(12).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(NoopLook.textPrimary)
@@ -1260,7 +1261,7 @@ struct LiquidTodayView: View {
             .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(dayTitle). Tap to pick a day.")
+        .accessibilityLabel("\(dayTitle), \(calendarDate). Tap to pick a day.")
         .accessibilityIdentifier("look-day-title")
         .accessibilityAction(named: Text("Previous day")) { if selectedDayOffset < earliestDayOffset { stepDay(1) } }
         .accessibilityAction(named: Text("Next day")) { if selectedDayOffset > 0 { stepDay(-1) } }

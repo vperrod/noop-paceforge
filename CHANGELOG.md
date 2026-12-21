@@ -22,6 +22,7 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 - The connected Today calendar follows the local date. A strap reading from a different day carries its own date.
 - Health separates profile age, the calculated range and Garmin fitness age, with dates and input coverage.
 - Running separates recorded distances and times from Garmin forecasts. Tap a result for its details.
+- A low-motion treadmill recording with an unreliable distance keeps the duration and heart rate visible.
 
 ## 12.0.13 build 589 (iPhone test candidate)
 
