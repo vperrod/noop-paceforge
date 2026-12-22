@@ -544,10 +544,10 @@ enum CoachBriefScheduler {
                 recordFailureReason(reason)
                 UserDefaults.standard.set("Action needed — open Brief settings for the reason and next step.", forKey: K.state)
             }
-            // No brief arrived from the platform's Coach source. Never mark the day done, so the next
-            // wake (BGTask retry, or the next foreground open) tries again. iOS can wake this path
-            // repeatedly in one day, so notify once per local day; keep lastFailureReason current for
-            // Coach Settings, where the athlete can see what needs fixing.
+            // Automatic retries need no response. Keep the reason in Brief settings.
+            #if os(iOS)
+            UserDefaults.standard.set("waiting for the next brief attempt", forKey: K.notificationOutcome)
+            #else
             let today = dayKey(now)
             if UserDefaults.standard.string(forKey: K.lastFailureNotificationDay) != today {
                 UserDefaults.standard.set(today, forKey: K.lastFailureNotificationDay)
@@ -557,6 +557,7 @@ enum CoachBriefScheduler {
             } else {
                 UserDefaults.standard.set("not sent; already alerted today", forKey: K.notificationOutcome)
             }
+            #endif
             return false
         }
 

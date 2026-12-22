@@ -23,8 +23,9 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     /// root has wired it.
     var onCoachBriefTapped: (() -> Void)?
 
-    /// Wired on iOS to open the shared Coach when the PaceForge daily-brief notification is tapped.
-    var onPaceForgeBriefTapped: (() -> Void)?
+    /// iOS opens the brief itself. The notification date prevents an old tap showing a newer brief.
+    var onStoredBriefTapped: ((Date) -> Void)?
+    var onPaceForgeBriefTapped: ((String, Date, String?) -> Void)?
 
     /// Wired on iOS to open NOOP Today on what a PaceForge alert or Needs you notification is about. It receives the notification's
     /// `userInfo`; the iOS side reads it (`PFAlertRoute`).
@@ -69,13 +70,15 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         // A PaceForge alert or Needs you notification carries "pf.kind" (PFAlertRoute.kindKey) and shares the brief's category, so it is
-        // checked first; one posted before this carried none and still opens the Coach below.
+        // checked before scheduled reminders.
         if content.userInfo["pf.kind"] != nil {
             onPaceForgeAlertTapped?(content.userInfo)
         } else if content.categoryIdentifier == CoachBriefScheduler.notificationCategoryId {
-            onCoachBriefTapped?()
+            if let onStoredBriefTapped { onStoredBriefTapped(response.notification.date) }
+            else { onCoachBriefTapped?() }
         } else if content.categoryIdentifier == "paceforge.brief" {
-            onPaceForgeBriefTapped?()
+            onPaceForgeBriefTapped?(response.notification.request.identifier, response.notification.date,
+                                     content.userInfo["pf.session"] as? String)
         }
         completionHandler()
     }

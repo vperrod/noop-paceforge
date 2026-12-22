@@ -71,8 +71,6 @@ private struct PFNeedsYouRow: View {
 /// The sheet behind the Needs you row: the whole card, answers and the plain error line included. It closes itself once the last item
 /// is answered. Opened from the row, and from a tapped Needs you notification.
 struct PFNeedsYouSheet: View {
-    /// Closes the sheet and opens the Coach screen, where the proposals are.
-    let onReadWhy: () -> Void
     @ObservedObject private var model = PFUnified.model
     @Environment(\.dismiss) private var dismiss
 
@@ -82,15 +80,11 @@ struct PFNeedsYouSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    let parts = PFWeekPlan.split(model.snapshot?.needsYou ?? [])
-                    if !parts.others.isEmpty {
-                        PFNeedsYouCard(items: parts.others)
+                    let items = model.snapshot?.needsYou ?? []
+                    if !items.isEmpty {
+                        PFNeedsYouCard(items: items)
                             .environmentObject(model)
-                    }
-                    if !parts.proposals.isEmpty {
-                        PFProposalsRow(count: parts.proposals.count, onOpen: onReadWhy)
-                    }
-                    if parts.others.isEmpty && parts.proposals.isEmpty {
+                    } else {
                         Text("Nothing is waiting on you.")
                             .font(StrandFont.subhead)
                             .foregroundStyle(StrandPalette.textSecondary)

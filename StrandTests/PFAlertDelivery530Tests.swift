@@ -211,11 +211,33 @@ final class PFAlertDelivery530Tests: XCTestCase {
         XCTAssertEqual(verdict(item(kind: "problem"), at: "10:00", today: 6), .drop)
     }
 
-    func testAListUsesUpTheCapAsItGoes() {
+    func testOneContactAnnouncesOnlyOneEvenWhenTheBudgetHasRoom() {
         let items = (1...4).map { item("c\($0)") }
         let plan = PFAlertDelivery530.plan(items: items, now: time("10:00"), quiet: quiet, isRecordingWorkout: false, isAsleep: nil,
                                            enabledKinds: allKinds, raisedIDs: [], raisedToday: 4, calendar: calendar)
-        XCTAssertEqual(plan.deliver.map(\.id), ["c1", "c2"])
+        XCTAssertEqual(plan.deliver.map(\.id), ["c1"])
+        XCTAssertTrue(plan.held.isEmpty)
+    }
+
+    func testReturningToSevenItemsChoosesNewestDueAndDoesNotReplayTheRest() {
+        let items = (1...7).map { item("c\($0)", ts: "09:0\($0)") }
+        let now = time("10:00")
+        let first = PFInboxLogic529.decide(items: items, notified: [], enabledKinds: allKinds, legacyNotified: [], raisedIDs: [], now: now)
+        let plan = PFAlertDelivery530.plan(items: first.toNotify, now: now, quiet: quiet, isRecordingWorkout: false,
+                                           isAsleep: nil, enabledKinds: allKinds, raisedIDs: [], raisedToday: 0, calendar: calendar)
+        XCTAssertEqual(plan.deliver.compactMap(\.id), ["c7"])
+        XCTAssertTrue(plan.held.isEmpty)
+        let next = PFInboxLogic529.decide(items: items, notified: first.notified, enabledKinds: allKinds,
+                                           legacyNotified: [], raisedIDs: ["c7"], now: now)
+        XCTAssertTrue(next.toNotify.isEmpty)
+    }
+
+    func testFutureItemDoesNotWinBeforeItsTime() {
+        let items = [item("future", ts: "11:00"), item("current", ts: "09:59")]
+        let plan = PFAlertDelivery530.plan(items: items, now: time("10:00"), quiet: quiet, isRecordingWorkout: false,
+                                           isAsleep: nil, enabledKinds: allKinds, raisedIDs: [], raisedToday: 0, calendar: calendar)
+        XCTAssertEqual(plan.deliver.first?.id, "current")
+        XCTAssertEqual(plan.held, ["future"])
     }
 
     func testAListKeepsTheHeldIdsForTheNextContact() {

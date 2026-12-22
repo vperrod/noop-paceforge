@@ -143,10 +143,23 @@ enum PFInboxLogic529 {
         return Array(out.suffix(cap))
     }
 
-    /// The item's link with a journal route made specific: the server sends `{"route": "journal"}` and the item's `window` says which sheet.
+    /// An older banner can outlive the inbox schema that created it.
+    static func recover(_ original: PFInboxDoc.Link, rowID: String?) -> PFInboxDoc.Link {
+        guard let rowID, !rowID.isEmpty else { return original }
+        var link = original
+        if link.route == "needs_you", link.id?.isEmpty != false {
+            link.route = "coach_noticed"
+            link.id = rowID
+        } else if link.route == "report_month", link.key == nil, rowID.hasPrefix("report:month:") {
+            link.key = String(rowID.dropFirst("report:month:".count))
+        }
+        return link
+    }
+
     /// Each journal alert opens the window it names.
     static func resolvedLink(of item: PFInboxDoc.Item) -> PFInboxDoc.Link? {
-        guard var link = item.link, link.route == "journal" else { return item.link }
+        guard var link = item.link else { return nil }
+        guard link.route == "journal" else { return recover(link, rowID: item.id) }
         switch item.window {
         case "morning": link.route = "journal_morning"
         case "day", "afternoon": link.route = "journal_afternoon"
@@ -337,7 +350,8 @@ enum PFInboxPayload529 {
     static func link(from userInfo: [AnyHashable: Any]) -> PFInboxDoc.Link? {
         guard userInfo[kindKey] as? String == inboxKind else { return nil }
         func text(_ key: String) -> String? { userInfo[key] as? String }
-        return PFInboxDoc.Link(route: text("pf.route"), week: text("pf.week"), id: text("pf.link_id"), date: text("pf.date"),
-                               key: text("pf.key"), activityId: text("pf.activity_id"))
+        let link = PFInboxDoc.Link(route: text("pf.route"), week: text("pf.week"), id: text("pf.link_id"), date: text("pf.date"),
+                                   key: text("pf.key"), activityId: text("pf.activity_id"))
+        return PFInboxLogic529.recover(link, rowID: text("pf.id"))
     }
 }

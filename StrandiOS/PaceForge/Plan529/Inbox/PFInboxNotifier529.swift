@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 import UserNotifications
 
-/// Reads the server inbox after sync and background contacts, then raises each eligible event once.
+/// Reads the server inbox after sync and background contacts, then raises at most one current event.
 /// Delivery depends on iOS allowing the app to run; this is local notification delivery, without APNs.
 /// Successful contacts check immediately. The independent fallback retains its ten-minute throttle.
 /// Delivery rules live in `PFAlertDelivery530`; acknowledgements live in `PFInboxAck530`.
@@ -41,8 +41,7 @@ enum PFInboxNotifier529 {
         let ledger = PFInboxAck530.raisedLedger()
         // A daily report is announced only when the reports list says it is ready; a held item is not remembered, so a later contact asks again.
         let announceable = await PFReportGate529.announceable(doc.items ?? [])
-        // The fallback identifies the question by its route, while the
-        // server acknowledges the inbox row. Count the delivery just once.
+        // Keep deduplicating by question id across upgrades from snapshot delivery.
         var raisedIDs = ledger.ids
         for item in announceable {
             if let id = item.id, ledger.ids.contains(deliveryID(item, id: id)) {

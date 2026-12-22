@@ -35,7 +35,6 @@ enum PFReminders {
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return }
         await planMorning(snapshot, now: now, center: center)
-        await planJournalMorning(now: now, center: center)
         await planEvening(snapshot, now: now, center: center)
     }
 
@@ -68,24 +67,31 @@ enum PFReminders {
             return
         }
         await schedule(id: morningId, at: fire, title: "Good morning",
-                       body: "Tell me how you feel. One tap, 1 to 5, on PaceForge Today.", center: center)
+                       body: "How do you feel today? Tap to rate it from 1 to 5.", center: center)
     }
 
-    private static func planJournalMorning(now: Date, center: UNUserNotificationCenter) async {
-        guard morningOn else {
-            center.removePendingNotificationRequests(withIdentifiers: [journalMorningId])
-            return
+    /// The inbox already asks about open journal prompts. Cancel the former
+    /// unconditional 08:30 repeating alarm, including on upgrade before the first sync.
+    static func retireLegacyJournal() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [journalMorningId])
+    }
+
+    static func open(id: String, date: Date, session: String?) {
+        let day = PFFormat.isoString(date)
+        switch id {
+        case morningId:
+            PFDeepLink.openToday()
+            PFInboxLanding529.shared.openQuestion("feel:" + day)
+        case eveningId:
+            let week = PFISOWeek529.key(PFFormat.addDays(day, 1))
+            if let session, !session.isEmpty {
+                PFDeepLink529.open(.sheet(.session(week: week, id: session)))
+            } else {
+                PFDeepLink529.open(.week(week))
+            }
+        default:
+            PFDeepLink529.open(.sheet(.dailyReport(date: day)))
         }
-        var comps = DateComponents()
-        comps.hour = 8
-        comps.minute = 30
-        let content = UNMutableNotificationContent()
-        content.title = "Morning Journal (15 sec)"
-        content.body = "Tap Yes/No on yesterday's habits on Today to see what drove this morning's recovery."
-        content.sound = .default
-        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
-        let req = UNNotificationRequest(identifier: journalMorningId, content: content, trigger: trigger)
-        try? await center.add(req)
     }
 
     /// Today's check-in is open: the server serves the feel summary and it has no answer for today yet.
@@ -111,7 +117,8 @@ enum PFReminders {
         let todo = day.workouts.filter { $0.status != "done" && $0.status != "partial" }
         let lines = s.races(on: target).map { "Race: \($0.name)" } + todo.map(describe)
         let body = lines.isEmpty ? "Tomorrow is a rest day. Recovery is training." : lines.joined(separator: "\n")
-        await schedule(id: eveningId, at: fire, title: "Tomorrow on PaceForge", body: body, center: center)
+        let session = lines.count == 1 ? todo.first?.id : nil
+        await schedule(id: eveningId, at: fire, title: "Tomorrow’s training", body: body, session: session, center: center)
     }
 
     private static func describe(_ w: PFWorkout) -> String {
@@ -120,14 +127,14 @@ enum PFReminders {
         return w.status == "optional" ? "Optional: \(description)" : description
     }
 
-    private static func schedule(id: String, at date: Date, title: String, body: String,
+    private static func schedule(id: String, at date: Date, title: String, body: String, session: String? = nil,
                                  center: UNUserNotificationCenter) async {
         center.removePendingNotificationRequests(withIdentifiers: [id])
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
-        // The brief notification's category: a tap opens PaceForge Today.
+        if let session { content.userInfo["pf.session"] = session }
         content.categoryIdentifier = PaceForgeBackground.notificationCategory
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)

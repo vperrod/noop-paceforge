@@ -41,8 +41,9 @@ final class PaceForgeNeedsYouUITests: XCTestCase {
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 12) -> Bool {
         for _ in 0..<maxSwipes {
             if element.exists && element.isHittable { return true }
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+            let above = element.exists && element.frame.midY < app.frame.midY
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.32 : 0.62))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.62 : 0.32))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
         return element.exists && element.isHittable
@@ -75,14 +76,15 @@ final class PaceForgeNeedsYouUITests: XCTestCase {
         let done = app.keyboards.buttons["return"]
         if done.exists { done.tap() }
 
-        // A plan proposal is not answered here: since build 512 (e08110f81) the sheet holds one row that opens Plan > Week (the Coach
-        // until build 529), where the proposal is explained and accepted or dismissed.
-        let proposals = element(app, "pf-proposals-row")
-        XCTAssertTrue(reveal(proposals, in: app), "The sheet should carry the proposals row.")
-        XCTAssertFalse(element(app, "pf-needs-accept-proposal:synth01").exists, "Proposals are answered on the Coach, not in this sheet.")
-        attach(app, "Needs you sheet with the proposals row")
-
         let gone = NSPredicate(format: "exists == false")
+        let dismissal = element(app, "pf-needs-dismiss-proposal:synth01")
+        XCTAssertTrue(reveal(dismissal, in: app))
+        XCTAssertTrue(element(app, "pf-needs-accept-proposal:synth01").exists)
+        attach(app, "Individual proposal with both decisions")
+        dismissal.tap()
+        expectation(for: gone, evaluatedWith: dismissal)
+        waitForExpectations(timeout: 10)
+
         // Effort 1-10 and feel 1-5 are one tap each; Don't know answers the treadmill run. The last answer removes the card.
         let rpe = element(app, "pf-needs-rpe-7-rpe:9100000002")
         XCTAssertTrue(reveal(rpe, in: app), "The effort row has a 7.")
@@ -93,10 +95,9 @@ final class PaceForgeNeedsYouUITests: XCTestCase {
         let unknown = element(app, "pf-needs-unknown-treadmill_pace:9100000001")
         XCTAssertTrue(reveal(unknown, in: app), "The treadmill row has Don't know.")
         unknown.tap()
-        // The proposal still waits on the Coach, so the sheet stays with its row; the answered card and the Today row are gone.
         expectation(for: gone, evaluatedWith: element(app, "pf-needs-card"))
         waitForExpectations(timeout: 10)
-        XCTAssertTrue(element(app, "pf-proposals-row").exists, "The proposal is still waiting for the Coach.")
+        XCTAssertFalse(dismissal.exists)
         attach(app, "After the last answer")
     }
 

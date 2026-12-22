@@ -4,6 +4,21 @@ import XCTest
 /// The inbox's decisions (build 529): which items raise a notification, how often the server is asked, the rows and unread marks, and
 /// where a tap goes. All synthetic ids, titles and times.
 final class PFInboxLogic529Tests: XCTestCase {
+    func testOlderBannersRetainTheirOwnDetailAndPeriod() {
+        let old: [String: String] = ["pf.kind": "inbox", "pf.route": "needs_you", "pf.id": "alert:one"]
+        let note = PFInboxPayload529.link(from: old)
+        XCTAssertEqual(note?.route, "coach_noticed")
+        XCTAssertEqual(note?.id, "alert:one")
+        let monthly = item("report:month:2026-10", link: PFInboxDoc.Link(route: "report_month"))
+        XCTAssertEqual(PFInboxLogic529.resolvedLink(of: monthly)?.key, "2026-10")
+    }
+
+    func testProposalIDSurvivesRoundTrip() {
+        let link = PFInboxDoc.Link(route: "needs_you", id: "proposal:one")
+        let payload = PFInboxPayload529.userInfo(for: item("needsYou:proposal:one", kind: "plan", link: link))
+        XCTAssertEqual(PFInboxPayload529.link(from: payload), link)
+    }
+
     func testLegacyBriefNotificationOpensItsDatedReport() {
         let payload = PFInboxPayload529.dailyReport(date: "2026-11-20")
         let link = PFInboxPayload529.link(from: payload)

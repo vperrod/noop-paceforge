@@ -56,6 +56,11 @@ enum PFInboxRouter529 {
         }
     }
 
+    static func openStoredBrief(on date: Date) {
+        PFInboxLanding529.shared.briefDate = date
+        land(.storedBrief)
+    }
+
     private static func land(_ destination: PFInboxLanding529.Destination) {
         PFDeepLink.openToday()
         PFInboxLanding529.shared.destination = destination
@@ -68,10 +73,11 @@ final class PFInboxLanding529: ObservableObject {
     static let shared = PFInboxLanding529()
 
     enum Destination: String, Identifiable {
-        case stress, heartRate, effort, question, coachNote
+        case stress, heartRate, effort, question, coachNote, storedBrief
         var id: String { rawValue }
     }
 
+    @Published var briefDate = Date()
     @Published var noteID = ""
     @Published var questionID = ""
     @Published var destination: Destination?
@@ -102,6 +108,7 @@ struct PFInboxLandingSheet529: View {
 
     @ViewBuilder private var content: some View {
         switch destination {
+        case .storedBrief: PFStoredBrief529()
         case .coachNote: PFInboxCoachNote529()
         case .question: PFInboxQuestion529()
         case .stress: StressView()
@@ -116,6 +123,33 @@ struct PFInboxLandingSheet529: View {
     }
 }
 
+private struct PFStoredBrief529: View {
+    @ObservedObject private var landing = PFInboxLanding529.shared
+    private let hiding = PFHiding()
+
+    var body: some View {
+        let date = landing.briefDate
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(date, style: .date).font(.headline)
+                if let written = CoachBriefScheduler.lastSuccessAt,
+                   Calendar.current.isDate(written, inSameDayAs: date),
+                   let text = CoachBriefScheduler.storedBrief, !text.isEmpty {
+                    Text(hiding.text(text))
+                        .accessibilityIdentifier("pf-stored-brief-body")
+                } else {
+                    Text("There’s no saved coaching brief for this date.")
+                    Button("Open the daily report") {
+                        landing.destination = nil
+                        PFDeepLink529.open(.sheet(.dailyReport(date: PFFormat.isoString(date))))
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding()
+        }
+        .navigationTitle("Coaching brief")
+    }
+}
+
 private struct PFInboxCoachNote529: View {
     @ObservedObject private var store = PFInboxStore529.shared
     @ObservedObject private var landing = PFInboxLanding529.shared
@@ -126,12 +160,15 @@ private struct PFInboxCoachNote529: View {
         let id = landing.noteID
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if let item = store.items.first(where: { $0.link?.route == "coach_noticed" && $0.link?.id == id }) {
+                if let item = store.items.first(where: { $0.id == id || ($0.link?.route == "coach_noticed" && $0.link?.id == id) }) {
                     Text(hiding.text(item.title ?? item.listTitle ?? "Coach noticed")).font(.headline)
                     if let body = item.body {
                         Text(hiding.text(body)).accessibilityIdentifier("pf-coach-note-body")
                     }
                     if store.isStale { Text("Saved copy. Pull down to retry.").font(.caption) }
+                } else if let saved = store.rows().first(where: { $0.id == id }) {
+                    Text(hiding.text(saved.title)).font(.headline)
+                    if let detail = saved.subtitle { Text(hiding.text(detail)) }
                 } else if checked != id {
                     ProgressView("Opening coach note…")
                 } else if store.isStale || store.load == .failed {
@@ -171,11 +208,11 @@ private struct PFInboxQuestion529: View {
                 } else if model.snapshot == nil || model.staleDocs.contains(PFDocs.needsYou) {
                     Text("Couldn’t check this question. Pull down to retry.")
                 } else {
-                    Text("This question is no longer pending.")
+                    Text(id.hasPrefix("proposal:") ? "This change is no longer pending." : "This question is no longer pending.")
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("Questions")
+        .navigationTitle(landing.questionID.hasPrefix("proposal:") ? "Plan change" : "Questions")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.refresh() }
         .task(id: id) {

@@ -52,6 +52,7 @@ enum PFAlertDelivery530 {
             if reportKind { window = nil } else { return .drop }
         }
 
+        if let written, now < written { return .hold }
         if isRecordingWorkout { return .hold }
         if isAsleep ?? isQuietByClock(now, times: times, calendar: calendar) { return .hold }
         if let notBefore, now < notBefore { return .hold }
@@ -65,20 +66,21 @@ enum PFAlertDelivery530 {
         var held: Set<String>
     }
 
-    /// `verdict` over a list, in the order the document lists it; each delivered item uses up one of today's alerts.
+    /// One interruption per contact. The inbox remembers all due ids, so the
+    /// remaining rows stay readable without draining one by one on later checks.
     static func plan(items: [PFInboxDoc.Item], now: Date, quiet: PFInboxDoc.Quiet?, isRecordingWorkout: Bool, isAsleep: Bool?,
                      enabledKinds: Set<String>, raisedIDs: Set<String>, raisedToday: Int, calendar: Calendar = .current) -> Plan {
         var plan = Plan(deliver: [], held: [])
-        var count = raisedToday
-        var raised = raisedIDs
+        var latest: Date?
         for item in items {
             let outcome = verdict(item: item, now: now, quiet: quiet, isRecordingWorkout: isRecordingWorkout, isAsleep: isAsleep,
-                                  enabledKinds: enabledKinds, raisedIDs: raised, raisedToday: count, calendar: calendar)
+                                  enabledKinds: enabledKinds, raisedIDs: raisedIDs, raisedToday: raisedToday, calendar: calendar)
             switch outcome {
             case .deliver:
-                plan.deliver.append(item)
-                if let id = item.id { raised.insert(id) }
-                if let kind = item.kind, !capExemptKinds.contains(kind) { count += 1 }
+                let stamp = PFAlertDates.parse(item.ts) ?? .distantPast
+                if let latest, stamp <= latest { continue }
+                plan.deliver = [item]
+                latest = stamp
             case .hold:
                 if let id = item.id { plan.held.insert(id) }
             case .drop:

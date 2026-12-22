@@ -92,12 +92,14 @@ struct StrandiOSApp: App {
         // is open, so a user testing the wind-down reminder with NOOP foregrounded sees nothing. Register
         // before the first scene so any early-fired notification is presented.
         UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
-        // K5: tapping a scheduled morning-brief notification routes to Coach via the shared NavRouter.
         let router = NavRouter()
         _router = StateObject(wrappedValue: router)
-        NotificationPresenter.shared.onCoachBriefTapped = { [weak router] in router?.openCoach() }
-        NotificationPresenter.shared.onPaceForgeBriefTapped = { [weak router] in
-            Task { @MainActor in router?.openCoach() }
+        PFReminders.retireLegacyJournal()
+        NotificationPresenter.shared.onStoredBriefTapped = { date in
+            Task { @MainActor in PFInboxRouter529.openStoredBrief(on: date) }
+        }
+        NotificationPresenter.shared.onPaceForgeBriefTapped = { id, date, session in
+            Task { @MainActor in PFReminders.open(id: id, date: date, session: session) }
         }
         NotificationPresenter.shared.onPaceForgeAlertTapped = { userInfo in
             Task { @MainActor in

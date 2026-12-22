@@ -625,11 +625,7 @@ struct LiquidTodayView: View {
         }
         #if os(iOS)
         .sheet(isPresented: $showNeedsYouSheet) {
-            PFNeedsYouSheet(onReadWhy: {
-                showNeedsYouSheet = false
-                // The proposals are on Plan > Week, on the week the changes are about (build 529).
-                PFProposalWeek529.openWeekWithChanges()
-            })
+            PFNeedsYouSheet()
         }
         #endif
         .sheet(isPresented: $showSettings) {

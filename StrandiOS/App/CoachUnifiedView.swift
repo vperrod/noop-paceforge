@@ -37,8 +37,6 @@ struct CoachUnifiedView: View {
     @State private var showBriefSettings = false
     @State private var showNeedsYou = false
     @State private var showWeekPlan = false
-    /// "Read why" in the Needs you sheet: the sheet closes first, then the week plan page opens (see its `onDismiss`).
-    @State private var openWeekPlanAfterSheet = false
 
     private var chip: CoachChip {
         let parsed = CoachChip(rawValue: chipRaw) ?? .ask
@@ -97,16 +95,8 @@ struct CoachUnifiedView: View {
             CoachSettingsView(sharedBrainMode: true)
                 .environmentObject(coach)
         }
-        .sheet(isPresented: $showNeedsYou, onDismiss: {
-            if openWeekPlanAfterSheet {
-                openWeekPlanAfterSheet = false
-                showWeekPlan = true
-            }
-        }) {
-            PFNeedsYouSheet(onReadWhy: {
-                openWeekPlanAfterSheet = true
-                showNeedsYou = false
-            })
+        .sheet(isPresented: $showNeedsYou) {
+            PFNeedsYouSheet()
         }
         .navigationDestination(isPresented: $showWeekPlan) { PFWeekPlanScreen() }
     }
