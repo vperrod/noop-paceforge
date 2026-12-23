@@ -2,9 +2,7 @@
 import SwiftUI
 import StrandDesign
 
-/// iOS navigation shell. macOS uses a `NavigationSplitView` sidebar (`RootView`); on iPhone it is a `TabView` of four tabs (Today, Plan,
-/// Train, Health, see `UnifiedNav`) with the Coach as a sheet opened from the round button beside the bar. Every screen is the same
-/// `StrandDesign`-built view the macOS app uses.
+/// The iPhone tab shell. Each primary destination has its own navigation path.
 struct RootTabView: View {
     /// #1841: shared with Android by NAME and meaning, not by storage — the two platforms keep their own
     /// stores, exactly as the Clock format setting does.
@@ -96,6 +94,7 @@ struct RootTabView: View {
             get: { barSelection },
             set: { id in
                 if id == "train" {
+                    UserDefaults.standard.set(CalendarChip.workouts.rawValue, forKey: CalendarChip.storageKey)
                     UserDefaults.standard.set(TrainChip.workouts.rawValue, forKey: TrainChip.storageKey)
                 }
                 if let tag = Self.lookTabs.firstIndex(where: { $0.id == id }) { nativeTabSelection.wrappedValue = tag }
@@ -131,8 +130,15 @@ struct RootTabView: View {
         case .today:
             go(to: UnifiedNav.todayTab)
         case .calendar(let chip):
-            defaults.set(chip.rawValue, forKey: CalendarChip.storageKey)
-            go(to: UnifiedNav.planTab)
+            let router = PFPlan529Router.shared
+            let target = router.chipRequest ?? chip
+            router.chipRequest = nil
+            if target == .reports {
+                go(to: UnifiedNav.reportsTab)
+            } else {
+                defaults.set(target.rawValue, forKey: CalendarChip.storageKey)
+                go(to: UnifiedNav.trainTab)
+            }
         case .health(let chip):
             showHealth(chip)
         case .coach:
@@ -166,9 +172,11 @@ struct RootTabView: View {
         case .healthSleep: showHealth(.sleep)
         case .labBook: showHealth(.body, pushing: .labBook)
         case .trainStrength:
+            defaults.set(CalendarChip.workouts.rawValue, forKey: CalendarChip.storageKey)
             defaults.set(TrainChip.strength.rawValue, forKey: TrainChip.storageKey)
             go(to: UnifiedNav.trainTab)
         case .trainWorkouts:
+            defaults.set(CalendarChip.workouts.rawValue, forKey: CalendarChip.storageKey)
             defaults.set(TrainChip.workouts.rawValue, forKey: TrainChip.storageKey)
             go(to: UnifiedNav.trainTab)
         default: break
@@ -225,8 +233,8 @@ struct RootTabView: View {
         // the corresponding system material and safe-area behaviour from the same TabView.
         TabView(selection: nativeTabSelection) {
             tab(LiquidTodayView(), "Today", "square.grid.2x2", path: $tabPaths[0], scrollSignal: scrollTop[0]).tag(0)
-            tab(CalendarHostView(), "Plan", "calendar", path: $tabPaths[1], scrollSignal: scrollTop[1], header: "Plan").tag(1)
-            tab(TrainHostView(), "Train", "figure.run", path: $tabPaths[2], scrollSignal: scrollTop[2], header: "Training history").tag(2)
+            tab(ReportsHostView(), "Reports", "doc.text", path: $tabPaths[1], scrollSignal: scrollTop[1], header: "Reports").tag(1)
+            tab(CalendarHostView(), "Train", "dumbbell", path: $tabPaths[2], scrollSignal: scrollTop[2], header: "Train").tag(2)
             tab(HealthHostView(), "Health", "heart.text.square", path: $tabPaths[3], scrollSignal: scrollTop[3], header: healthTitle).tag(3)
             tab(PFJournalTabHostView(), "Journal", "book.pages", path: $tabPaths[4], scrollSignal: scrollTop[4], header: "Journal").tag(4)
         }
@@ -317,6 +325,10 @@ struct RootTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: .pfOpenToday)) { _ in openPaceForgeToday() }
         // A guide step's control on a tab the Plan section cannot reach itself (PaceForge guides, build 530).
         .onReceive(NotificationCenter.default.publisher(for: .pfOpenGuideTarget)) { note in openGuideTarget(note.object as? String) }
+        .modifier(PFPlan529Sheets())
+        #if DEBUG
+        .task { PFDeepLink529.openFromLaunchArguments() }
+        #endif
         .onAppear { if PFDeepLink.pending { openPaceForgeToday() } }
         // `noop://myday` and PaceForge's "Open My Day" button land on Health's Day chip.
         .onReceive(NotificationCenter.default.publisher(for: .myDayOpen)) { _ in openMyDay() }
@@ -635,11 +647,10 @@ struct RootTabView: View {
         case .coach: presentCoach()
         case .devices: showDevices = true
         case .inbox:
-            go(to: UnifiedNav.planTab)
-            tabPaths[UnifiedNav.planTab].append(TabRoute.plan529(.inbox))
+            go(to: UnifiedNav.trainTab)
+            tabPaths[UnifiedNav.trainTab].append(TabRoute.plan529(.inbox))
         case .reports:
-            UserDefaults.standard.set(CalendarChip.reports.rawValue, forKey: CalendarChip.storageKey)
-            go(to: UnifiedNav.planTab)
+            go(to: UnifiedNav.reportsTab)
         case .highlights:
             Self.setCoachChip("insights")
             presentCoach()

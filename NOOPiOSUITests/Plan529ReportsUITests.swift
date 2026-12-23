@@ -35,7 +35,7 @@ final class Plan529ReportsUITests: XCTestCase {
 
     func testReportsChipListsEveryKindWithItsVerdict() throws {
         let app = try launch()
-        app.openChip("Plan", "reports")
+        app.openTab("Reports")
         XCTAssertTrue(app.element("reports-row-today:2026-11-15").waitForExistence(timeout: 30), "Today's report should be a row.")
         XCTAssertTrue(app.element("reports-row-week:2026-W46").exists, "A week report should be a row.")
         XCTAssertTrue(app.element("reports-row-month:2026-10").exists, "A month report should be a row.")
@@ -47,7 +47,7 @@ final class Plan529ReportsUITests: XCTestCase {
 
     func testANewRowCarriesADotUntilItIsOpened() throws {
         let app = try launch()
-        app.openChip("Plan", "reports")
+        app.openTab("Reports")
         let row = app.element("reports-row-month:2026-10")
         XCTAssertTrue(row.waitForExistence(timeout: 30), "A month report should be a row.")
         XCTAssertEqual(row.value as? String, "new", "A report never opened should be marked new.")
@@ -61,7 +61,7 @@ final class Plan529ReportsUITests: XCTestCase {
 
     func testAWeekRowOpensThatWeekInTheWeekChip() throws {
         let app = try launch()
-        app.openChip("Plan", "reports")
+        app.openTab("Reports")
         let row = app.element("reports-row-week:2026-W46")
         XCTAssertTrue(row.waitForExistence(timeout: 30), "A week report should be a row.")
         row.tap()
@@ -72,7 +72,7 @@ final class Plan529ReportsUITests: XCTestCase {
 
     func testTheTodayRowOpensTheShortDailyReport() throws {
         let app = try launch()
-        app.openChip("Plan", "reports")
+        app.openTab("Reports")
         let row = app.element("reports-row-today:2026-11-15")
         XCTAssertTrue(row.waitForExistence(timeout: 30), "Today's report should be a row.")
         row.tap()
@@ -89,7 +89,6 @@ final class Plan529ReportsUITests: XCTestCase {
 
     func testTheExpertsRowOpensTheExistingReadingScreen() throws {
         let app = try launch(open: "daily:2026-11-15")
-        app.openTab("Plan")
         let experts = app.element("daily-experts")
         XCTAssertTrue(app.element("daily-verdict").waitForExistence(timeout: 30), "The daily report should open.")
         XCTAssertTrue(reveal(experts, in: app), "The experts should sit behind one row.")
@@ -99,7 +98,6 @@ final class Plan529ReportsUITests: XCTestCase {
 
     func testADailyReportWithoutAShortBlockShowsTheReadingScreen() throws {
         let app = try launch(open: "daily:2026-11-14")
-        app.openTab("Plan")
         XCTAssertTrue(app.element("pf-reports").waitForExistence(timeout: 30), "A report with no short block should show the reading screen.")
         XCTAssertFalse(app.element("daily-verdict").exists, "There is no short block to show.")
     }
@@ -108,7 +106,6 @@ final class Plan529ReportsUITests: XCTestCase {
 
     func testTheMonthRowOpensTheShortMonthReport() throws {
         let app = try launch(open: "month:2026-10")
-        app.openTab("Plan")
         XCTAssertTrue(app.element("month-verdict").waitForExistence(timeout: 30), "The month report should lead with its verdict.")
         XCTAssertTrue(app.element("report-story").exists, "The story should sit under the verdict.")
         XCTAssertTrue(app.element("month-held-slipped").exists, "It should say what held and what slipped.")
@@ -127,7 +124,7 @@ final class Plan529ReportsUITests: XCTestCase {
         let row = app.element("coach-reports-row")
         XCTAssertTrue(reveal(row, in: app), "The Read chip should hold one Reports row.")
         row.tap()
-        XCTAssertTrue(app.element("calendar-chip-content-reports").waitForExistence(timeout: 30), "The row should open Plan > Reports.")
+        XCTAssertTrue(app.element("calendar-chip-content-reports").waitForExistence(timeout: 30), "The row should open Reports.")
         attach(app, "P1 opened from the Coach")
     }
 

@@ -19,7 +19,8 @@ extension XCUIApplication {
 
     /// Taps a tab in the bar and waits for its screen: Today's rings, or the host of Plan, Train or Health.
     func openTab(_ title: String) {
-        let button = shellTab(title)
+        // Older fixtures use Plan for deep links to Train's calendar.
+        let button = shellTab(title == "Plan" ? "Train" : title)
         XCTAssertTrue(button.waitForExistence(timeout: 30), "The \(title) tab should be in the bar.")
         button.tap()
         let screen = title == "Today" ? "today-six-rings" : "\(Self.chipHosts[title] ?? title.lowercased())-host"
@@ -43,6 +44,7 @@ extension XCUIApplication {
     /// chip's raw value: Plan `week`, `season`, `calendar`, `reports`; Train `hyrox`, `running`, `strength`, `bike`, `workouts`,
     /// `athlete`; Health `day`, `sleep`, `recovery`, `body`, `vitals`, `journal`, `trends`. Waits for the chip's content to mount.
     func openChip(_ tab: String, _ chip: String) {
+        if tab == "Plan" && chip == "reports" { openTab("Reports"); return }
         openTab(tab)
         let prefix = Self.chipHosts[tab] ?? tab.lowercased()
         pickChip(prefix: prefix, chip: chip, content: "\(prefix)-chip-content-\(chip)")

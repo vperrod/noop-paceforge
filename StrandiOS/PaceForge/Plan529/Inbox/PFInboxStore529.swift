@@ -38,6 +38,7 @@ final class PFInboxStore529: ObservableObject {
     /// watches a store that ticks often.
     @Published private(set) var unreadCount = 0
     @Published private(set) var hasUnreadPlan = false
+    @Published private(set) var hasUnreadReports = false
     @Published private(set) var hasUnreadCoach = false
 
     private let defaults = UserDefaults.standard
@@ -75,9 +76,11 @@ final class PFInboxStore529: ObservableObject {
         let unread = unreadRows()
         let count = unread.count
         let plan = PFInboxLogic529.hasUnread(unread, kinds: PFInboxLogic529.planDotKinds)
+        let reports = PFInboxLogic529.hasUnread(unread, kinds: PFInboxLogic529.reportDotKinds)
         let coach = PFInboxLogic529.hasUnread(unread, kinds: PFInboxLogic529.coachDotKinds)
         if unreadCount != count { unreadCount = count }
         if hasUnreadPlan != plan { hasUnreadPlan = plan }
+        if hasUnreadReports != reports { hasUnreadReports = reports }
         if hasUnreadCoach != coach { hasUnreadCoach = coach }
     }
 

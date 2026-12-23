@@ -75,12 +75,12 @@ final class ScreenshotTourUITests: XCTestCase {
 
         tourRings(app)
 
-        // Plan
-        app.shellTab("Plan").tap()
+        app.shellTab("Reports").tap()
+        if element(app, "reports-host").waitForExistence(timeout: 20) { attach(app, "11-reports") }
+        app.shellTab("Train").tap()
         XCTAssertTrue(element(app, "calendar-host").waitForExistence(timeout: 30), "The Plan screen should open.")
         if tapIfThere(app, "calendar-chip-week") { attach(app, "10-plan-this-week") }
         openRace(app)
-        if tapIfThere(app, "calendar-chip-reports") { attach(app, "11-plan-reports") }
         if tapIfThere(app, "calendar-chip-calendar") { attach(app, "12-plan-calendar") }
         if tapIfThere(app, "calendar-chip-season") {
             shoot(app, ["13-plan-season", "13-plan-season-scrolled"])

@@ -249,7 +249,7 @@ private struct PFTodaySlotCard: View {
                 Spacer()
                 Button {
                     UserDefaults.standard.set(CalendarChip.week.rawValue, forKey: CalendarChip.storageKey)
-                    NotificationCenter.default.post(name: .pfSelectTab, object: UnifiedNav.planTab)
+                    NotificationCenter.default.post(name: .pfSelectTab, object: UnifiedNav.trainTab)
                 } label: {
                     Label("Week", systemImage: "calendar").font(LookFont.text(13, weight: .semibold))
                         .frame(minHeight: 44).contentShape(Rectangle())

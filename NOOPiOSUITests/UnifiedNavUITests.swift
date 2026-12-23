@@ -1,8 +1,6 @@
 import XCTest
 
-/// The navigation, the only one: four tabs in the floating bar (Today, Plan, Train, Health) and the Coach button beside it, Plan's four
-/// chips, Train's six, Health's seven, the Coach sheet and the six PaceForge cards on Today. Like the other UI tests
-/// these run on `--demo-seed` data and the synthetic fixture (`-PaceForgeFixture`). Not run in CI.
+/// Primary navigation and section routing using the bundled synthetic fixture.
 final class UnifiedNavUITests: XCTestCase {
     private func launch(fixture: Bool = true, extra: [String] = []) throws -> XCUIApplication {
         let app = XCUIApplication()
@@ -39,22 +37,18 @@ final class UnifiedNavUITests: XCTestCase {
 
     // MARK: The bar
 
-    func testTheBarHasTheFourTabsInOrder() throws {
+    func testPrimaryDestinationsInOrder() throws {
         let app = try launch()
         XCTAssertTrue(app.shellTab("Today").waitForExistence(timeout: 20))
-        let order = ["Today", "Plan", "Train", "Health"]
-        for title in order { XCTAssertTrue(app.shellTab(title).exists, "The bar has \(title).") }
-        let xs = order.map { app.shellTab($0).frame.minX }
-        XCTAssertEqual(xs, xs.sorted(), "The bar items should run in the order \(order.joined(separator: ", ")).")
-    }
-
-    func testThereIsNoOldTabAndTheCoachIsAButton() throws {
-        let app = try launch()
-        XCTAssertTrue(app.shellTab("Plan").waitForExistence(timeout: 20))
-        for title in ["Coach", "Reports", "Body", "PaceForge", "My Day", "Athlete", "Sleep", "Insights", "Workouts", "More"] {
-            XCTAssertFalse(app.shellTab(title).exists, "\(title) is not a tab.")
+        for row in [["Today", "My Day", "Sleep", "Reports"], ["Train", "Health", "Journal", "More"]] {
+            let buttons = row.map { app.shellTab($0 == "My Day" ? "myday" : $0) }
+            XCTAssertTrue(buttons.allSatisfy { $0.isHittable })
+            let xs = buttons.map { $0.frame.midX }
+            XCTAssertEqual(xs, xs.sorted())
         }
-        XCTAssertTrue(app.coachButton.exists, "The Coach button sits beside the bar.")
+        for title in ["Coach", "Plan", "Body", "PaceForge", "Athlete", "Insights", "Workouts"] {
+            XCTAssertFalse(app.shellTab(title).exists)
+        }
     }
 
     // MARK: Today
@@ -82,7 +76,7 @@ final class UnifiedNavUITests: XCTestCase {
 
     func testPlanWeekChipMounts() throws {
         let app = try launch()
-        open("Plan", host: "calendar-host", in: app)
+        open("Train", host: "calendar-host", in: app)
         // The tab reopens on the chip it was left on, so the chip is chosen rather than assumed.
         choose("week", prefix: "calendar", in: app)
         XCTAssertTrue(element(app, "calendar-chip-content-week").waitForExistence(timeout: 30), "The Week chip should mount.")
@@ -90,21 +84,21 @@ final class UnifiedNavUITests: XCTestCase {
         XCTAssertTrue(element(app, "plan529-week-next").exists, "Next week is one arrow away.")
     }
 
-    func testPlanHasFourChipsAndEachMounts() throws {
+    func testTrainingSections() throws {
         let app = try launch()
-        open("Plan", host: "calendar-host", in: app)
-        for chip in ["week", "season", "calendar", "reports"] {
+        open("Train", host: "calendar-host", in: app)
+        for chip in ["week", "season", "calendar"] {
             choose(chip, prefix: "calendar", in: app)
             XCTAssertTrue(element(app, "calendar-chip-content-\(chip)").waitForExistence(timeout: 30), "The \(chip) chip should mount.")
         }
-        for gone in ["thisWeek", "nextWeek", "workouts", "events", "hyrox"] {
+        for gone in ["thisWeek", "nextWeek", "reports", "events", "hyrox"] {
             XCTAssertFalse(element(app, "calendar-chip-\(gone)").exists, "\(gone) is not a Plan chip.")
         }
     }
 
     func testSeasonHasRacesAndNoHyrox() throws {
         let app = try launch()
-        open("Plan", host: "calendar-host", in: app)
+        open("Train", host: "calendar-host", in: app)
         choose("season", prefix: "calendar", in: app)
         XCTAssertTrue(element(app, "season-next-race").waitForExistence(timeout: 30), "Season has the next race (races are added from it).")
         XCTAssertFalse(element(app, "calendar-season-hyrox").exists, "HYROX moved to Train.")
@@ -136,7 +130,7 @@ final class UnifiedNavUITests: XCTestCase {
 
     func testCoachOpensAsASheetOverTheScreenOnShow() throws {
         let app = try launch()
-        open("Plan", host: "calendar-host", in: app)
+        open("Train", host: "calendar-host", in: app)
         XCTAssertTrue(app.coachButton.waitForExistence(timeout: 20), "The Coach button should be beside the bar.")
         app.coachButton.tap()
         XCTAssertTrue(element(app, "coach-host").waitForExistence(timeout: 30), "The Coach sheet should open.")

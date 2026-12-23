@@ -13,11 +13,14 @@ final class PFCoachContext: ObservableObject {
     static func screen(tab: Int) -> String {
         let defaults = UserDefaults.standard
         switch tab {
-        case 1:
-            let chip = CalendarChip(stored: defaults.string(forKey: CalendarChip.storageKey)) ?? .week
-            return "Plan > \(chip.title)"
-        case 2:
-            let chip = TrainChip(rawValue: defaults.string(forKey: TrainChip.storageKey) ?? "") ?? .hyrox
+        case UnifiedNav.reportsTab:
+            return "Reports"
+        case UnifiedNav.trainTab:
+            if let section = CalendarChip(stored: defaults.string(forKey: CalendarChip.storageKey)),
+               section != .workouts, CalendarChip.visibleChips.contains(section) {
+                return "Train > \(section.title)"
+            }
+            let chip = TrainChip(rawValue: defaults.string(forKey: TrainChip.storageKey) ?? "") ?? .workouts
             return "Train > \(chip.title)"
         case 3:
             let chip = HealthChip(rawValue: defaults.string(forKey: HealthChip.storageKey) ?? "") ?? .day

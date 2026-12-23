@@ -89,8 +89,8 @@ struct PFInboxRow529: Identifiable, Equatable {
 enum PFInboxLogic529 {
     static let reportKinds: Set<String> = ["today", "report", "review"]
 
-    /// The unread dot on the Plan tab: a plan change, a report, or the morning verdict (which opens the daily report).
-    static let planDotKinds: Set<String> = ["plan", "report", "today"]
+    static let planDotKinds: Set<String> = ["plan"]
+    static let reportDotKinds = reportKinds
     /// The unread dot on the Coach button: a coach note or a workout review.
     static let coachDotKinds: Set<String> = ["coach", "workout"]
 

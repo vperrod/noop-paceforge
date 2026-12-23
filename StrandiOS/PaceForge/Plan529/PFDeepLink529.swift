@@ -1,8 +1,6 @@
 import Foundation
 
-/// Opens the Plan section from anywhere: a chip of the Plan tab (with a week for the Week chip), or one of its sheets.
-/// It switches to the Plan tab the same way the old "This week" link did (`PFDeepLink`) and hands the rest to `PFPlan529Router`, which
-/// the Plan tab applies; a sheet is presented over the Plan tab.
+/// Routes existing plan, calendar and report links through the tab shell.
 @MainActor
 enum PFDeepLink529 {
     enum Target: Equatable {
@@ -21,8 +19,13 @@ enum PFDeepLink529 {
             router.week = isoWeek
             router.chipRequest = .week
         case .sheet(let route):
-            // Landing on the Plan tab resets its chip; a sheet leaves the chip as it was.
-            router.chipRequest = CalendarChip(stored: UserDefaults.standard.string(forKey: CalendarChip.storageKey)) ?? .week
+            switch route {
+            case .dailyReport, .monthReport, .review:
+                router.chipRequest = .reports
+            default:
+                let stored = CalendarChip(stored: UserDefaults.standard.string(forKey: CalendarChip.storageKey))
+                router.chipRequest = stored == .reports ? .week : (stored ?? .week)
+            }
             router.sheet = route
         }
         PFDeepLink.open(.week)

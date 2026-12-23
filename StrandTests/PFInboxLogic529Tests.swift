@@ -236,6 +236,14 @@ final class PFInboxLogic529Tests: XCTestCase {
         XCTAssertEqual(PFInboxLogic529.unread(rows, seen: ["a"]).map(\.id), ["b"])
     }
 
+    func testReportAndTrainingBadgesAreIndependent() {
+        for kind in ["report", "today", "review", "plan"] {
+            let rows = PFInboxLogic529.rows(items: [item("a", kind: kind)], legacy: [])
+            XCTAssertEqual(PFInboxLogic529.hasUnread(rows, kinds: PFInboxLogic529.reportDotKinds), kind != "plan")
+            XCTAssertEqual(PFInboxLogic529.hasUnread(rows, kinds: PFInboxLogic529.planDotKinds), kind == "plan")
+        }
+    }
+
     func testAnUnreadPlanChangeLightsThePlanDot() {
         let unread = PFInboxLogic529.rows(items: [item("a", kind: "plan")], legacy: [])
         XCTAssertTrue(PFInboxLogic529.hasUnread(unread, kinds: PFInboxLogic529.planDotKinds))

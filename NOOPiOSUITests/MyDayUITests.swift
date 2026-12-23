@@ -76,6 +76,33 @@ final class MyDayUITests: XCTestCase {
         XCTAssertTrue(element(app, "myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
     }
 
+    func testPrimaryReportsAndTraining() throws {
+        let app = try launch(day: "full", paceForge: true, reports: true)
+        let reports = element(app, "look-tab-reports")
+        XCTAssertTrue(reports.waitForExistence(timeout: 30))
+        XCTAssertFalse(element(app, "look-tab-plan").exists)
+        reports.tap()
+        XCTAssertTrue(label(app, "Example daily report").waitForExistence(timeout: 20))
+        attach(app, "Reports tab")
+        for period in ["weekly", "monthly"] {
+            element(app, "reports-" + period).tap()
+            XCTAssertTrue(label(app, "Example " + period + " report").waitForExistence(timeout: 15))
+        }
+        element(app, "look-tab-train").tap()
+        XCTAssertTrue(element(app, "train-chip-content-workouts").waitForExistence(timeout: 20))
+        attach(app, "Train workouts")
+        XCTAssertFalse(element(app, "calendar-chip-reports").exists)
+        for section in ["week", "calendar", "season"] {
+            let chip = element(app, "calendar-chip-" + section)
+            XCTAssertTrue(chip.waitForExistence(timeout: 10))
+            chip.tap()
+            XCTAssertTrue(element(app, "calendar-chip-content-" + section).waitForExistence(timeout: 20))
+            attach(app, "Train " + section)
+        }
+        element(app, "calendar-chip-workouts").tap()
+        XCTAssertTrue(element(app, "train-chip-content-workouts").waitForExistence(timeout: 20))
+    }
+
     func testReportsFromTodayAndPeriodNavigation() throws {
         let app = try launch(day: "full", paceForge: true, reports: true)
         let button = element(app, "today-reports")
@@ -149,7 +176,7 @@ final class MyDayUITests: XCTestCase {
     func testLargerTextNavigationAndZoom() throws {
         let app = try launch(day: "full", largeType: true)
         XCTAssertTrue(element(app, "look-tab-today").waitForExistence(timeout: 25))
-        for id in ["today", "myday", "sleep", "plan", "train", "health", "journal", "more"] {
+        for id in ["today", "myday", "sleep", "reports", "train", "health", "journal", "more"] {
             let item = element(app, "look-tab-" + id)
             XCTAssertTrue(item.isHittable, id)
             XCTAssertFalse(item.label.isEmpty, id)
@@ -177,7 +204,7 @@ final class MyDayUITests: XCTestCase {
 
     func testDailyTabs() throws {
         let app = try launch(day: "full")
-        for id in ["today","myday","sleep","plan","train","health","journal","more"] {
+        for id in ["today","myday","sleep","reports","train","health","journal","more"] {
             XCTAssertTrue(element(app, "look-tab-" + id).waitForExistence(timeout: 20), id)
         }
         openMyDay(app)

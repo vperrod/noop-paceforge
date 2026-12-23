@@ -29,7 +29,7 @@ enum TrainChip: String, CaseIterable, Identifiable {
     static let visibleChips: [TrainChip] = [.workouts, .hyrox, .running, .strength, .bike]
 }
 
-/// The Train tab's root.
+/// The Workouts section inside Train.
 struct TrainHostView: View {
     @AppStorage(TrainChip.storageKey) private var chipRaw = TrainChip.workouts.rawValue
 
@@ -50,13 +50,7 @@ struct TrainHostView: View {
     }
 
     var body: some View {
-        ScreenScaffold(title: nil,
-                       onRefresh: {
-            await PFUnified.model.refresh()
-            if chip == .hyrox { await PFHyroxStore.shared.refresh() }
-        }, lazy: true, topBackground: liquidScaffoldSky()) {
-            TrainColumn(selection: selection)
-        }
+        TrainColumn(selection: selection)
     }
 }
 

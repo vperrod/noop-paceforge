@@ -1,8 +1,7 @@
 import SwiftUI
 import StrandDesign
 
-/// The floating tab bar with the inbox's dots: one on the Plan tab while a plan change, a report or the morning verdict is unread, one on
-/// the Coach button while a coach note or a workout review is unread. Its own view, so the shell does not watch the inbox.
+/// Unread reports, training changes and coaching updates badge their own destinations.
 struct PFInboxTabBar529: View {
     let items: [LookTabItem]
     @Binding var selection: String
@@ -13,7 +12,7 @@ struct PFInboxTabBar529: View {
     let healthSelection: String
     @ObservedObject private var inbox = PFInboxStore529.shared
     private let entries = [
-        ("today","Today","house"),("myday","My Day","waveform.path.ecg"),("sleep","Sleep","moon.stars"),("plan","Plan","calendar"),
+        ("today","Today","house"),("myday","My Day","waveform.path.ecg"),("sleep","Sleep","moon.stars"),("reports","Reports","doc.text"),
         ("train","Train","dumbbell"),("health","Health","heart"),("journal","Journal","book"),("more","More","line.3.horizontal")
     ]
     private var active: String {
@@ -34,7 +33,9 @@ struct PFInboxTabBar529: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 4), spacing: 0) {
             ForEach(entries.indices, id: \.self) { i in
                 let entry = entries[i]
-                let unread = (entry.0 == "plan" && inbox.hasUnreadPlan) || (entry.0 == "more" && inbox.hasUnreadCoach)
+                let unread = (entry.0 == "train" && inbox.hasUnreadPlan)
+                    || (entry.0 == "reports" && inbox.hasUnreadReports)
+                    || (entry.0 == "more" && inbox.hasUnreadCoach)
                 Button { choose(entry.0) } label: {
                     VStack(spacing: 2) {
                         Image(systemName: entry.2).font(.system(size: 17))

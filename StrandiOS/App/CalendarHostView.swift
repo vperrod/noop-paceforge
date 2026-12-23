@@ -2,17 +2,22 @@
 import SwiftUI
 import StrandDesign
 
-// MARK: - Plan: the second tab
-//
-// Chips at the top and ONE chip mounted below them: Week (My Plan and the week, Monday to Sunday, then the week report and the plan for
-// next week with the coach's proposals), Season (the season plan, Events with the race-week card, then the weeks ahead and behind),
-// Calendar (a month grid with the chosen day's sessions under it, built from the PaceForge snapshot) and Reports (the Coach's reports
-// index). Each chip is a view of its own in StrandiOS/PaceForge/Plan529 (PFPlanWeekChip and so on), which for now mount what the old
-// chips showed. HYROX and Workouts are chips of Train. A day tap shows that day's sessions, which open the same results and session
-// sheets as before. NOOP's and PaceForge's numbers are never merged: this tab is PaceForge's plan and results.
+/// Reports owns the existing reader, including history, comparisons and older report formats.
+struct ReportsHostView: View {
+    var body: some View {
+        ScreenScaffold(title: nil, onRefresh: {
+            await PFPeriodAssessmentStore.shared.refresh()
+        }, lazy: true, topBackground: liquidScaffoldSky()) {
+            PFPlanReportsChip()
+                .environment(\.screenScaffoldEmbedded, true)
+                .containerIdentifier("reports-host")
+        }
+    }
+}
 
+/// Train combines completed sessions and upcoming work. Reports remains a legacy link target.
 enum CalendarChip: String, CaseIterable, Identifiable {
-    case week, season, calendar, reports
+    case workouts, week, season, calendar, reports
 
     /// The chip on show, shared with the shell so a PaceForge link can land on a chip. Kept between launches.
     static let storageKey = "noop.calendar.chip.v2"
@@ -21,6 +26,7 @@ enum CalendarChip: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .workouts: return "Workouts"
         case .week: return "Week"
         case .season: return "Season"
         case .calendar: return "Calendar"
@@ -33,23 +39,25 @@ enum CalendarChip: String, CaseIterable, Identifiable {
         guard let stored else { return nil }
         self.init(rawValue: stored == "thisWeek" || stored == "nextWeek" ? Self.week.rawValue : stored)
     }
-    static let visibleChips: [CalendarChip] = [.week, .season, .calendar, .reports]
+    static let visibleChips: [CalendarChip] = [.workouts, .week, .calendar, .season]
 }
 
-/// The Plan tab's root.
+/// Train's single scrolling surface.
 struct CalendarHostView: View {
-    @AppStorage(CalendarChip.storageKey) private var chipRaw = CalendarChip.week.rawValue
-    @ObservedObject private var router = PFPlan529Router.shared
+    @AppStorage(CalendarChip.storageKey) private var chipRaw = CalendarChip.workouts.rawValue
 
     private var chip: CalendarChip {
-        let parsed = CalendarChip(stored: chipRaw) ?? .week
-        return CalendarChip.visibleChips.contains(parsed) ? parsed : .week
+        let parsed = CalendarChip(stored: chipRaw) ?? .workouts
+        return CalendarChip.visibleChips.contains(parsed) ? parsed : .workouts
     }
 
     private var selection: Binding<CalendarChip> {
         Binding(
             get: { chip },
             set: { new in
+                if new == .workouts {
+                    UserDefaults.standard.set(TrainChip.workouts.rawValue, forKey: TrainChip.storageKey)
+                }
                 guard new != chip else { return }
                 NoopDiag.crumb("nav.chip calendar.\(new.rawValue)")
                 chipRaw = new.rawValue
@@ -63,21 +71,13 @@ struct CalendarHostView: View {
             await PFUnified.model.refresh()
             if chip == .season { await PFCoachPanelsStore.shared.refresh() }
             if chip == .week { await PFWeekPlanStore.shared.refresh() }
-            if chip == .reports { await PFPeriodAssessmentStore.shared.refresh() }
+            if chip == .workouts && UserDefaults.standard.string(forKey: TrainChip.storageKey) == TrainChip.hyrox.rawValue {
+                await PFHyroxStore.shared.refresh()
+            }
         }, lazy: chip != .week, topBackground: liquidScaffoldSky()) {
             CalendarColumn(selection: selection)
         }
         .modifier(PFWeekScrollHost())
-        // A deep link (PFDeepLink529) asks for a chip; `initial` covers the tab being built only after the request.
-        .onChange(of: router.chipRequest, initial: true) { _, request in
-            guard let request else { return }
-            chipRaw = request.rawValue
-            router.chipRequest = nil
-        }
-        .modifier(PFPlan529Sheets())
-        #if DEBUG
-        .task { PFDeepLink529.openFromLaunchArguments() }
-        #endif
     }
 }
 
@@ -87,12 +87,14 @@ private struct CalendarColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PFPageNote(key: "training")
-            PFPlanConflictsBanner()
             SectionChips(options: CalendarChip.visibleChips, selection: $selection, idPrefix: "calendar-chip",
                          id: { $0.rawValue }, title: { $0.title })
                 .padding(.bottom, 12)
                 .id("plan-chips-start")
+            if selection != .workouts {
+                PFPageNote(key: "training")
+                PFPlanConflictsBanner()
+            }
             CalendarChipHost(chip: selection)
                 .id(selection)
                 .environment(\.screenScaffoldEmbedded, true)
@@ -113,6 +115,7 @@ private struct CalendarChipHost: View {
 private enum CalendarChipBody {
     static func content(_ chip: CalendarChip) -> AnyView {
         switch chip {
+        case .workouts: return AnyView(TrainHostView())
         case .week: return AnyView(PFPlanWeekChip())
         case .season: return AnyView(PFPlanSeasonChip())
         case .calendar: return AnyView(PFPlanCalendarChip())
