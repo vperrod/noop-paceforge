@@ -11,6 +11,10 @@ on:
         description: "The iPhone simulator the UI tests run on. One the runner does not list is created."
         required: false
         default: "iPhone 17 Pro"
+      intel:
+        description: "Use an Intel Mac when the default Mac pool is at capacity."
+        type: boolean
+        default: false
       optimized:
         description: "true builds the Debug configuration with Release's optimizer (-O, whole-module), so a crash only the optimizer exposes shows here while the DEBUG-only test fixtures still work."
         required: false
@@ -21,12 +25,23 @@ permissions:
 
 jobs:
   verify-paceforge-menu:
-    runs-on: macos-26
+    runs-on: ${{ inputs.intel && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v5
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Verify XcodeGen 2.49.1
+        timeout-minutes: 5
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 2 --max-time 80 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          test -x xcodegen/bin/xcodegen
+          test -f xcodegen/share/xcodegen/SettingPresets/Platforms/iOS.yml
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
       - name: Generate Xcode project
         run: xcodegen generate
       - name: Wait for the iPhone simulator
