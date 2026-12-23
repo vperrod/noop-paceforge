@@ -17,6 +17,11 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 595 (iPhone test candidate)
+
+- Daily reports connect recent readings and check-ins to the next decision. Weekly and monthly reports explain training progress.
+- Open View readings under any trend for the exact figures. Earlier report formats still open.
+
 ## 12.0.13 build 594 (iPhone test candidate)
 
 - Reports opens daily, weekly and monthly reviews directly from the main bar.
