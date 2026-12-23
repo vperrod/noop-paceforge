@@ -60,7 +60,7 @@ struct PFReportBrief: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("Daily report").font(.caption.bold()).foregroundStyle(PFWeekColor529.teal)
-                            Text(hiding.text(day.headline)).font(.headline).foregroundStyle(NoopLook.textPrimary)
+                            Text(hiding.text(day.coaching?.title ?? day.headline)).font(.headline).foregroundStyle(NoopLook.textPrimary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
@@ -215,8 +215,8 @@ struct PFReportReaderView: View {
     private func content(_ article: PFReportReader.Article) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 14) {
-                Text(hiding.text(article.headline)).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                paragraph(article.lead)
+                Text(hiding.text(article.coaching?.title ?? article.headline)).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                paragraph(article.coaching?.summary ?? article.lead)
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(article.stats, id: \.label) { row in
                         VStack(alignment: .leading, spacing: 4) {
@@ -237,12 +237,17 @@ struct PFReportReaderView: View {
             } else {
                 PFReportCalendar(reader: reader, dates: article.dates, results: $results)
             }
-            ForEach(article.sections.indices, id: \.self) { idx in
-                let part = article.sections[idx]
-                VStack(alignment: .leading, spacing: 10) {
-                    PFWeekOverline529(text: part.title)
-                    paragraph(part.body)
+            if let coaching = article.coaching {
+                ForEach(coaching.cards) { insight in
+                    PFReportInsightView(insight: insight)
+                }
+            }
+            if article.coaching != nil && !article.sections.isEmpty {
+                DisclosureGroup("Full breakdown and session notes") {
+                    supportingSections(article)
                 }.pfWeekCard()
+            } else {
+                supportingSections(article)
             }
             if kind == .weekly {
                 NavigationLink(value: TabRoute.plan529(.week(article.key))) {
@@ -259,7 +264,19 @@ struct PFReportReaderView: View {
                     .pfWeekCard()
             }
         }
-        .accessibilityIdentifier("report-\(article.key)")
+        .containerIdentifier("report-\(article.key)")
+    }
+
+    private func supportingSections(_ article: PFReportReader.Article) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(article.sections.indices, id: \.self) { idx in
+                let part = article.sections[idx]
+                VStack(alignment: .leading, spacing: 10) {
+                    PFWeekOverline529(text: part.title)
+                    paragraph(part.body)
+                }.pfWeekCard()
+            }
+        }
     }
 
     private func paragraph(_ text: String) -> some View {
@@ -422,5 +439,138 @@ private struct PFReportCalendar: View {
             }
         }
         .padding(.vertical, 8)
+    }
+}
+
+
+private struct PFReportInsightView: View {
+    let insight: PFReportReader.Insight
+    private let hiding = PFHiding()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PFWeekOverline529(text: insight.topic)
+            Text(hiding.text(insight.headline)).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            ForEach(insight.charts.indices, id: \.self) { i in
+                let chart = insight.charts[i]
+                if !chart.score || !hiding.hides(.scores) {
+                    PFReportTrendView(chart: chart)
+                }
+            }
+            if !insight.reason.isEmpty {
+                Text(hiding.text(insight.reason)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            }
+            if !insight.meaning.isEmpty {
+                Text(hiding.text(insight.meaning)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            }
+            if !insight.action.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Next step").font(.subheadline.bold()).foregroundStyle(PFWeekColor529.teal)
+                    Text(hiding.text(insight.action)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(PFWeekColor529.teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .pfWeekCard()
+        .containerIdentifier("report-insight-" + insight.id)
+    }
+}
+
+/// Identical scales and reference values to the web reader. Missing readings leave gaps.
+private struct PFReportTrendView: View {
+    let chart: PFReportReader.Trend
+    @State private var expanded = false
+    private var bar: Bool { chart.style == "bars" }
+    private var tint: Color { bar ? Color(red: 0.51, green: 0.8, blue: 1) : PFWeekColor529.teal }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text(chart.label).font(.subheadline.bold()).fixedSize()
+                    Spacer(minLength: 10)
+                    Text(chart.current).font(.headline).monospacedDigit().foregroundStyle(tint).fixedSize()
+                }
+                VStack(alignment: .leading) {
+                    Text(chart.label).font(.subheadline.bold())
+                    Text(chart.current).font(.headline).monospacedDigit().foregroundStyle(tint)
+                }
+            }
+            if !chart.context.isEmpty { PFWeekSub529(text: chart.context) }
+            HStack(spacing: 8) {
+                VStack(alignment: .trailing) {
+                    Text(chart.top)
+                    Spacer()
+                    Text(chart.bottom)
+                }.font(.caption.monospacedDigit()).foregroundStyle(NoopLook.textSecondary)
+                plot.padding(.vertical, 7)
+            }
+            .frame(height: 110)
+            .accessibilityHidden(true)
+            HStack {
+                Text(chart.points.first?.label ?? "")
+                Spacer()
+                Text(chart.points.last?.label ?? "")
+            }.font(.caption).foregroundStyle(NoopLook.textSecondary)
+            DisclosureGroup("View readings", isExpanded: $expanded) {
+                ForEach(chart.points.indices, id: \.self) { i in
+                    HStack {
+                        Text(chart.points[i].label)
+                        Spacer()
+                        Text(chart.points[i].display).monospacedDigit()
+                    }.font(.subheadline).padding(.vertical, 4)
+                }
+            }
+            .font(.subheadline)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("report-readings-" + chart.label)
+        }
+        .padding(.top, 6)
+    }
+
+    private var plot: some View {
+        let bars = bar
+        let color = tint
+        let trend = chart
+        return Canvas { context, size in
+            let count = max(1, trend.points.count)
+            let slot = size.width / CGFloat(count)
+            func y(_ value: Double) -> CGFloat {
+                let fraction = (value - trend.lower) / max(0.0001, trend.upper - trend.lower)
+                return size.height * CGFloat(1 - min(1, max(0, fraction)))
+            }
+            for level in [CGFloat.zero, size.height / 2, size.height] {
+                var guide = Path()
+                guide.move(to: CGPoint(x: 0, y: level))
+                guide.addLine(to: CGPoint(x: size.width, y: level))
+                context.stroke(guide, with: .color(.secondary.opacity(0.22)), lineWidth: 1)
+            }
+            var line = Path()
+            var connected = false
+            for (i, reading) in trend.points.enumerated() {
+                let x = bars ? slot * (CGFloat(i) + 0.5) : 4 + CGFloat(i) * (size.width - 8) / CGFloat(max(1, count - 1))
+                guard let value = reading.value else { connected = false; continue }
+                let point = CGPoint(x: x, y: y(value))
+                if bars {
+                    let width = min(36, slot * 0.68)
+                    let rect = CGRect(x: x - width / 2, y: point.y, width: width, height: size.height - point.y)
+                    context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(color.opacity(i == count - 1 ? 1 : 0.65)))
+                } else {
+                    if connected { line.addLine(to: point) } else { line.move(to: point) }
+                    connected = true
+                    let radius: CGFloat = i == count - 1 ? 4 : (count > 14 ? 1.8 : 3)
+                    context.fill(Path(ellipseIn: CGRect(x: x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)), with: .color(color))
+                }
+            }
+            context.stroke(line, with: .color(color), lineWidth: 2)
+            if let ref = trend.reference {
+                var baseline = Path()
+                baseline.move(to: CGPoint(x: 0, y: y(ref)))
+                baseline.addLine(to: CGPoint(x: size.width, y: y(ref)))
+                context.stroke(baseline, with: .color(.secondary), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+            }
+        }
     }
 }

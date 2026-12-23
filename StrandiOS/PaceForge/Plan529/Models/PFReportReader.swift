@@ -8,11 +8,31 @@ struct PFReportReader: Codable, Equatable {
     struct Article: Codable, Equatable, Identifiable {
         let kind, key, title, headline, lead: String
         let nextWeek: String?
+        let coaching: Coaching?
         let stats: [Measure]
         let sections: [Paragraph]
         let dates: [String]
         let comparisons: [Comparison]
         var id: String { key }
+    }
+    struct Coaching: Codable, Equatable {
+        let title, summary: String
+        let cards: [Insight]
+    }
+    struct Insight: Codable, Equatable, Identifiable {
+        let id, topic, headline, reason, meaning, action: String
+        let charts: [Trend]
+    }
+    struct Trend: Codable, Equatable {
+        let label, current, context, style, top, bottom: String
+        let lower, upper: Double
+        let reference: Double?
+        let score: Bool
+        let points: [Reading]
+    }
+    struct Reading: Codable, Equatable {
+        let label, display: String
+        let value: Double?
     }
     struct Paragraph: Codable, Equatable {
         let title, body: String

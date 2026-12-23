@@ -7,6 +7,26 @@ final class PFReportReaderTests: XCTestCase {
         XCTAssertNil(doc.reader)
     }
 
+    func testChartsKeepGapsAndTheDecision() throws {
+        let data = Data("""
+        {"kind":"daily","key":"2026-03-10","title":"Tuesday","headline":"Old","lead":"Old",
+         "dates":[],"sections":[],"stats":[],"comparisons":[],
+         "coaching":{"title":"Keep it easy","summary":"See how the warm-up feels.",
+         "cards":[{"id":"wake","topic":"Morning","headline":"Shorter sleep","reason":"Two late nights",
+         "meaning":"Your legs may feel heavy.","action":"Check again tomorrow.",
+         "charts":[{"label":"Recovery","style":"line","lower":0,"upper":100,"top":"100%","bottom":"0%",
+          "context":"Previous week","current":"40%","score":true,"reference":50,
+          "points":[{"label":"Mon","display":"Missing","value":null},{"label":"Tue","display":"40%","value":40}]}]}]}}
+        """.utf8)
+        let article = try PFPlan529Decoder.make().decode(PFReportReader.Article.self, from: data)
+        let card = try XCTUnwrap(article.coaching?.cards.first)
+        XCTAssertEqual(card.action, "Check again tomorrow.")
+        let chart = try XCTUnwrap(card.charts.first)
+        XCTAssertNil(chart.points.first?.value)
+        XCTAssertEqual(chart.points.last?.value, 40)
+        XCTAssertEqual(chart.reference, 50)
+    }
+
     func testExactPeriodAndSportFiltering() throws {
         let data = Data("""
         {

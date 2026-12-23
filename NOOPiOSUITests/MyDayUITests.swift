@@ -30,8 +30,39 @@ final class MyDayUITests: XCTestCase {
                                           "advice": "", "signals": "", "tonight": ""]
                 let comparison: [String: Any] = ["label": "Previous period", "dates": [key],
                                                  "rows": [["label":"Time", "value":"25 min", "prior":"20 min"]]]
+                let readings: [[String: Any]] = [48, 63, 54, 72, 65, 50, 42].enumerated().map { pair in
+                    ["label": "Mar " + String(pair.offset + 7), "value": pair.element, "display": String(pair.element) + "%"]
+                }
+                let trend: [String: Any] = [
+                    "label": "Recovery", "current": "42%", "context": "Dashed line · usual 58%",
+                    "style": "line", "lower": 0, "upper": 100, "top": "100%", "bottom": "0%",
+                    "reference": 58, "score": true, "points": readings
+                ]
+                var training = trend
+                training["style"] = "bars"
+                training["label"] = "Training time"
+                training["current"] = "42 min"
+                training["top"] = "100 min"
+                training["bottom"] = "0"
+                training["context"] = "Dashed line · usual 58 min"
+                training["score"] = false
+                training["points"] = readings.map { item -> [String: Any] in
+                    var result = item
+                    result["display"] = String(describing: item["value"]!) + " min"
+                    return result
+                }
+                let card: [String: Any] = [
+                    "id": "morning", "topic": "The last seven days", "headline": "Two mornings below your usual range",
+                    "reason": "Your recovery fell after two shorter nights. You also reported feeling tired.",
+                    "meaning": "Give your legs time to settle before deciding on intervals.",
+                    "action": "If easy running still feels hard after the warm-up, keep the rest of the run easy.",
+                    "charts": [trend, training]
+                ]
                 let periods: [[String: Any]] = ["daily", "weekly", "monthly"].map { kind in
-                    ["kind": kind, "key": kind == "daily" ? key : kind == "weekly" ? "2030-W10" : "2030-02",
+                    let coaching: [String: Any] = [
+                        "title": "Example " + kind + " report", "summary": "Use the warm-up to decide how hard to run.", "cards": [card]
+                    ]
+                    return ["kind": kind, "coaching": coaching, "key": kind == "daily" ? key : kind == "weekly" ? "2030-W10" : "2030-02",
                      "title": kind.capitalized, "headline": "Example " + kind + " report", "lead": "Pace held steady.",
                      "stats": [["label":"Time","value":"25 min"]], "dates":[key], "sections":[], "comparisons":[comparison]]
                 }
@@ -74,6 +105,28 @@ final class MyDayUITests: XCTestCase {
         XCTAssertTrue(tab.waitForExistence(timeout: 20))
         tab.tap()
         XCTAssertTrue(element(app, "myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
+    }
+
+    func testReportTrendsAndReadings() throws {
+        let app = try launch(day: "full", paceForge: true, reports: true)
+        let tab = element(app, "look-tab-reports")
+        XCTAssertTrue(tab.waitForExistence(timeout: 30))
+        tab.tap()
+        let title = label(app, "Two mornings below your usual range")
+        XCTAssertTrue(title.waitForExistence(timeout: 25))
+        let readings = element(app, "report-readings-Recovery")
+        XCTAssertTrue(readings.waitForExistence(timeout: 15))
+        if !readings.isHittable { app.swipeUp() }
+        attach(app, "Recovery and training trends")
+        readings.tap()
+        XCTAssertTrue(label(app, "Mar 10").waitForExistence(timeout: 10))
+        attach(app, "Daily readings")
+        if !readings.isHittable { app.swipeDown() }
+        readings.tap()
+        let action = label(app, "Next step")
+        for _ in 0..<4 where !action.isHittable { app.swipeUp() }
+        XCTAssertTrue(action.isHittable)
+        attach(app, "What to do next")
     }
 
     func testPrimaryReportsAndTraining() throws {
