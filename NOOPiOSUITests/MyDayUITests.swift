@@ -30,27 +30,8 @@ final class MyDayUITests: XCTestCase {
                                           "advice": "", "signals": "", "tonight": ""]
                 let comparison: [String: Any] = ["label": "Previous period", "dates": [key],
                                                  "rows": [["label":"Time", "value":"25 min", "prior":"20 min"]]]
-                let readings: [[String: Any]] = [48, 63, 54, 72, 65, 50, 42].enumerated().map { pair in
-                    ["label": "Mar " + String(pair.offset + 7), "value": pair.element, "display": String(pair.element) + "%"]
-                }
-                let trend: [String: Any] = [
-                    "label": "Recovery", "current": "42%", "context": "Dashed line · usual 58%",
-                    "style": "line", "lower": 0, "upper": 100, "top": "100%", "bottom": "0%",
-                    "reference": 58, "score": true, "points": readings
-                ]
-                var training = trend
-                training["style"] = "bars"
-                training["label"] = "Training time"
-                training["current"] = "42 min"
-                training["top"] = "100 min"
-                training["bottom"] = "0"
-                training["context"] = "Dashed line · usual 58 min"
-                training["score"] = false
-                training["points"] = readings.map { item -> [String: Any] in
-                    var result = item
-                    result["display"] = String(describing: item["value"]!) + " min"
-                    return result
-                }
+                let trend = chartFixture("Recovery", values: [48, 63, 54, 72, 65, 50, 42], unit: "%", reference: 58)
+                let training = chartFixture("Training time", values: [35, 18, 60, 0, 40, 65, 25], unit: " min", reference: 35)
                 let card: [String: Any] = [
                     "id": "morning", "topic": "The last seven days", "headline": "Two mornings below your usual range",
                     "reason": "Your recovery fell after two shorter nights. You also reported feeling tired.",
@@ -58,13 +39,18 @@ final class MyDayUITests: XCTestCase {
                     "action": "If easy running still feels hard after the warm-up, keep the rest of the run easy.",
                     "charts": [trend, training]
                 ]
-                let periods: [[String: Any]] = ["daily", "weekly", "monthly"].map { kind in
+                var periods: [[String: Any]] = []
+                for (kind, periodKey) in [("daily", key), ("weekly", "2030-W10"), ("monthly", "2030-02")] {
+                    let headline = "Example " + kind + " report"
                     let coaching: [String: Any] = [
-                        "title": "Example " + kind + " report", "summary": "Use the warm-up to decide how hard to run.", "cards": [card]
+                        "title": headline, "summary": "Use the warm-up to decide how hard to run.", "cards": [card]
                     ]
-                    return ["kind": kind, "coaching": coaching, "key": kind == "daily" ? key : kind == "weekly" ? "2030-W10" : "2030-02",
-                     "title": kind.capitalized, "headline": "Example " + kind + " report", "lead": "Pace held steady.",
-                     "stats": [["label":"Time","value":"25 min"]], "dates":[key], "sections":[], "comparisons":[comparison]]
+                    let article: [String: Any] = [
+                        "kind": kind, "coaching": coaching, "key": periodKey,
+                        "title": kind.capitalized, "headline": headline, "lead": "Pace held steady.",
+                        "stats": [["label":"Time","value":"25 min"]], "dates":[key], "sections":[], "comparisons":[comparison]
+                    ]
+                    periods.append(article)
                 }
                 let reader: [String: Any] = ["periods": periods, "days": [key: day]]
                 files["data/reports/list.json"] = ["version": 1, "reader": reader] as [String: Any]
@@ -77,6 +63,21 @@ final class MyDayUITests: XCTestCase {
         app.launch()
         dumpHierarchyOnFailure(app)
         return app
+    }
+
+    private func chartFixture(_ label: String, values: [Int], unit: String, reference: Int) -> [String: Any] {
+        var points: [[String: Any]] = []
+        for (index, value) in values.enumerated() {
+            let point: [String: Any] = ["label": "Mar " + String(index + 7), "value": value, "display": String(value) + unit]
+            points.append(point)
+        }
+        let score = unit == "%"
+        return [
+            "label": label, "current": String(values.last ?? 0) + unit,
+            "context": "Dashed line · usual " + String(reference) + unit,
+            "style": score ? "line" : "bars", "lower": 0, "upper": 100,
+            "top": "100" + unit, "bottom": "0" + unit, "reference": reference, "score": score, "points": points
+        ]
     }
 
     private func attach(_ app: XCUIApplication, _ name: String) {
