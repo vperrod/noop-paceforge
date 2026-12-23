@@ -13,9 +13,36 @@ struct PFWeekReport529: View {
     private let hiding = PFHiding()
     private var report: PFPlanWeekDoc.Report? { doc.report }
 
+    @StateObject private var reports = PFDocStore529<PFReportsListDoc>(path: PFDocPath529.reportsList, showsSavedFirst: true)
+
+    private var article: PFReportReader.Article? {
+        guard case .loaded(let list) = reports.state else { return nil }
+        return list.reader?.article("weekly", key: week)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
+            if let article {
+                if reports.isStale { PFStaleNote529() }
+                sessionRows
+                VStack(alignment: .leading, spacing: 10) {
+                    PFWeekOverline529(text: hiding.text(article.headline))
+                    PFWeekSub529(text: hiding.text(article.lead))
+                    PFReviewLinkRow530(week: week)
+                }.pfWeekCard()
+            } else if case .loading = reports.state {
+                sessionRows
+            } else {
+                legacy
+            }
+        }
+        .task { await reports.refreshIfStale() }
+        .reloadsAfterPull529 { await reports.refresh() }
+    }
+
+    private var legacy: some View {
+        VStack(alignment: .leading, spacing: 12) {
             if let verdict = report?.verdict, !verdict.isEmpty {
                 Text(hiding.text(verdict))
                     .font(LookFont.text(17, weight: .semibold))
@@ -217,14 +244,20 @@ struct PFWeekReport529: View {
 
     private var sessionRows: some View {
         let rows: [Entry] = (doc.days ?? []).flatMap { day in
-            (day.items ?? []).filter { PFPlanRow543.isSession($0) || $0.kind == "race" }
+            let items = day.items ?? []
+            let raced = items.contains { $0.kind == "race" && $0.activityId != nil }
+            return items.filter { item in
+                let title = PFPlanRow543.clean(item.title)?.lowercased() ?? ""
+                if raced && item.activityId == nil && ["race", "race day", "hyrox race"].contains(title) { return false }
+                return PFPlanRow543.isSession(item) || item.kind == "race"
+            }
                 .map { Entry(day: day, item: $0) }
         }
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Workouts").font(LookFont.text(21, weight: .bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if let time = doc.hours?.doneLabel {
+                if let time = article?.stats.first?.value ?? doc.hours?.doneLabel {
                     Text(hiding.text(time + " trained")).font(StrandFont.subhead).foregroundStyle(NoopLook.textSecondary)
                 }
             }

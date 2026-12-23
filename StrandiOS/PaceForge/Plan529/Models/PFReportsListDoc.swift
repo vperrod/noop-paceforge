@@ -9,6 +9,7 @@ struct PFReportsListDoc: Codable, Equatable {
     var months: [Row]?
     var races: [RaceRow]?
     var workouts: [WorkoutRow]?
+    var reader: PFReportReader?
 
     /// A day, week or month report.
     struct Row: Codable, Equatable {

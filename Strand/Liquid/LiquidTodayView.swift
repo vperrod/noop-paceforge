@@ -1027,6 +1027,7 @@ struct LiquidTodayView: View {
         let readWhy = { PFProposalWeek529.openWeekWithChanges() }
         // 1. Rings Hero (Sleep / Recovery / Strain)
         if hasHero { heroCard }
+        PFReportBrief()
         // 5. Today's Planned Session & Race/Last-Workout Row
         Group {
             let mainCards: [PFTodayCard] = [.today]
@@ -1199,6 +1200,19 @@ struct LiquidTodayView: View {
             .accessibilityIdentifier("today-settings")
             Spacer(minLength: 0)
             lookDayPill
+            if PFAPI.isConfigured {
+                NavigationLink(value: TabRoute.reports("index")) {
+                    ViewThatFits(in: .horizontal) {
+                        Text("Reports").font(.caption.bold()).fixedSize()
+                        Image(systemName: "doc.text")
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Reports")
+                .accessibilityIdentifier("today-reports")
+            }
             Spacer(minLength: 0)
             LiquidAlertsBellButton()
             if coachEnabled { NOOPCoachAction() }

@@ -11,10 +11,10 @@ struct PFReviewLinkRow530: View {
         Button { PFDeepLink529.open(.sheet(.review(week: week))) } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Sunday review")
+                    Text("Weekly report")
                         .font(PFPlanFont543.text(15, weight: .semibold))
                         .foregroundStyle(NoopLook.textPrimary)
-                    PFWeekSub529(text: "The week in charts, then the week ahead.")
+                    PFWeekSub529(text: "Training, recovery and what to work on next.")
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")

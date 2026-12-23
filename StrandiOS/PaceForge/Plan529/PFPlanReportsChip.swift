@@ -7,7 +7,6 @@ struct PFPlanReportsChip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            PFPeriodAssessmentsCard()
             switch store.state {
             case .loading:
                 PFDocPlaceholder529(kind: .loading)
@@ -18,7 +17,11 @@ struct PFPlanReportsChip: View {
                 PFDocPlaceholder529(kind: .failed, retry: { Task { await store.refresh() } })
             case .loaded(let doc):
                 if store.isStale { PFStaleNote529() }
-                PFPlanReportsContent529(doc: doc)
+                if let reader = doc.reader, !reader.periods.isEmpty {
+                    PFReportReaderView(reader: reader)
+                } else {
+                    PFPlanReportsContent529(doc: doc)
+                }
             }
         }
         .lockGate529()
