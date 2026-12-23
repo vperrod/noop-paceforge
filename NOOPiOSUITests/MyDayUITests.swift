@@ -5,7 +5,7 @@ import XCTest
 /// strip, gaps and an empty day, and the day graph on Today that opens it. Nothing here is real data.
 final class MyDayUITests: XCTestCase {
 
-    private func launch(day variant: String? = nil, paceForge: Bool = false, largeType: Bool = false) throws -> XCUIApplication {
+    private func launch(day variant: String? = nil, paceForge: Bool = false, largeType: Bool = false, reports: Bool = false) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append("--demo-seed")
         if let variant { app.launchArguments += ["-MyDayFixture", variant] }
@@ -23,6 +23,21 @@ final class MyDayUITests: XCTestCase {
                              "day_resting_kcal": 920, "day_total_kcal": 1200]
             ] as [String: Any]
             files["data/today-call.json"] = call
+            if reports {
+                let key = "2030-03-13"
+                let day: [String: Any] = ["date": key, "label": "Wed 13 Mar", "time": "25 min", "sleep": "7h 00",
+                                          "seconds": 1500, "plan": [], "sessions": [], "morning": "Steady",
+                                          "advice": "", "signals": "", "tonight": ""]
+                let comparison: [String: Any] = ["label": "Previous period", "dates": [key],
+                                                 "rows": [["label":"Time", "value":"25 min", "prior":"20 min"]]]
+                let periods: [[String: Any]] = ["daily", "weekly", "monthly"].map { kind in
+                    ["kind": kind, "key": kind == "daily" ? key : kind == "weekly" ? "2030-W10" : "2030-02",
+                     "title": kind.capitalized, "headline": "Example " + kind + " report", "lead": "Pace held steady.",
+                     "stats": [["label":"Time","value":"25 min"]], "dates":[key], "sections":[], "comparisons":[comparison]]
+                }
+                let reader: [String: Any] = ["periods": periods, "days": [key: day]]
+                files["data/reports/list.json"] = ["version": 1, "reader": reader] as [String: Any]
+            }
             app.launchEnvironment["PF_FIXTURE_JSON"] = String(decoding: try JSONSerialization.data(withJSONObject: files), as: UTF8.self)
         }
         if largeType {
@@ -59,6 +74,24 @@ final class MyDayUITests: XCTestCase {
         XCTAssertTrue(tab.waitForExistence(timeout: 20))
         tab.tap()
         XCTAssertTrue(element(app, "myday-strip").waitForExistence(timeout: 20), "My Day should draw its 24 h strip.")
+    }
+
+    func testReportsFromTodayAndPeriodNavigation() throws {
+        let app = try launch(day: "full", paceForge: true, reports: true)
+        let button = element(app, "today-reports")
+        XCTAssertTrue(button.waitForExistence(timeout: 30))
+        XCTAssertTrue(button.isHittable)
+        button.tap()
+        for kind in ["daily", "weekly", "monthly"] {
+            if kind != "daily" { element(app, "reports-" + kind).tap() }
+            XCTAssertTrue(label(app, "Example " + kind + " report").waitForExistence(timeout: 20))
+            attach(app, "Reader " + kind)
+        }
+        element(app, "report-compare").tap()
+        XCTAssertTrue(label(app, "Previous period").waitForExistence(timeout: 10))
+        element(app, "report-history").tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Workouts")).firstMatch.waitForExistence(timeout: 10))
+        attach(app, "Reader history")
     }
 
     func testConnectedTrainingBelowRings() throws {

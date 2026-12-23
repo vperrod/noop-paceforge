@@ -17,6 +17,11 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 592 (iPhone test candidate)
+
+- Open Reports beside the Today date or in Plan. Compare days, weeks and calendar months and inspect the sessions behind each review.
+- A single delivery path keeps old notifications quiet and opens the specific report, decision or workout.
+
 ## 12.0.13 build 591 (iPhone test candidate)
 
 - Today keeps the streak, device charge, add, share and customize controls directly below the date. Both rows stay visible as you scroll the dashboard.
