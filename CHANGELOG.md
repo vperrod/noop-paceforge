@@ -17,6 +17,11 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 594 (iPhone test candidate)
+
+- Reports opens daily, weekly and monthly reviews directly from the main bar.
+- Train brings Workouts, Week, Calendar and Season together. Report and plan updates have separate unread indicators.
+
 ## 12.0.13 build 593 (iPhone test candidate)
 
 - Today shows Needs you when there are decisions to make. One tap opens all the questions in a full-height sheet, including workout corrections.
