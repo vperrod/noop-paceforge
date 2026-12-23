@@ -31,8 +31,6 @@ struct PFTodayCards: View {
                 // One snapshot and one measured row. Scrolling must not mount another
                 // refreshing host for each section, especially when there are no questions.
                 if includesDailyOverview {
-                    let questions = snapshot.needsYou.filter { $0.kind == .workoutQuestions || $0.kind == .treadmillPace }
-                    if !questions.isEmpty { PFNeedsYouCard(items: questions) }
                     if let info = snapshot.todayCall, info.date == PFAPI.todayISO {
                         PFDailyReading(mode: .today, current: info)
                     }

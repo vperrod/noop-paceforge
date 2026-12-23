@@ -104,7 +104,7 @@ struct PFNeedsYouSheet: View {
         .onChange(of: isCleared) { _, cleared in
             if cleared { dismiss() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 }
 

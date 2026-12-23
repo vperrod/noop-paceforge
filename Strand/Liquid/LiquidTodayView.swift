@@ -1030,7 +1030,7 @@ struct LiquidTodayView: View {
         PFReportBrief()
         // 5. Today's Planned Session & Race/Last-Workout Row
         Group {
-            let mainCards: [PFTodayCard] = [.today]
+            let mainCards: [PFTodayCard] = [.needsYou, .today]
             PFTodayCards(cards: mainCards, includesDailyOverview: true, showsHiddenRow: false, showsTrainingRow: false,
                          lastWorkout: nil, containerID: "pf-today-cards-main",
                          onOpenNeedsYou: openNeedsYou, onReadWhy: readWhy)

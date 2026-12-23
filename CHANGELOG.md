@@ -17,6 +17,11 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 593 (iPhone test candidate)
+
+- Today shows Needs you when there are decisions to make. One tap opens all the questions in a full-height sheet, including workout corrections.
+- Includes the Reports reader and notification routing from build 592.
+
 ## 12.0.13 build 592 (iPhone test candidate)
 
 - Open Reports beside the Today date or in Plan. Compare days, weeks and calendar months and inspect the sessions behind each review.
