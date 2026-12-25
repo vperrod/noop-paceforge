@@ -129,6 +129,7 @@ struct LiftSessionEngine: Equatable {
     private(set) var plan: [LiftPlanItem]
     /// When the session began (unix seconds).
     let startTs: Int
+    let sessionId: String
     private(set) var stage: Stage
     /// Completed sets in COMPLETION order — which is the order they happened, not the plan's order,
     /// and is what `ord` is written from.
@@ -156,6 +157,7 @@ struct LiftSessionEngine: Equatable {
     init(plan: [LiftPlanItem], startTs: Int) {
         self.plan = plan
         self.startTs = startTs
+        self.sessionId = UUID().uuidString
         self.stage = .warmup
         self.sets = []
         self.stageStartedAt = startTs
@@ -166,7 +168,8 @@ struct LiftSessionEngine: Equatable {
     /// The undo history is deliberately NOT restored: it is a within-sitting convenience, and a
     /// stack that survives a relaunch invites reaching back past a save boundary.
     init(restoring plan: [LiftPlanItem], startTs: Int, stage: Stage,
-         sets: [LiftRecordedSet], stageStartedAt: Int) {
+         sets: [LiftRecordedSet], stageStartedAt: Int, sessionId: String = UUID().uuidString) {
+        self.sessionId = sessionId
         self.plan = plan
         self.startTs = startTs
         self.stage = stage

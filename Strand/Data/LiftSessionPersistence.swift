@@ -19,6 +19,7 @@ enum LiftSessionPersistence {
     /// finish and save the session after a relaunch.
     struct Snapshot: Codable, Equatable {
         var startSec: Int
+        var sessionId: String? = nil
         var programId: String?
         var programName: String?
         /// The plan, flattened at start. Stored rather than re-read from the program so that editing
@@ -145,7 +146,7 @@ enum LiftSessionPersistence {
                          pendingValues: [LiftSlot: LiftSessionController.PendingSetValues],
                          pendingWarmups: Set<LiftSlot>) -> Snapshot {
         Snapshot(
-            startSec: engine.startTs,
+            startSec: engine.startTs, sessionId: engine.sessionId,
             programId: programId,
             programName: programName,
             plan: engine.plan.map {
@@ -224,7 +225,8 @@ enum LiftSessionPersistence {
                             restSec: $0.restSec)
         }
         return LiftSessionEngine(restoring: plan, startTs: s.startSec,
-                                 stage: unbox(s.stage), sets: sets, stageStartedAt: s.stageStartedAt)
+                                 stage: unbox(s.stage), sets: sets, stageStartedAt: s.stageStartedAt,
+                                 sessionId: s.sessionId ?? UUID().uuidString)
     }
 
     private static func box(_ stage: LiftSessionEngine.Stage) -> Snapshot.StageBox {

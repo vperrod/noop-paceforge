@@ -3,6 +3,64 @@ import GRDB
 @testable import WhoopStore
 
 final class LiftLogStoreTests: XCTestCase {
+    func testLiftFinishRollsBackOnSetFailureAndRetrySavesOnlyOnce() async throws {
+        let store = try await WhoopStore.inMemory()
+        let row = mkSession(id: "sample", startTs: 1000, endTs: 1200, programId: nil)
+        let sets = [mkSet(id: "a", sessionId: row.id, ord: 0, setIndex: 1),
+                    mkSet(id: "b", sessionId: row.id, ord: 1, setIndex: 2)]
+        try await store.syncWrite { db in
+            try db.execute(sql: "CREATE TRIGGER failSave BEFORE INSERT ON liftSet WHEN NEW.ord = 1 BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+        }
+        do {
+            try await store.saveFinishedLift(row, sets: sets)
+            XCTFail("Expected a failed set write")
+        } catch { XCTAssertTrue(error is DatabaseError) }
+        let missing = try await store.liftSessions(deviceId: dev, fromTs: 0, toTs: 2000)
+        let partial = try await store.liftSets(sessionId: row.id)
+        let workouts = try await store.workouts(deviceId: dev, from: 0, to: 2000, limit: 10)
+        XCTAssertTrue(missing.isEmpty && partial.isEmpty && workouts.isEmpty)
+        try await store.syncWrite { db in try db.execute(sql: "DROP TRIGGER failSave") }
+        try await store.saveFinishedLift(row, sets: sets)
+        try await store.saveFinishedLift(row, sets: sets)
+        let saved = try await store.liftSets(sessionId: row.id)
+        let recorded = try await store.workouts(deviceId: dev, from: 0, to: 2000, limit: 10)
+        XCTAssertEqual(saved, sets)
+        XCTAssertEqual(recorded.map(\.startTs), [1000])
+        XCTAssertNil(recorded.first?.strain)
+    }
+
+    func testLiftRetryCanRegenerateIDsButCannotDiscardChangedWeight() async throws {
+        let store = try await WhoopStore.inMemory()
+        let row = mkSession(id: "sample", startTs: 1000, endTs: 1200, programId: nil)
+        let original = mkSet(id: "a", sessionId: row.id, ord: 0, setIndex: 1)
+        try await store.saveFinishedLift(row, sets: [original])
+        var retry = original
+        retry.id = "b"
+        try await store.saveFinishedLift(row, sets: [retry])
+        retry.weightKg = (original.weightKg ?? 0) + 1
+        do {
+            try await store.saveFinishedLift(row, sets: [retry])
+            XCTFail("A different set must not be acknowledged as saved")
+        } catch WhoopStore.LiftSaveError.conflictingRecording { }
+        let saved = try await store.liftSets(sessionId: row.id)
+        XCTAssertEqual(saved, [original])
+    }
+
+    func testLiftFinishCannotOverwriteAnotherSession() async throws {
+        let store = try await WhoopStore.inMemory()
+        let first = mkSession(id: "first", startTs: 1000, endTs: 1200, programId: nil)
+        try await store.saveFinishedLift(first, sets: [mkSet(id: "a", sessionId: first.id, ord: 0, setIndex: 1)])
+        let other = mkSession(id: "other", startTs: 1000, endTs: 1500, programId: nil)
+        do {
+            try await store.saveFinishedLift(other, sets: [mkSet(id: "b", sessionId: other.id, ord: 0, setIndex: 1)])
+            XCTFail("A different session already owns this start")
+        } catch { }
+        let recorded = try await store.workouts(deviceId: dev, from: 0, to: 2000, limit: 10)
+        let orphan = try await store.liftSets(sessionId: other.id)
+        XCTAssertEqual(recorded.map(\.endTs), [1200])
+        XCTAssertTrue(orphan.isEmpty)
+    }
+
     func testRecordedHistoryExcludesUnfinishedAndOtherSourceSessions() async throws {
         let store = try await WhoopStore.inMemory()
         let finished = mkSession(id: "finished", startTs: 1000, endTs: 1600, programId: nil)

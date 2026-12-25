@@ -31,6 +31,16 @@ struct PFTodayCall: Equatable {
         var score: Double?
         var band: String?
         var label: String?
+
+        /// Keep the displayed number on the same side of each NOOP threshold as the reading.
+        func displayScore(isStrap: Bool) -> String? {
+            guard let score, score.isFinite, (0...100).contains(score) else { return nil }
+            let rounded = Int(score.rounded())
+            if isStrap && (rounded == 34 || rounded == 67) && score < Double(rounded) {
+                return "<\(rounded)"
+            }
+            return String(rounded)
+        }
     }
 
     struct HRVRange: Equatable {
@@ -48,6 +58,7 @@ struct PFTodayCall: Equatable {
         /// Garmin's readiness factors, recovery time (hours) and HRV normal range; each is absent when the server omits it.
         var garminFactors: [String] = []
         var garminRecoveryHours: Double?
+        var garminRecoveryMinutes: Int?
         var garminHRV: HRVRange?
         /// "agree", "differ" or "unknown".
         var agreement = "unknown"
@@ -60,7 +71,12 @@ struct PFTodayCall: Equatable {
         }
 
         var recoveryLine: String? {
-            garminRecoveryHours.map { "Recovery time \(Int($0.rounded())) h" }
+            if let minutes = garminRecoveryMinutes {
+                if minutes < 60 { return "Recovery time \(minutes) min" }
+                let rest = minutes % 60
+                return "Recovery time \(minutes / 60) h" + (rest == 0 ? "" : " \(rest) min")
+            }
+            return garminRecoveryHours.map { "Recovery time \(Int($0.rounded())) h" }
         }
 
         var hrvLine: String? {
@@ -203,6 +219,7 @@ enum PFTodayCallParse {
         out.ownShow = j["own"]["show"].bool ?? false
         let garmin = j["garmin"]
         out.garminFactors = garmin["factors"].strings.filter { !$0.isEmpty }
+        out.garminRecoveryMinutes = garmin["recovery_time_min"].int.flatMap { $0 >= 0 ? $0 : nil }
         out.garminRecoveryHours = garmin["recovery_time_h"].double.flatMap { $0 >= 0 ? $0 : nil }
         let hrv = garmin["hrv_range_ms"]
         if let low = hrv["low"].double, let high = hrv["high"].double {

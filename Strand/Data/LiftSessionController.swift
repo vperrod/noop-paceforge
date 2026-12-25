@@ -499,9 +499,15 @@ final class LiftSessionController: ObservableObject {
         persist()
     }
 
+    func saveFailed() {
+        guard engine?.isFinished == true else { return }
+        log("Lift Log: session save failed. Draft retained for retry.")
+        undo()
+    }
+
     func finish() {
+        persist() // A legacy draft may not have its stable ID yet.
         engine?.finish(now: Int(Date().timeIntervalSince1970))
-        persist()
     }
 
     // MARK: - Finishing

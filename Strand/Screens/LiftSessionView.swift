@@ -811,14 +811,15 @@ struct LiftSessionView: View {
     }
 
     private func save() async {
-        guard !saving, let store = await repo.storeHandle() else { return }
+        guard !saving else { return }
         saving = true
         defer { saving = false }
 
+        guard let store = await repo.storeHandle(), session.isActive else { return }
         session.finish()
         guard let engine = session.engine else { return }
         let endTs = Int(Date().timeIntervalSince1970)
-        let sessionId = UUID().uuidString
+        let sessionId = engine.sessionId
         // After `finish`, which closes out the running rest: that set's measured rest belongs to it.
         let finished = session.setsToSave(completingUnfinished: unfinishedChoice == .complete)
 
@@ -841,7 +842,6 @@ struct LiftSessionView: View {
             programName: session.programName,
             sessionRpe: LiftFormat.number(sessionRpeText),
             note: session.programName)
-        _ = try? await store.upsertLiftSessions([row])
 
         // `ord` is COMPLETION order, which with out-of-order work is not the plan's order — and it
         // is the order that actually happened, which is what a session should read back as. Sets
@@ -859,19 +859,14 @@ struct LiftSessionView: View {
                 isWarmup: s.isWarmup, startTs: s.startTs, endTs: s.endTs,
                 restSec: s.restSec, note: nil)
         }
-        _ = try? await store.upsertLiftSets(rows)
+        do {
+            try await store.saveFinishedLift(row, sets: rows)
+        } catch {
+            session.saveFailed()
+            return
+        }
+        repo.noteWorkoutsChanged()
         await writeProgram(store: store, plan: engine.plan, sets: finished)
-
-        // Through the SAME path a manual workout takes, so it inherits overlap dedup, the engine's
-        // HR-derived strain fill and delete/merge. `strain` stays nil deliberately: the engine fills
-        // it from the heart rate the strap MEASURED, never from typed sets and reps.
-        let workout = WorkoutRow(
-            startTs: engine.startTs, endTs: endTs, sport: LiftSessionView.sport,
-            source: "manual", durationS: Double(max(0, endTs - engine.startTs)),
-            energyKcal: nil, avgHr: nil, maxHr: nil, strain: nil,
-            distanceM: nil, zonesJSON: nil, notes: session.programName, steps: nil)
-        await repo.saveManualWorkout(workout)
-
         await finishAndDismiss()
     }
 

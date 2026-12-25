@@ -134,6 +134,14 @@ final class PaceForgeTodayCallTests: XCTestCase {
         return try XCTUnwrap(PFTodayCallParse.document(json(text))).readiness
     }
 
+    func testNOOPScoreRoundingCannotCrossABandBoundary() {
+        for (score, expected) in [(33.97, "<34"), (34.0, "34"), (66.6, "<67"), (67.0, "67"), (72.8, "73")] {
+            XCTAssertEqual(PFTodayCall.Device(score: score).displayScore(isStrap: true), expected)
+        }
+        XCTAssertEqual(PFTodayCall.Device(score: 33.97).displayScore(isStrap: false), "34")
+        XCTAssertNil(PFTodayCall.Device(score: .infinity).displayScore(isStrap: true))
+    }
+
     func testGarminFactorsRecoveryTimeAndHRVRangeAreParsed() throws {
         let r = try readiness(#"{"score": 70, "factors": ["Sleep good", "HRV balanced"], "recovery_time_h": 14, "hrv_range_ms": {"low": 31, "high": 44, "last_night": 36}}"#)
         XCTAssertEqual([r.garminFactors, [r.garminRecoveryHours.map { String($0) } ?? ""], [String(r.garminHRV?.low ?? 0), String(r.garminHRV?.lastNight ?? 0)]],
@@ -156,6 +164,13 @@ final class PaceForgeTodayCallTests: XCTestCase {
     func testNonStringFactorsAreDroppedAndTheLineKeepsThree() throws {
         let r = try readiness(#"{"factors": ["A", 5, "B", "C", "D"]}"#)
         XCTAssertEqual(r.factorsLine, "A \u{00B7} B \u{00B7} C")
+    }
+
+    func testRecoveryTimeUsesSourceMinutesEvenWhenHoursRoundedToZero() throws {
+        XCTAssertEqual(try readiness(#"{"recovery_time_min":1,"recovery_time_h":0}"#).recoveryLine, "Recovery time 1 min")
+        XCTAssertEqual(try readiness(#"{"recovery_time_min":0}"#).recoveryLine, "Recovery time 0 min")
+        XCTAssertEqual(try readiness(#"{"recovery_time_min":92}"#).recoveryLine, "Recovery time 1 h 32 min")
+        XCTAssertNil(try readiness(#"{"recovery_time_min":-1}"#).recoveryLine)
     }
 
     func testRecoveryTimeAndHRVRangeLinesRead() throws {

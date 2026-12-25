@@ -140,6 +140,7 @@ final class LiftSessionPersistenceTests: XCTestCase {
         let back = try XCTUnwrap(LiftSessionPersistence.decode(encoded))
         let rebuilt = LiftSessionPersistence.engine(from: back)
 
+        XCTAssertEqual(rebuilt.sessionId, engine.sessionId)
         XCTAssertEqual(rebuilt.plan[0].programItemId, "line-7",
                        "without this the added set could not be written back after a relaunch")
         XCTAssertEqual(rebuilt.plan[0].targetSets, 3, "the added set survives a crash")

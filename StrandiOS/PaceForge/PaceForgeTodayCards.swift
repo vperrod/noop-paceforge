@@ -432,8 +432,8 @@ private struct PFHowYouAreCard: View {
     private func column(_ title: String, _ device: PFTodayCall.Device, lines: [String] = []) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(StrandFont.caption.weight(.semibold)).foregroundStyle(StrandPalette.textSecondary)
-            if let score = device.score {
-                Text(HideScoresPrefs.shown(String(Safe.int(score)), hidden: hiding.hides(.scores)))
+            if let score = device.displayScore(isStrap: title == "NOOP") {
+                Text(HideScoresPrefs.shown(score, hidden: hiding.hides(.scores)))
                     .font(StrandFont.rounded(30))
                     .foregroundStyle(StrandPalette.textPrimary)
             } else {
