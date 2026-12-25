@@ -17,6 +17,10 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 597 (iPhone test candidate)
+
+- Show combined training load and recovery forecast accuracy on Today when available.
+
 ## 12.0.13 build 596 (iPhone test candidate)
 
 - Keep completed lifts and their sets together across retries. Preserve repeated working sets.
