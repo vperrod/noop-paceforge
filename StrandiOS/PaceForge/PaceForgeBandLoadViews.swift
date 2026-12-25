@@ -169,7 +169,13 @@ struct PFMuscularLoadCard: View {
         PFCard("Muscular load", icon: "dumbbell.fill") {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(load.top) { group in PFMuscleGroupRow(group: group) }
+                if let reason = load.incompleteReason { PFParagraph(reason) }
                 PFMuscularWeeks(weeks: load.weekly)
+                if load.weekly.contains(where: { ($0.unknownSessions ?? 0) > 0 }) {
+                    ForEach(load.weekly.filter { ($0.unknownSessions ?? 0) > 0 }) { week in
+                        PFParagraph("\(week.weekEnding) · \(week.coverageText)")
+                    }
+                }
                 if load.calibrating {
                     Text("Calibrating: under four weeks of sets, so the ratios are rough.")
                         .font(LookFont.text(12.5, weight: .semibold))
@@ -181,6 +187,12 @@ struct PFMuscularLoadCard: View {
                         .font(LookFont.text(12, weight: .medium))
                         .foregroundStyle(NoopLook.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                let others = load.allGroups.filter { item in !load.top.contains { $0.key == item.key } }
+                if !others.isEmpty {
+                    DisclosureGroup("Other muscle groups") {
+                        ForEach(others) { group in PFMuscleGroupRow(group: group) }
+                    }
                 }
             }
         }
@@ -226,11 +238,11 @@ private struct PFMuscularWeeks: View {
             HStack(alignment: .bottom, spacing: 6) {
                 ForEach(weeks) { week in
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(NoopLook.rest.opacity(0.6))
+                        .fill((week.unknownSessions ?? 0) > 0 ? PFColor.warning : NoopLook.rest.opacity(0.6))
                         .frame(height: max(4, 44 * CGFloat(week.sets) / CGFloat(busiest)))
                         .frame(maxWidth: .infinity)
                         .accessibilityLabel("Week ending \(week.weekEnding)")
-                        .accessibilityValue("\(week.sets) sets")
+                        .accessibilityValue(week.coverageText)
                 }
             }
             .frame(height: 44, alignment: .bottom)

@@ -59,7 +59,23 @@ struct PFWorkoutStory {
         let text: String
     }
 
+    struct ReportedNote {
+        let heading: String
+        let text: String
+        let values: [String]
+
+        init?(_ row: PFJ) {
+            guard let heading = row["heading"].text, let text = row["text"].text else { return nil }
+            self.heading = heading
+            self.text = text
+            let raw = row["values"].array
+            let values = raw.compactMap { $0.text }
+            self.values = values.count == raw.count && values.count <= 8 ? values : []
+        }
+    }
+
     struct WorkoutSummary {
+        let reportedNotes: [ReportedNote]
         let title: String
         let rows: [ReviewSection]
         let note: String?
@@ -92,6 +108,8 @@ struct PFWorkoutStory {
             highlights = entries("highlights")
             let times = value["durations"].array.compactMap(\.double)
             durations = (2...3).contains(times.count) && times.allSatisfy { $0.isFinite && $0 > 0 } ? times : []
+            reportedNotes = value["sport"].text == "strength"
+                ? value["reported_notes"].array.compactMap { ReportedNote($0) } : []
             study = PFWorkoutStudy(value)
             reported = value["efforts"]["reported"].int
             planned = value["efforts"]["planned"].int

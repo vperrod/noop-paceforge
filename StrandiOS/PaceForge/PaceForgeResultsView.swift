@@ -363,6 +363,9 @@ struct PFResultsSheet: View {
             if let activity, PFActivityEditRules.recordingID(activity.id) != nil {
                 PFMatchControl(activity: activity, sessions: currentSnapshot.sessions) { showMatch($0, of: activity) }
             }
+            if race == nil, let notes = outcome?.reportedNotes, !notes.isEmpty {
+                PFReportedNotesCard(notes: notes)
+            }
         case .execution:
             if let race { PFRaceSegmentsCard(race: race) }
             if let pairs = storyLoader.story?.racePairs, pairs.count == 8,
@@ -1454,6 +1457,35 @@ private struct PFSplitsCard: View {
         } else {
             label.frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+private struct PFReportedNotesCard: View {
+    let notes: [PFWorkoutStory.ReportedNote]
+    private let hiding = PFHiding()
+
+    var body: some View {
+        PFCard("From your TrueCoach notes", icon: "text.quote") {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(notes.enumerated()), id: \.offset) { index, note in
+                    if index > 0 { Divider() }
+                    Text(hiding.text(note.heading))
+                        .font(StrandFont.body.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !note.values.isEmpty {
+                        Text(hiding.text(note.values.joined(separator: "  ·  ")))
+                            .font(StrandFont.body.weight(.bold))
+                            .foregroundStyle(StrandPalette.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(hiding.text(note.text))
+                        .font(StrandFont.subhead)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .containerIdentifier("pf-reported-notes")
     }
 }
 

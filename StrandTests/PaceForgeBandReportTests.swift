@@ -184,6 +184,18 @@ final class PaceForgeBandReportTests: XCTestCase {
         XCTAssertEqual(load.weekly.map(\.unknownSessions), [nil, 0, 2])
     }
 
+    func testCoverageDescribesMissingWeeksWithoutAssumingRest() throws {
+        let doc = json("""
+        {"muscular_load":{"available":false,"unknown_sessions":2,"reason":"Set count unknown"}}
+        """)
+        let missing = try XCTUnwrap(PFBandParse.muscularLoad(strength: doc))
+        XCTAssertEqual(missing.incompleteReason, "Set count unknown")
+        let week = PFMuscularWeek(weekEnding: "2030-01-01", sets: 0, unknownSessions: 2)
+        XCTAssertEqual(week.coverageText, "Set count unknown · 2 incomplete sessions")
+        XCTAssertEqual(PFMuscularWeek(weekEnding: "2030-01-08", sets: 3, unknownSessions: 1).coverageText,
+                       "At least 3 sets · 1 incomplete session")
+    }
+
     func testUnavailableMuscularLoadIsHidden() {
         XCTAssertNil(PFBandParse.muscularLoad(strength: json("{\"muscular_load\": {\"available\": false}}")))
         XCTAssertNil(PFBandParse.muscularLoad(strength: json("{}")))

@@ -133,6 +133,13 @@ struct PFMuscularWeek: Equatable, Identifiable {
 
     /// Older servers did not attest to coverage.
     var unknownSessions: Int? = nil
+
+    var coverageText: String {
+        guard let missing = unknownSessions, missing > 0 else { return "\(sets) sets" }
+        let base = sets > 0 ? "At least \(sets) sets" : "Set count unknown"
+        return "\(base) · \(missing) incomplete \(missing == 1 ? "session" : "sessions")"
+    }
+
     var id: String { weekEnding }
 }
 
@@ -146,6 +153,7 @@ struct PFMuscularLoad: Equatable {
     /// Sets per week, oldest first.
     var weekly: [PFMuscularWeek]
     var allGroups: [PFMuscleGroup] = []
+    var incompleteReason: String? = nil
 }
 
 // MARK: - The WHOOP strap's overnight HRV (data/strap-hrv.json)
@@ -327,7 +335,11 @@ enum PFBandParse {
     /// `fitness.json`'s `strength` block; nil when the server marks it unavailable (no set on file).
     static func muscularLoad(strength: PFJ) -> PFMuscularLoad? {
         let m = strength["muscular_load"]
-        guard isObject(m), m["available"].bool == true else { return nil }
+        guard isObject(m), let available = m["available"].bool else { return nil }
+        if !available {
+            guard (m["unknown_sessions"].int ?? 0) > 0, let reason = m["reason"].text else { return nil }
+            return PFMuscularLoad(calibrating: false, top: [], weekly: [], incompleteReason: reason)
+        }
         let groups = m["groups"]
         let top = m["top"].strings.prefix(3).compactMap { key in muscleGroup(key, groups[key]) }
         let weekly: [PFMuscularWeek] = m["weekly"].array.compactMap { w in
