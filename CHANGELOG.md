@@ -17,6 +17,12 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 596 (iPhone test candidate)
+
+- Keep completed lifts and their sets together across retries. Preserve repeated working sets.
+- Show readiness timing and incomplete strength coverage more clearly.
+- Append a read-only summary to Review when a strength session has eligible notes.
+
 ## 12.0.13 build 595 (iPhone test candidate)
 
 - Daily reports connect recent readings and check-ins to the next decision. Weekly and monthly reports explain training progress.
