@@ -301,7 +301,7 @@ struct PFStrengthHistory: Equatable {
         var rpe: Double?
         var source: String
         var isPR: Bool
-        var id: String { "\(date)|\(weightKg)|\(reps)|\(source)" }
+        var id: String
     }
 
     struct Exercise: Equatable, Identifiable {
@@ -331,6 +331,16 @@ struct PFStrengthHistory: Equatable {
     var exercises: [Exercise]
     var summaries: [Summary]
     var summariesNote: String?
+
+    /// A bodyweight session has reps in set order. It never enters weighted bests.
+    struct BodyweightSession: Equatable {
+        var exerciseID: String
+        var date: String
+        var reps: [Int]
+        var source: String
+    }
+
+    var bodyweight: [BodyweightSession] = []
 
     /// The exercises this phone's own Lift Log does not already show: those with at least one set from another source, each with only
     /// those sets. An exercise whose every set is the phone's own is left out; it is drawn from the phone's own log above.
@@ -380,10 +390,11 @@ struct PFStrengthHistory: Equatable {
         }
         let exercises: [Exercise] = doc["exercises"].array.compactMap { row in
             guard let key = row["key"].text, let name = row["name"].text else { return nil }
-            let history: [Point] = row["history"].array.compactMap { point in
+            let history: [Point] = row["history"].array.enumerated().compactMap { index, point in
                 guard let date = point["date"].text, let weight = point["weight_kg"].double, let reps = point["reps"].int else { return nil }
                 return Point(date: date, weightKg: weight, reps: reps, e1rmKg: point["e1rm_kg"].double, rpe: point["rpe"].double,
-                             source: point["source"].text ?? "", isPR: point["pr"].bool ?? false)
+                             source: point["source"].text ?? "", isPR: point["pr"].bool ?? false,
+                             id: point["set_id"].text ?? "legacy:\(key):\(date):\(index)")
             }
             return Exercise(key: key, name: name, exerciseID: row["exercise_id"].text, sets: row["sets"].int ?? history.count,
                             prCount: row["pr_count"].int ?? 0, bestWeight: best(row["best_weight"]), bestE1RM: best(row["best_e1rm"]),
@@ -394,8 +405,17 @@ struct PFStrengthHistory: Equatable {
             return Summary(id: id, provider: row["provider"].text ?? "", date: date, title: row["title"].text,
                            durationSeconds: row["duration_seconds"].int)
         }
+        let bodyweight: [BodyweightSession] = doc["bodyweight"].array.flatMap { group -> [BodyweightSession] in
+            guard let exerciseID = group["exercise_id"].text else { return [] }
+            return group["history"].array.compactMap { row in
+                let reps = row["reps"].array.compactMap { $0.int }
+                guard let date = row["date"].text, let source = row["source"].text,
+                      !reps.isEmpty, reps.count == row["reps"].array.count, reps.allSatisfy({ $0 > 0 }) else { return nil }
+                return BodyweightSession(exerciseID: exerciseID, date: date, reps: reps, source: source)
+            }
+        }
         return PFStrengthHistory(since: doc["since"].text, through: doc["through"].text, equation: doc["equation"].text, exercises: exercises,
-                                 summaries: summaries, summariesNote: doc["summaries_note"].text)
+                                 summaries: summaries, summariesNote: doc["summaries_note"].text, bodyweight: bodyweight)
     }
 
     /// "Mon 9 Nov \u{00B7} Push day", or the day alone when the title is empty.

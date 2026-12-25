@@ -273,6 +273,29 @@ final class LiftSessionFinishTests: XCTestCase {
     }
 
     /// The hub reloads on this: a saved session must announce itself, and a discarded one must not.
+    func testFailedFinishAndRelaunchRetainTheSameSessionUntilCommit() throws {
+        let first = halfDoneSession()
+        let pending = slot(1, 1)
+        first.updateSet(pending, weightKg: 32, reps: 6, rpe: 7, isWarmup: false)
+        let id = try XCTUnwrap(first.engine?.sessionId)
+        let before = first.engine?.sets
+        first.finish()
+        XCTAssertTrue(LiftSessionPersistence.isInFlight())
+        first.saveFailed()
+        XCTAssertTrue(first.isActive)
+        XCTAssertEqual(first.engine?.sets, before)
+        XCTAssertEqual(first.savedSessions, 0)
+        let reopened = controller()
+        reopened.resumeSaved()
+        XCTAssertEqual(reopened.engine?.sessionId, id)
+        XCTAssertEqual(reopened.engine?.sets, before)
+        XCTAssertEqual(reopened.enteredValues(for: pending).weightKg, 32)
+        reopened.finish()
+        reopened.finishedSaving()
+        XCTAssertEqual(reopened.savedSessions, 1)
+        XCTAssertFalse(LiftSessionPersistence.isInFlight())
+    }
+
     func testSavingASessionIsAnnouncedButDiscardingIsNot() {
         let c = controller()
         c.start(plan: plan(), programId: nil, programName: nil)

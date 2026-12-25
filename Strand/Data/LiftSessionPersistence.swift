@@ -118,10 +118,12 @@ enum LiftSessionPersistence {
     // MARK: - UserDefaults
 
     static func store(_ snapshot: Snapshot?, into d: UserDefaults = .standard) {
-        guard let snapshot, let data = encode(snapshot) else {
-            d.removeObject(forKey: defaultsKey)
+        guard let snapshot else {
+            clear(d)
             return
         }
+        // A failed update must leave the last recoverable session intact.
+        guard let data = encode(snapshot) else { return }
         d.set(data, forKey: defaultsKey)
     }
 

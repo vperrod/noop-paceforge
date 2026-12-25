@@ -131,6 +131,8 @@ struct PFMuscularWeek: Equatable, Identifiable {
     var weekEnding: String
     var sets: Int
 
+    /// Older servers did not attest to coverage.
+    var unknownSessions: Int? = nil
     var id: String { weekEnding }
 }
 
@@ -143,6 +145,7 @@ struct PFMuscularLoad: Equatable {
     var total: PFMuscleGroup?
     /// Sets per week, oldest first.
     var weekly: [PFMuscularWeek]
+    var allGroups: [PFMuscleGroup] = []
 }
 
 // MARK: - The WHOOP strap's overnight HRV (data/strap-hrv.json)
@@ -329,10 +332,13 @@ enum PFBandParse {
         let top = m["top"].strings.prefix(3).compactMap { key in muscleGroup(key, groups[key]) }
         let weekly: [PFMuscularWeek] = m["weekly"].array.compactMap { w in
             guard let day = w["week_ending"].text, let sets = w["sets"].int else { return nil }
-            return PFMuscularWeek(weekEnding: day, sets: sets)
+            return PFMuscularWeek(weekEnding: day, sets: sets,
+                                  unknownSessions: w["unknown_sessions"].int.flatMap { $0 >= 0 ? $0 : nil })
         }
+        let keys = (groups.raw as? [String: Any] ?? [:]).keys.sorted()
+        let allGroups = keys.compactMap { muscleGroup($0, groups[$0]) }
         return PFMuscularLoad(source: m["source"].text, note: m["note"].text, calibrating: m["calibrating"].bool ?? false,
-                              top: Array(top), total: muscleGroup("total", m["total"]), weekly: weekly)
+                              top: Array(top), total: muscleGroup("total", m["total"]), weekly: weekly, allGroups: allGroups)
     }
 
     // MARK: Strap HRV

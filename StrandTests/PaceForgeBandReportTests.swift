@@ -171,6 +171,19 @@ final class PaceForgeBandReportTests: XCTestCase {
         XCTAssertEqual(load.top.map { $0.key }, ["legs"])
     }
 
+    func testCoverageDistinguishesRestMissingAndLegacyWeeksWithoutChangingTopGroups() throws {
+        let doc = json("""
+        {"muscular_load": {"available": true, "top": ["legs"], "groups": {"legs": {"acute_sets": 4},
+         "unclassified": {"acute_sets": 1}, "core": {"acute_sets": 0}},
+         "weekly": [{"week_ending": "2030-03-06", "sets": 0}, {"week_ending": "2030-03-13", "sets": 0, "unknown_sessions": 0},
+                    {"week_ending": "2030-03-20", "sets": 0, "unknown_sessions": 2}]}}
+        """)
+        let load = try XCTUnwrap(PFBandParse.muscularLoad(strength: doc))
+        XCTAssertEqual(load.top.map(\.key), ["legs"])
+        XCTAssertEqual(load.allGroups.map(\.key), ["core", "legs", "unclassified"])
+        XCTAssertEqual(load.weekly.map(\.unknownSessions), [nil, 0, 2])
+    }
+
     func testUnavailableMuscularLoadIsHidden() {
         XCTAssertNil(PFBandParse.muscularLoad(strength: json("{\"muscular_load\": {\"available\": false}}")))
         XCTAssertNil(PFBandParse.muscularLoad(strength: json("{}")))

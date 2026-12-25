@@ -166,6 +166,33 @@ final class PaceForgeStrengthTests: XCTestCase {
      "summaries_note": "Summaries never count toward a best."}
     """
 
+    func testIdenticalSetsHaveDistinctIdentitiesAcrossSyncAndLegacyHistory() throws {
+        for ids in [true, false] {
+            let rows = ["a", "b"].map { id in
+                var row: [String: Any] = ["date": "2030-01-03", "weight_kg": 20, "reps": 5]
+                if ids { row["set_id"] = id }
+                return row
+            }
+            let doc = PFJ(["exercises": [["key": "press", "name": "Press", "history": rows]]])
+            let points = try XCTUnwrap(PFStrengthHistory.parse(doc)?.exercises.first?.history)
+            XCTAssertEqual(Set(points.map(\.id)).count, 2)
+            if ids { XCTAssertEqual(points.map(\.id), ["a", "b"]) }
+        }
+    }
+
+    func testBodyweightAndUnconfirmedReportsAreSeparateFromBests() throws {
+        let doc = json("""
+        {"exercises": [], "reported_sessions": [{"items": [{"reported": "11/9"}]}],
+         "bodyweight": [{"exercise_id": "push_up", "history": [
+            {"date": "2030-01-03", "source": "paceforge_log", "reps": [12, 8]},
+            {"date": "2030-01-04", "source": "paceforge_log", "reps": [12, null]}]}]}
+        """)
+        let history = try XCTUnwrap(PFStrengthHistory.parse(doc))
+        XCTAssertEqual(history.bodyweight.map(\.reps), [[12, 8]])
+        XCTAssertTrue(history.exercises.isEmpty)
+        XCTAssertTrue(history.beyondThisPhone.isEmpty)
+    }
+
     func testHistoryReadsBestsAndPoints() {
         let history = PFStrengthHistory.parse(json(historyJSON))
         XCTAssertEqual(history?.exercises.first?.bestWeight, PFStrengthHistory.Best(weightKg: 90, reps: 3, e1rmKg: 99, date: "2030-03-08", source: "hevy"))

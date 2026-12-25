@@ -125,6 +125,21 @@ final class LiftSessionPersistenceTests: XCTestCase {
         XCTAssertTrue(LiftSessionPersistence.pendingWarmups(from: decoded).isEmpty)
     }
 
+    func testEncodingFailureKeepsTheLastReadableDraft() throws {
+        let suite = "LiftSessionPersistenceTests.failedWrite"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let good = try XCTUnwrap(LiftSessionPersistence.decode(snapshotJSONWithoutProgramItemId()))
+        LiftSessionPersistence.store(good, into: defaults)
+        var broken = good
+        broken.sets[0].weightKg = .nan
+        XCTAssertNil(LiftSessionPersistence.encode(broken))
+        LiftSessionPersistence.store(broken, into: defaults)
+        XCTAssertEqual(LiftSessionPersistence.load(from: defaults), good)
+        LiftSessionPersistence.store(nil, into: defaults)
+        XCTAssertNil(LiftSessionPersistence.load(from: defaults))
+    }
+
     /// The round trip today's build performs on itself, including the new field.
     func testTodaysSnapshotRoundTripsWithTheProgramLine() throws {
         let plan = [LiftPlanItem(exercise: "Lat pulldown", primaryMuscle: .lats,
