@@ -7,6 +7,16 @@ final class PaceForgeTodayCallTests: XCTestCase {
 
     private func json(_ text: String) -> PFJ { PFJ(data: Data(text.utf8)) }
 
+    func testOptionalLoadAndForecast() throws {
+        let doc = json(#"{"call":{"verdict":"Done"},"assessment":{"combined_load":"Two sessions","recovery_forecast":"Tomorrow 62"}}"#)
+        let call = try XCTUnwrap(PFTodayCallParse.document(doc))
+        XCTAssertEqual(call.combinedLoad, "Two sessions")
+        XCTAssertEqual(call.recoveryForecast, "Tomorrow 62")
+        let old = try XCTUnwrap(PFTodayCallParse.document(json(#"{"call":{"verdict":"Done"}}"#)))
+        XCTAssertNil(old.combinedLoad)
+        XCTAssertNil(old.recoveryForecast)
+    }
+
     private let raceDay = """
     {"version": 1, "date": "2030-03-16", "generated_at": "2030-03-16T07:00:00+00:00",
      "call": {"verdict": "Race day: go as planned.", "reason": "Both devices read well.", "source": "daily-intel"},

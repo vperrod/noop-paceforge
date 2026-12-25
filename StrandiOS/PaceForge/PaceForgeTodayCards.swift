@@ -740,6 +740,23 @@ struct PFDailyReading: View {
                                                startPoint: .leading, endPoint: .trailing),
                                 in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
                 }
+                if mode == .today {
+                    if let load = info.combinedLoad {
+                        PFCard("Combined training load", icon: "calendar") {
+                            Text(load).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityIdentifier("pf-today-combined-load")
+                    }
+                    if let forecast = info.recoveryForecast {
+                        DisclosureGroup("Recovery forecast and accuracy") {
+                            Text(forecast).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                        }
+                        .tint(NoopLook.textSecondary)
+                        .padding(14)
+                        .background(NoopLook.card, in: RoundedRectangle(cornerRadius: NoopLook.Metric.tileRadius))
+                        .accessibilityIdentifier("pf-recovery-forecast")
+                    }
+                }
                 if mode == .movement, !info.movement.isEmpty {
                     Grid(alignment: .leading, horizontalSpacing: 12) {
                         GridRow {

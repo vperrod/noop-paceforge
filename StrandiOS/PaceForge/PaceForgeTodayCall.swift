@@ -129,6 +129,8 @@ struct PFTodayCall: Equatable {
     var sleepReading: String?
     var sleepDetail: String?
     var habit: String?
+    var combinedLoad: String?
+    var recoveryForecast: String?
     var bedtime: String?
     var recentMovement: [String: [String: Double]] = [:]
     var planAvailable: Bool?
@@ -159,6 +161,8 @@ enum PFTodayCallParse {
         out.resting = assessment["resting"].bool
         out.sleepDetail = assessment["sleep_detail"].text
         out.habit = assessment["habit"].text
+        out.combinedLoad = assessment["combined_load"].text
+        out.recoveryForecast = assessment["recovery_forecast"].text
         out.bedtime = assessment["tonight"].text
         out.planAvailable = assessment["plan_available"].bool
         for row in assessment["scheduled"].array {
