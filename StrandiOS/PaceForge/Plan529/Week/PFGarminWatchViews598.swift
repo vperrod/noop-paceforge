@@ -539,3 +539,160 @@ struct PFGarminWatchInspector598: View {
         }
     }
 }
+
+// MARK: - Planned Workout Hero Card, Grouped Session & Visible Coach Cues (v3 Parity)
+
+struct PFPlannedHeroCard598: View {
+    let dateLabel: String
+    let item: PFPlanWeekDoc.Item
+
+    private var tag: String { PFSportTagStyle598.tag(for: item) }
+    private var accent: Color { PFSportTagStyle598.color(for: tag) }
+
+    private var primaryTarget: String {
+        if let blocks = item.garminWatch?.profileBlocks,
+           let work = blocks.first(where: { ($0.target ?? "").isEmpty == false && $0.target != "Open (no alert)" && $0.isLap != true }),
+           let tgt = work.target {
+            return tgt
+        }
+        return item.effortLabel ?? item.title ?? "Planned session"
+    }
+
+    private var subtitle: String {
+        var parts: [String] = []
+        if let m = item.minutes, m > 0 { parts.append("\(m) min") }
+        if let km = item.km, km > 0 { parts.append(String(format: "%.1f km", km)) }
+        if let e = item.effortLabel, !e.isEmpty, e != primaryTarget { parts.append(e) }
+        if let src = item.sourceLabel, !src.isEmpty { parts.append(src) }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                PFSportTagPill598(tag: tag)
+                Text(dateLabel)
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(NoopLook.textSecondary)
+                Spacer()
+                if let gw = item.garminWatch {
+                    PFGarminBadge598(watch: gw)
+                }
+            }
+            Text(primaryTarget)
+                .font(.system(size: 24, weight: .heavy))
+                .foregroundStyle(NoopLook.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.system(size: 13))
+                    .foregroundStyle(NoopLook.textSecondary)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(colors: [accent.opacity(0.18), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(accent.opacity(0.38), lineWidth: 1))
+        .accessibilityIdentifier("plan598-hero")
+    }
+}
+
+struct PFGroupedSessionCard598: View {
+    let steps: [PFPlanWeekDoc.GarminStepPreview]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { _, st in
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(st.kind == "repeat" ? "THE SESSION · REPEAT BLOCK" : "THE SESSION")
+                            .font(.system(size: 11, weight: .heavy))
+                            .tracking(0.8)
+                            .foregroundStyle(NoopLook.textSecondary)
+                        Spacer()
+                        Text(st.kind == "repeat" ? "×\(st.iterations ?? 1)" : (st.end ?? ""))
+                            .font(.system(size: 14, weight: .heavy))
+                            .foregroundStyle(NoopLook.textPrimary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.white.opacity(0.06))
+
+                    let rows = st.kind == "repeat" ? (st.children ?? []) : [st]
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        Divider().overlay(Color.white.opacity(0.08))
+                        HStack(alignment: .center, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.description?.isEmpty == false ? row.description! : (row.stepType ?? "Step"))
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(NoopLook.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(row.end ?? "")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(NoopLook.textSecondary)
+                            }
+                            Spacer(minLength: 6)
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(row.target ?? "Open")
+                                    .font(.system(size: 13.5, weight: .bold))
+                                    .foregroundStyle(row.isLap == true ? Color(red: 1.0, green: 0.79, blue: 0.42) : Color(red: 0.369, green: 0.878, blue: 0.722))
+                                Text((row.stepType ?? "interval").capitalized)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(NoopLook.textSecondary)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                    }
+                }
+                .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.11), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        }
+        .accessibilityIdentifier("plan598-grouped-session")
+    }
+}
+
+struct PFCoachCues598: View {
+    let why: String?
+    let ifRed: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let why, !why.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("COACH'S FOCUS")
+                        .font(.system(size: 10.5, weight: .heavy))
+                        .tracking(0.8)
+                        .foregroundStyle(Color(red: 0.369, green: 0.878, blue: 0.722))
+                    Text(why)
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(NoopLook.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(red: 0.369, green: 0.878, blue: 0.722).opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            if let ifRed, !ifRed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("IF YOU WAKE UP RED")
+                        .font(.system(size: 10.5, weight: .heavy))
+                        .tracking(0.8)
+                        .foregroundStyle(Color(red: 1.0, green: 0.792, blue: 0.420))
+                    Text(ifRed)
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(NoopLook.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(red: 1.0, green: 0.792, blue: 0.420).opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+    }
+}

@@ -138,20 +138,28 @@ struct PFSessionSheet529: View {
         VStack(alignment: .leading, spacing: 12) {
             header(item, date: date, day: day, isDone: isDone, proxy: proxy)
             PFCoachSessionNote542(item: item, idPrefix: "plan529-sheet-coach", showsMustLine: false)
-            if !isDone { PFWatchChip529(sessionID: item.sessionId, showsUnknown: true) }
+            if !isDone, item.garminWatch == nil { PFWatchChip529(sessionID: item.sessionId, showsUnknown: true) }
             if !isDone, let id = item.sessionId, let recordings = item.linkableRecordings, !recordings.isEmpty {
                 PFLinkRecordingCard545(sessionID: id, sessionTitle: item.title ?? "The session", recordings: recordings) {
                     await store.refresh()
                     await model.refresh()
                 }
             }
-            if !isDone { PFIntensitySkylineCard598(item: item) }
-            if !isDone || execution?.isAvailable != true { PFWhatToDoCard543(item: item) }
             if !isDone {
+                PFPlannedHeroCard598(dateLabel: PFFormat.dayTitle(date), item: item)
+                PFIntensitySkylineCard598(item: item)
+                if let steps = item.garminWatch?.stepsPreview, !steps.isEmpty {
+                    PFGroupedSessionCard598(steps: steps)
+                } else {
+                    PFWhatToDoCard543(item: item)
+                }
+                PFCoachCues598(why: item.why, ifRed: item.ifRed)
                 PFGarminWatchInspector598(item: item) {
                     await store.refresh()
                     await model.refresh()
                 }
+            } else if execution?.isAvailable != true {
+                PFWhatToDoCard543(item: item)
             }
             if !isDone, item.kind == nil || item.kind == "session", let id = item.sessionId {
                 PFSessionEffortCard544(item: item, sessionID: id)

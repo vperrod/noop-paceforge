@@ -199,7 +199,7 @@ struct PFWeekItemCard529: View {
                     .font(PFPlanFont543.text(15, weight: .regular))
                     .foregroundStyle(NoopLook.textSecondary)
                     .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
                     .accessibilityIdentifier("plan529-summary-\(key)")
             }
             let badges = rowBadges
