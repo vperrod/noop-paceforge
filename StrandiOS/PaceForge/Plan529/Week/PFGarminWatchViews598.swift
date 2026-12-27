@@ -603,12 +603,26 @@ struct PFPlannedHeroCard598: View {
 struct PFGroupedSessionCard598: View {
     let steps: [PFPlanWeekDoc.GarminStepPreview]
 
+    private func blockTitle(_ st: PFPlanWeekDoc.GarminStepPreview) -> String {
+        if st.kind == "repeat" { return "MAIN SET · REPEAT" }
+        switch (st.stepType ?? "").lowercased() {
+        case "warmup": return "WARM-UP"
+        case "cooldown": return "COOL-DOWN"
+        case "recovery", "rest": return "RECOVERY"
+        default: return "WORK"
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("THE SESSION")
+                .font(.system(size: 11, weight: .heavy))
+                .tracking(0.9)
+                .foregroundStyle(NoopLook.textSecondary)
             ForEach(Array(steps.enumerated()), id: \.offset) { _, st in
                 VStack(spacing: 0) {
                     HStack {
-                        Text(st.kind == "repeat" ? "THE SESSION · REPEAT BLOCK" : "THE SESSION")
+                        Text(blockTitle(st))
                             .font(.system(size: 11, weight: .heavy))
                             .tracking(0.8)
                             .foregroundStyle(NoopLook.textSecondary)
@@ -663,7 +677,8 @@ struct PFCoachCues598: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let why, !why.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let why, !why.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               !why.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("booked by your coach") {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("COACH'S FOCUS")
                         .font(.system(size: 10.5, weight: .heavy))
