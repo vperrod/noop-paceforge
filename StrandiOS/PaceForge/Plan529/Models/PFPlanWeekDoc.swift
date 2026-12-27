@@ -229,6 +229,59 @@ struct PFPlanWeekDoc: Codable, Equatable {
         var minutesEstimated: Bool?
         /// Recordings of the session's day that no session has, on a session that is not done (the server leaves the key out otherwise).
         var linkableRecordings: [LinkableRecording]?
+        /// Build 598: distinct sport badge key (run | erg | hyrox | strength | bike | other) and Garmin Watch Inspector payload.
+        var sportTag: String?
+        var garminWatch: GarminWatch?
+    }
+
+    struct GarminWatch: Codable, Equatable {
+        var eligible: Bool?
+        var verdict: String?
+        var sportKey: String?
+        var garminWorkoutId: Int?
+        var scheduledOnGarmin: String?
+        var expandedStepCount: Int?
+        var lapStepCount: Int?
+        var repeatGroupCount: Int?
+        var stepsPreview: [GarminStepPreview]?
+        var profileBlocks: [GarminProfileBlock]?
+        var issues: [String]?
+        var warnings: [String]?
+        var quickFix: GarminQuickFix?
+        var watchStepsOverride: Bool?
+    }
+
+    struct GarminStepPreview: Codable, Equatable {
+        var order: Int?
+        var kind: String?
+        var stepType: String?
+        var iterations: Int?
+        var end: String?
+        var isLap: Bool?
+        var target: String?
+        var description: String?
+        var children: [GarminStepPreview]?
+    }
+
+    struct GarminProfileBlock: Codable, Equatable {
+        var label: String?
+        var end: String?
+        var target: String?
+        var sec: Int?
+        var h: Int?
+        var col: String?
+        var isLap: Bool?
+        var round: Int?
+        var rounds: Int?
+    }
+
+    struct GarminQuickFix: Codable, Equatable {
+        var kind: String?
+        var label: String?
+        var groupIdx: Int?
+        var stepIdx: Int?
+        var durationSeconds: Int?
+        var distanceMeters: Int?
     }
 
     /// One recording the athlete can link to a session that is not done: its id, local start "HH:MM", whole minutes, title and sport.

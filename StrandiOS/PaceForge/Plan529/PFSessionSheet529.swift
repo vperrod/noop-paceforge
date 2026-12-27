@@ -145,7 +145,14 @@ struct PFSessionSheet529: View {
                     await model.refresh()
                 }
             }
+            if !isDone { PFIntensitySkylineCard598(item: item) }
             if !isDone || execution?.isAvailable != true { PFWhatToDoCard543(item: item) }
+            if !isDone {
+                PFGarminWatchInspector598(item: item) {
+                    await store.refresh()
+                    await model.refresh()
+                }
+            }
             if !isDone, item.kind == nil || item.kind == "session", let id = item.sessionId {
                 PFSessionEffortCard544(item: item, sessionID: id)
             }

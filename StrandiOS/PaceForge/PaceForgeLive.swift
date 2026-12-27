@@ -249,6 +249,20 @@ enum PFAPI {
         return try await SelfHostedPushClient.paceForgeJobRequest("POST", "api/app/job", body: body, timeout: timeout)
     }
 
+    static func postGarminWatchFix(_ body: [String: Any]) async throws -> (status: Int, data: Data, retryAfter: Int?) {
+        if fixture != nil {
+            return (200, Data("{\"ok\":true}".utf8), nil)
+        }
+        return try await SelfHostedPushClient.paceForgeJobRequest("POST", "api/garmin/watch-fix", body: body, timeout: 45)
+    }
+
+    static func postErgBuilderSync() async throws -> (status: Int, data: Data, retryAfter: Int?) {
+        if fixture != nil {
+            return (200, Data("{\"ok\":true}".utf8), nil)
+        }
+        return try await SelfHostedPushClient.paceForgeJobRequest("POST", "api/ergbuilder/sync", body: [:], timeout: 45)
+    }
+
     /// `GET api/app/job/<id>`: where a slow job stands. The id is digits only (`PFJobReply` checks it before it is used here). In a
     /// UI-test fixture the `api/app/job/status` entry stands in for the server.
     static func jobStatus(_ id: String) async throws -> (status: Int, data: Data, retryAfter: Int?) {

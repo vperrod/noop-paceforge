@@ -24,6 +24,7 @@ struct PFWeekComing529: View {
     let hooks: PFWeekHooks529
     @ObservedObject var decisions: PFWeekDecisions529
     let reload: () async -> PFPlanWeekDoc?
+    @State private var sportFilter: String = "all"
 
     private var days: [PFPlanWeekDoc.Day] { doc.days ?? [] }
 
@@ -79,9 +80,10 @@ struct PFWeekComing529: View {
             }
             .pfWeekCard()
             PFNeedsStripView543(week: week, doc: doc, hooks: hooks, decisions: decisions)
+            PFSportFilterBar598(selected: $sportFilter)
             // Keyed by the day's date, not its position: a row keeps its own state when the list around it changes.
             ForEach(days, id: \.date) { day in
-                PFWeekDay529(week: week, day: day, isToday: isToday(day), hooks: hooks, allowsEdits: allowsEdits(day))
+                PFWeekDay529(week: week, day: day, isToday: isToday(day), hooks: hooks, allowsEdits: allowsEdits(day), sportFilter: sportFilter)
                     .id(day.date ?? "")
             }
             PFPlanButton543(title: "How are you today?", systemImage: "heart.text.square", identifier: "plan529-how-today") {

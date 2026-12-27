@@ -28,11 +28,16 @@ struct PFWeekDay529: View {
     let hooks: PFWeekHooks529
     /// False in a finished week: its sessions are history, so no change is offered.
     var allowsEdits = true
+    var sportFilter: String = "all"
 
     @ObservedObject private var model = PFUnified.model
     @State private var overlap: PFOverlapTarget543?
 
-    private var items: [PFPlanWeekDoc.Item] { day.items ?? [] }
+    private var items: [PFPlanWeekDoc.Item] {
+        let all = day.items ?? []
+        guard sportFilter != "all" else { return all }
+        return all.filter { $0.kind == "rest" || PFSportTagStyle598.tag(for: $0) == sportFilter }
+    }
     private var keyedItems: [(key: String, item: PFPlanWeekDoc.Item)] {
         items.enumerated().map { offset, item in
             (item.sessionId ?? "\(day.date ?? "")-\(item.kind ?? "")-\(item.raceDate ?? String(offset))", item)
@@ -163,12 +168,25 @@ struct PFWeekItemCard529: View {
     private var mainRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(item.title ?? "")
-                    .font(PFPlanFont543.text(17, weight: .bold))
-                    .foregroundStyle(NoopLook.textPrimary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    if kind == "session" || kind == nil {
+                        HStack(spacing: 6) {
+                            PFSportTagPill598(tag: PFSportTagStyle598.tag(for: item))
+                            if !PFPlanRow543.isDone(item), let gw = item.garminWatch {
+                                PFGarminBadge598(watch: gw)
+                            }
+                        }
+                    }
+                    Text(item.title ?? "")
+                        .font(PFPlanFont543.text(17, weight: .bold))
+                        .foregroundStyle(NoopLook.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer(minLength: 6)
+                if let blocks = item.garminWatch?.profileBlocks, !blocks.isEmpty {
+                    PFMiniSkyline598(blocks: blocks, fallbackColor: PFSportTagStyle598.color(for: PFSportTagStyle598.tag(for: item)))
+                }
                 if opensSomething {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 13, weight: .semibold))
@@ -190,7 +208,15 @@ struct PFWeekItemCard529: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .padding(.leading, isCoach ? 4 : 0)
+        .padding(.leading, isCoach ? 4 : 6)
+        .overlay(alignment: .leading) {
+            if kind == "session" || kind == nil {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(PFSportTagStyle598.color(for: PFSportTagStyle598.tag(for: item)))
+                    .frame(width: 4)
+                    .padding(.vertical, 4)
+            }
+        }
         .contentShape(Rectangle())
     }
 
