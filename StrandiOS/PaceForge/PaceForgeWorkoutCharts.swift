@@ -48,7 +48,8 @@ final class PFWorkoutChartsLoader: ObservableObject {
         guard let id = activityID?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
               let query = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { phase = .idle; return }
         exclusionError = nil
-        phase = .loading
+        // Keep the selected device and existing trace visible during a background refresh.
+        if !phase.waitingForWhoop(activityID: id) { phase = .loading }
         let fetched = await PFAPI.fetchDoc("api/workout-charts?activity_id=\(query)")
         // A cancelled fetch belongs to an id that is already stale; the newer one sets the state.
         guard !Task.isCancelled, generation == requestGeneration else { return }

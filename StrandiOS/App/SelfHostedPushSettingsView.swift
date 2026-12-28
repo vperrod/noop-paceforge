@@ -14,7 +14,8 @@ struct SelfHostedPushSettingsView: View {
     @AppStorage(PFPrefs.lockKey) private var lockPaceForge = false
     @AppStorage(PFPrefs.alertsKey) private var notifyAlerts = true
     @State private var token = ""
-    @State private var status = "Off. Nothing syncs until you enable this."
+    @State private var status = ""
+    @State private var hasToken = SelfHostedPushClient.tokenIsSet
     @State private var busy = false
     @State private var dataSummary = "Checking data stored on this iPhone…"
     @State private var dataRows: [SyncedDataRow] = []
@@ -38,50 +39,63 @@ struct SelfHostedPushSettingsView: View {
                     .toggleStyle(.switch)
                     .tint(StrandPalette.accent)
                     .disabled(!enabled && !ready)
-                    Text("On first sync, NOOP makes a safe copy of this iPhone database on your private Mini PC. After that, changes sync both ways; PaceForge reads the Mini PC copy. Garmin and Hume values keep their own source labels. Sync runs when NOOP opens or finishes a strap sync, and you can also run it here.")
+                    Text(enabled ? "Your iPhone and private PaceForge database sync automatically when NOOP opens and after your strap syncs."
+                                 : "Direct sync is off. Your strap data stays on this iPhone.")
                         .font(StrandFont.caption)
                         .foregroundStyle(StrandPalette.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
-                    TextField("PaceForge endpoint URL", text: $endpoint)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .textFieldStyle(.roundedBorder)
-                    SecureField("PaceForge bearer token", text: $token)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .textFieldStyle(.roundedBorder)
-                    HStack(spacing: 10) {
-                        Button("Save token") {
+                    if !hasToken {
+                        if Bundle.main.object(forInfoDictionaryKey: "PaceForgeInstanceURL") == nil {
+                            TextField("PaceForge site", text: $endpoint)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .keyboardType(.URL)
+                                .textFieldStyle(.roundedBorder)
+                        }
+                        SecureField("PaceForge connection token", text: $token)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .textFieldStyle(.roundedBorder)
+                        Button("Connect") {
                             guard SelfHostedPushClient.saveToken(token) else {
-                                status = "Could not save the token to iPhone Keychain."; return
+                                status = "Could not save this connection to iPhone Keychain."
+                                return
                             }
                             token = ""
-                            status = "Token saved securely on this iPhone."
+                            hasToken = SelfHostedPushClient.tokenIsSet
+                            status = ""
                         }
                         .buttonStyle(.borderedProminent)
-                        Button("Test connection") { runTest() }
-                            .buttonStyle(.bordered)
-                            .disabled(busy)
+                        .disabled(SelfHostedPushClient.configuredEndpoint == nil || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    HStack(spacing: 10) {
-                        Button("Sync now") { sendNow() }
-                            .buttonStyle(.bordered)
-                            .disabled(busy || !enabled)
-                        Button("Forget token", role: .destructive) {
-                            SelfHostedPushClient.clearToken()
-                            enabled = false
-                            status = "Token removed; sync is off."
+                    if ready {
+                        HStack(spacing: 10) {
+                            Button("Sync now") { sendNow() }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(busy || !enabled)
+                            Button("Test connection") { runTest() }
+                                .buttonStyle(.bordered)
+                                .disabled(busy)
                         }
-                        .buttonStyle(.bordered)
+                    }
+                    if hasToken {
+                        Button("Disconnect", role: .destructive) {
+                            SelfHostedPushClient.clearToken()
+                            hasToken = SelfHostedPushClient.tokenIsSet
+                            enabled = false
+                            status = hasToken ? "Could not remove the connection." : "Disconnected."
+                        }
+                        .disabled(busy)
                     }
                     if PFAPI.isConfigured {
                         PFSyncGarminRow()
                         PFSourceCaptureStatus().id(lastSuccess)
                     }
-                    Text(status)
-                        .font(StrandFont.caption)
-                        .foregroundStyle(StrandPalette.textSecondary)
+                    if !status.isEmpty {
+                        Text(status)
+                            .font(StrandFont.caption)
+                            .foregroundStyle(StrandPalette.textSecondary)
+                    }
                     if lastSuccess > 0 {
                         let last = lastSuccess
                         Text("Last successful database sync: \(Date(timeIntervalSince1970: last).formatted(date: .abbreviated, time: .shortened))")
@@ -182,8 +196,7 @@ struct SelfHostedPushSettingsView: View {
     }
 
     private var ready: Bool {
-        guard let url = URL(string: endpoint.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
-        return url.scheme?.lowercased() == "https" && url.host != nil && SelfHostedPushClient.tokenIsSet
+        hasToken && SelfHostedPushClient.configuredEndpoint != nil
     }
 
     private func sendNow() {

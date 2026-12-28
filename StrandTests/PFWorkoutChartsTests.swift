@@ -185,10 +185,13 @@ final class PFWorkoutChartsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(PFWorkoutCharts.parse(Data(json.utf8))).kind, "bike")
     }
 
-    func testWhoopStillSyncingShowsNoSeriesAndSaysSo() throws {
-        let json = #"{"available":true,"devices":{"garmin":"Garmin","whoop":"WHOOP"},"whoop_pending":true,"hr":{"whoop":{"samples":[[0,70],[1,71]],"gap_s":3}}}"#
+    func testPendingWhoopDoesNotClaimAnActiveSync() throws {
+        let json = #"{"available":true,"activity_id":"test-session","devices":{"garmin":"Garmin","whoop":"WHOOP"},"whoop_pending":true,"hr":{"whoop":{"samples":[[0,70],[1,71]],"gap_s":3}}}"#
         let doc = try XCTUnwrap(PFWorkoutCharts.parse(Data(json.utf8)))
-        XCTAssertEqual(doc.note(.whoop), "WHOOP is still syncing")
+        XCTAssertEqual(doc.note(.whoop), "Waiting for WHOOP heart rate for this workout.")
+        XCTAssertTrue(PFChartsPhase.ready(doc).waitingForWhoop(activityID: "test-session"))
+        XCTAssertFalse(PFChartsPhase.ready(doc).waitingForWhoop(activityID: "different"))
+        XCTAssertFalse(PFChartsPhase.loading.waitingForWhoop(activityID: "different"))
     }
 
     func testDocumentThatIsNotAvailableIsUnavailable() {

@@ -67,6 +67,7 @@ struct PFResultsSheet: View {
     private let reviewHiding = PFHiding()
     @State private var workoutTab: PFWorkoutDetailTab = .review
     @StateObject private var storyLoader = PFWorkoutStoryLoader()
+    @AppStorage(SelfHostedPushClient.lastSuccessKey) private var lastDatabaseSync = 0.0
     @StateObject private var chartsLoader = PFWorkoutChartsLoader()
     @State private var selectedActivityID: String?
     @State private var commentDraft = ""
@@ -163,7 +164,11 @@ struct PFResultsSheet: View {
             await model.refresh()
         }
         .task(id: storyRefreshKey) { await storyLoader.load(activeActivityID) }
-        .task(id: activeActivityID) { await chartsLoader.load(activeActivityID) }
+        .task(id: "\(activeActivityID ?? "")-\(lastDatabaseSync)") {
+            if case .ready(let current) = chartsLoader.phase, current.activityID == activeActivityID,
+               current.whoopPending != true { return }
+            await chartsLoader.load(activeActivityID)
+        }
         .task(id: activeActivityID) {
             results = nil
             if let id = activeActivityID {

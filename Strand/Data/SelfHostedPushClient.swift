@@ -217,6 +217,10 @@ enum SelfHostedPushClient {
             repo.appleHealthCache = nil
             repo.appleHealthLoadedSeq = -1
         }
+        // Keep the verified route through future upgrades, including unprovisioned builds.
+        if configuredEndpoint == endpoint, UserDefaults.standard.string(forKey: endpointKey) != endpoint.absoluteString {
+            UserDefaults.standard.set(endpoint.absoluteString, forKey: endpointKey)
+        }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastSuccessKey)
         return accepted
     }
@@ -664,7 +668,7 @@ enum SelfHostedPushClient {
         return exchanged
     }
 
-    private static func databaseEndpoint(from endpoint: URL, suffix: String) -> URL {
+    static func databaseEndpoint(from endpoint: URL, suffix: String) -> URL {
         guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else { return endpoint }
         if components.path.hasSuffix("/push") {
             components.path = String(components.path.dropLast("push".count)) + "db/" + suffix
@@ -922,24 +926,52 @@ enum SelfHostedPushClient {
         URLSession(configuration: .ephemeral, delegate: NoRedirectDelegate(), delegateQueue: nil)
     }
 
+    /// One instance root supplies both the app pages and the database exchange.
     static func normalizedEndpoint(from raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, var comps = URLComponents(string: trimmed),
-              comps.scheme?.lowercased() == "https", comps.host != nil,
-              comps.user == nil, comps.password == nil, comps.fragment == nil else { return nil }
-        let path = comps.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if !path.hasSuffix("api/noop/push") && !path.hasSuffix("noop/push") {
-            let base = path.isEmpty ? "paceforge" : path
-            comps.path = "/" + base + "/api/noop/push"
+        guard var components = URLComponents(string: trimmed),
+              components.scheme?.lowercased() == "https", let host = components.host, !host.isEmpty,
+              components.user == nil, components.password == nil, components.fragment == nil,
+              components.query == nil else { return nil }
+
+        var path = components.percentEncodedPath
+        while path.hasSuffix("/") { path.removeLast() }
+        guard !path.contains("//"), !path.split(separator: "/").contains(where: {
+            guard let part = String($0).removingPercentEncoding else { return true }
+            return part == "." || part == ".." || part.contains("/") || part.contains("\\")
+        }) else { return nil }
+        let suffixes = ["/api/noop/db/status", "/api/noop/db/changes", "/api/noop/db/bootstrap",
+                        "/api/noop/push", "/noop/push", "/api/push", "/push", "/api/noop", "/api"]
+        // The second component of /pf/<athlete> is a name, even if it is "api" or "push".
+        let route = path.hasPrefix("/pf/") ? "/" + path.split(separator: "/").dropFirst(2).joined(separator: "/") : path
+        if let suffix = suffixes.first(where: { route.hasSuffix($0) }) {
+            path.removeLast(suffix.count)
+        } else if path.isEmpty {
+            path = "/paceforge"
         }
-        return comps.url
+        components.percentEncodedPath = path + "/api/noop/push"
+        return components.url
+    }
+
+    /// The signed package may specify a public instance address and its exact previous
+    /// address. Never migrate by host alone. Multiple athletes can share a host.
+    static func resolvedEndpoint(saved: String, provisioned: String?, previous: String?) -> URL? {
+        let current = provisioned.flatMap { normalizedEndpoint(from: $0) }
+        if saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return current }
+        guard let endpoint = normalizedEndpoint(from: saved) else { return nil }
+        if let current, let previous, normalizedEndpoint(from: previous) == endpoint { return current }
+        return endpoint
+    }
+
+    static var configuredEndpoint: URL? {
+        resolvedEndpoint(saved: UserDefaults.standard.string(forKey: endpointKey) ?? "",
+                         provisioned: Bundle.main.object(forInfoDictionaryKey: "PaceForgeInstanceURL") as? String,
+                         previous: Bundle.main.object(forInfoDictionaryKey: "PaceForgePreviousInstanceURL") as? String)
     }
 
     private static func configuration() throws -> (URL, String) {
-        guard let raw = UserDefaults.standard.string(forKey: endpointKey),
-              let url = normalizedEndpoint(from: raw),
-              let token = loadToken(), !token.isEmpty else {
-            throw Failure.configuration("Enter a PaceForge HTTPS endpoint and bearer token in PaceForge sync settings.")
+        guard let url = configuredEndpoint, let token = loadToken(), !token.isEmpty else {
+            throw Failure.configuration("PaceForge is not connected on this iPhone.")
         }
         return (url, token)
     }

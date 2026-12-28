@@ -455,7 +455,7 @@ struct PFWorkoutCharts: Decodable {
 
     /// The line under the chart for this device: still syncing, no trace, or shown as an average. nil when there is nothing to say.
     func note(_ device: PFChartDevice) -> String? {
-        if device == .whoop, whoopPending == true { return "\(deviceName(device)) is still syncing" }
+        if device == .whoop, whoopPending == true { return "Waiting for \(deviceName(device)) heart rate for this workout." }
         if series(device).isEmpty { return "No \(deviceName(device)) heart rate for this workout." }
         if let averaged = heartRate(device)?.averagedS { return "\(deviceName(device)) is shown as a \(Safe.int(averaged))-second average." }
         return nil
@@ -711,6 +711,11 @@ enum PFChartsPhase {
     case failed
     case unavailable
     case ready(PFWorkoutCharts)
+
+    func waitingForWhoop(activityID: String) -> Bool {
+        guard case .ready(let current) = self else { return false }
+        return current.activityID == activityID && current.whoopPending == true
+    }
 
     /// What a fetched document shows: the charts, or "unavailable" for a document that is not readable or says it is not available.
     static func resolve(_ data: Data?, failed: Bool, activityID: String? = nil) -> PFChartsPhase {
