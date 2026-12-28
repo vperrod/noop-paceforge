@@ -162,7 +162,7 @@ struct PFSessionSheet529: View {
                 PFWhatToDoCard543(item: item)
             }
             if !isDone, item.kind == nil || item.kind == "session", let id = item.sessionId {
-                PFSessionEffortCard544(item: item, sessionID: id)
+                PFCollapsedEffortCard599(item: item, sessionID: id)
             }
             if isDone { PFWhatYouDidCard543(item: item, execution: execution) }
             if isDone || isReassessing(item) {

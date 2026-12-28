@@ -294,6 +294,7 @@ struct PFGarminWatchInspector598: View {
     let item: PFPlanWeekDoc.Item
     let onUpdated: () async -> Void
 
+    @State private var expanded = false
     @State private var busy = false
     @State private var statusMsg: String?
     @State private var editing = false
@@ -313,20 +314,36 @@ struct PFGarminWatchInspector598: View {
         if let gw = item.garminWatch, let sid = item.sessionId {
             let alerts = (gw.issues ?? []) + (gw.warnings ?? [])
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("On Your Garmin Watch")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(NoopLook.textPrimary)
-                        let idText = gw.garminWorkoutId.map { "ID #\($0)" } ?? "Not pushed yet"
-                        let stepText = gw.expandedStepCount.map { " · \($0) steps" } ?? ""
-                        Text("Sport: \(gw.sportKey ?? "-") · \(idText)\(stepText)")
-                            .font(.system(size: 12))
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
+                } label: {
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Garmin Watch")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(NoopLook.textPrimary)
+                            let sub = gw.quickFix != nil ? "1 step needs fix · Tap to inspect" : (gw.garminWorkoutId != nil ? "Verified · \(gw.expandedStepCount ?? 0) steps" : "Tap to inspect watch steps")
+                            Text(sub)
+                                .font(.system(size: 12))
+                                .foregroundStyle(NoopLook.textSecondary)
+                        }
+                        Spacer(minLength: 6)
+                        PFGarminBadge598(watch: gw)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(NoopLook.textSecondary)
                     }
-                    Spacer()
-                    PFGarminBadge598(watch: gw)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+
+                if expanded {
+                    Divider().overlay(Color.white.opacity(0.08))
+                    let idText = gw.garminWorkoutId.map { "ID #\($0)" } ?? "Not pushed yet"
+                    let stepText = gw.expandedStepCount.map { " · \($0) steps" } ?? ""
+                    Text("Sport: \(gw.sportKey ?? "-") · \(idText)\(stepText)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(NoopLook.textSecondary)
 
                 if !alerts.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -360,58 +377,60 @@ struct PFGarminWatchInspector598: View {
                     }
                 }
 
-                HStack(spacing: 8) {
-                    if let qf = gw.quickFix, let lbl = qf.label {
-                        Button {
-                            Task { await sendFix(sid: sid, body: ["session_id": sid, "action": "quick_fix"]) }
-                        } label: {
-                            Text("⚡ \(lbl)")
-                                .font(.system(size: 12, weight: .bold))
-                                .lineLimit(2)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .background(Color(red: 0.369, green: 0.878, blue: 0.722), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .foregroundStyle(Color.black)
+                    VStack(spacing: 8) {
+                        if let qf = gw.quickFix, let lbl = qf.label {
+                            Button {
+                                Task { await sendFix(sid: sid, body: ["session_id": sid, "action": "quick_fix"]) }
+                            } label: {
+                                Text("⚡ \(lbl)")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .padding(.horizontal, 10)
+                                    .background(Color(red: 0.369, green: 0.878, blue: 0.722), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .foregroundStyle(Color.black)
+                            }
+                            .disabled(busy)
                         }
-                        .disabled(busy)
-                    }
+                        HStack(spacing: 8) {
+                            Button {
+                                if !editing { seedEditor(from: gw) }
+                                editing.toggle()
+                            } label: {
+                                Text(editing ? "Close Editor" : "✏️ Edit Steps")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .foregroundStyle(NoopLook.textPrimary)
+                            }
+                            .disabled(busy)
 
-                    Button {
-                        if !editing { seedEditor(from: gw) }
-                        editing.toggle()
-                    } label: {
-                        Text(editing ? "Close Editor" : "✏️ Edit Steps")
-                            .font(.system(size: 12, weight: .bold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .foregroundStyle(NoopLook.textPrimary)
-                    }
-                    .disabled(busy)
-
-                    if gw.verdict != "off_watch" {
-                        Button {
-                            Task { await sendFix(sid: sid, body: ["session_id": sid, "action": "skip_watch"]) }
-                        } label: {
-                            Text("Free-Record")
-                                .font(.system(size: 12, weight: .semibold))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .foregroundStyle(NoopLook.textSecondary)
+                            if gw.verdict != "off_watch" {
+                                Button {
+                                    Task { await sendFix(sid: sid, body: ["session_id": sid, "action": "skip_watch"]) }
+                                } label: {
+                                    Text("Free-Record")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 9)
+                                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .foregroundStyle(NoopLook.textSecondary)
+                                }
+                                .disabled(busy)
+                            }
                         }
-                        .disabled(busy)
                     }
-                }
 
-                if editing {
-                    editorView(sid: sid)
-                }
+                    if editing {
+                        editorView(sid: sid)
+                    }
 
-                if let statusMsg {
-                    Text(statusMsg)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.369, green: 0.878, blue: 0.722))
+                    if let statusMsg {
+                        Text(statusMsg)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color(red: 0.369, green: 0.878, blue: 0.722))
+                    }
                 }
             }
             .padding(14)
@@ -613,58 +632,106 @@ struct PFGroupedSessionCard598: View {
         }
     }
 
+    private func firstMatch(_ pattern: String, in text: String) -> String? {
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let r = Range(m.range(at: 1), in: text) else { return nil }
+        return String(text[r])
+    }
+
+    private func parsed(_ row: PFPlanWeekDoc.GarminStepPreview) -> (name: String, dur: String, t1: String, t1Col: Color, t2: String, t3: String) {
+        let raw = (row.description?.isEmpty == false ? row.description! : (row.stepType ?? "Work")).trimmingCharacters(in: .whitespacesAndNewlines)
+        let low = raw.lowercased()
+        let isEasy = low.contains("easy") || low.contains("recover") || row.stepType == "recovery" || row.stepType == "rest"
+        var dur = (row.isLap == true) ? "" : (row.end ?? "")
+        if dur.isEmpty, let mt = firstMatch("\\b(\\d{1,2}:\\d{2})\\b", in: raw) { dur = mt }
+        if dur.isEmpty, let md = firstMatch("\\b(\\d{3,5}\\s*m|\\d+(?:\\.\\d+)?\\s*km)\\b", in: raw) { dur = md }
+        let mW = firstMatch("(\\d{2,3}[–-]\\d{2,3}\\s*W)", in: raw)
+        let mSplit = firstMatch("(\\d:\\d{2}[–-]\\d:\\d{2}\\s*/500\\s*m)", in: raw)
+        let mSpm = firstMatch("(\\d{2}[–-]\\d{2}\\s*SPM)", in: raw)
+        let mPace = firstMatch("(\\d:\\d{2}[–-]\\d:\\d{2}\\s*/km)", in: raw)
+        let cleanTgt = (row.target != nil && row.target != "Open (no alert)") ? row.target! : ""
+        let t1 = mW ?? mPace ?? (!cleanTgt.isEmpty ? cleanTgt : (isEasy ? "Easy" : ""))
+        let t2 = mSplit ?? ""
+        let t3 = mSpm ?? ""
+        var name = raw
+        if let r = name.range(of: " - ") { name = String(name[..<r.lowerBound]) }
+        if let r = name.range(of: " · ") { name = String(name[..<r.lowerBound]) }
+        if let r = name.range(of: "^\\d{1,2}:\\d{2}\\s*(?:at\\s+)?", options: [.regularExpression, .caseInsensitive]) {
+            name.removeSubrange(r)
+        }
+        if let r = name.range(of: ":\\s*\\d{1,2}:\\d{2}$", options: .regularExpression) {
+            name.removeSubrange(r)
+        }
+        name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty { name = isEasy ? "Easy" : (row.stepType ?? "Work").capitalized }
+        else { name = name.prefix(1).uppercased() + name.dropFirst() }
+        let col: Color = isEasy ? NoopLook.textSecondary : ((row.stepType == "warmup" || row.stepType == "cooldown") ? Color(red: 0.345, green: 0.722, blue: 1.0) : Color(red: 1.0, green: 0.420, blue: 0.341))
+        return (name, dur.isEmpty ? "—" : dur, t1, col, t2, t3)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("THE SESSION")
-                .font(.system(size: 11, weight: .heavy))
-                .tracking(0.9)
+                .font(.system(size: 11.5, weight: .heavy))
+                .tracking(1.0)
                 .foregroundStyle(NoopLook.textSecondary)
             ForEach(Array(steps.enumerated()), id: \.offset) { _, st in
                 VStack(spacing: 0) {
                     HStack {
                         Text(blockTitle(st))
-                            .font(.system(size: 11, weight: .heavy))
-                            .tracking(0.8)
+                            .font(.system(size: 11.5, weight: .heavy))
+                            .tracking(0.9)
                             .foregroundStyle(NoopLook.textSecondary)
                         Spacer()
                         Text(st.kind == "repeat" ? "×\(st.iterations ?? 1)" : (st.end ?? ""))
-                            .font(.system(size: 14, weight: .heavy))
+                            .font(.system(size: 16, weight: .heavy))
                             .foregroundStyle(NoopLook.textPrimary)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
                     .background(Color.white.opacity(0.06))
 
                     let rows = st.kind == "repeat" ? (st.children ?? []) : [st]
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        let d = parsed(row)
                         Divider().overlay(Color.white.opacity(0.08))
-                        HStack(alignment: .center, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.description?.isEmpty == false ? row.description! : (row.stepType ?? "Step"))
-                                    .font(.system(size: 14, weight: .bold))
+                        HStack(alignment: .center, spacing: 14) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(d.name)
+                                    .font(.system(size: 15.5, weight: .bold))
                                     .foregroundStyle(NoopLook.textPrimary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text(row.end ?? "")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(NoopLook.textSecondary)
+                                Text(d.dur)
+                                    .font(.system(size: 21, weight: .heavy))
+                                    .foregroundStyle(NoopLook.textPrimary)
                             }
-                            Spacer(minLength: 6)
+                            Spacer(minLength: 8)
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text(row.target ?? "Open")
-                                    .font(.system(size: 13.5, weight: .bold))
-                                    .foregroundStyle(row.isLap == true ? Color(red: 1.0, green: 0.79, blue: 0.42) : Color(red: 0.369, green: 0.878, blue: 0.722))
-                                Text((row.stepType ?? "interval").capitalized)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(NoopLook.textSecondary)
+                                if !d.t1.isEmpty {
+                                    Text(d.t1)
+                                        .font(.system(size: 17, weight: .heavy))
+                                        .foregroundStyle(d.t1Col)
+                                }
+                                if !d.t2.isEmpty {
+                                    Text(d.t2)
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(NoopLook.textPrimary)
+                                }
+                                if !d.t3.isEmpty {
+                                    Text(d.t3)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(NoopLook.textSecondary)
+                                }
                             }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 15)
                     }
                 }
-                .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.11), lineWidth: 1))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.11), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
         .accessibilityIdentifier("plan598-grouped-session")
@@ -678,7 +745,8 @@ struct PFCoachCues598: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let why, !why.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-               !why.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("booked by your coach") {
+               !why.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("booked by your coach"),
+               !why.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("it is a booked class") {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("COACH'S FOCUS")
                         .font(.system(size: 10.5, weight: .heavy))
@@ -709,5 +777,52 @@ struct PFCoachCues598: View {
                 .background(Color(red: 1.0, green: 0.792, blue: 0.420).opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
+    }
+}
+
+
+struct PFCollapsedEffortCard599: View {
+    let item: PFPlanWeekDoc.Item
+    let sessionID: String
+    @State private var expanded = false
+
+    private var summaryText: String {
+        var parts: [String] = []
+        if let e = item.effortLabel, !e.isEmpty { parts.append(e) }
+        else if let e = item.effort, !e.isEmpty { parts.append(e.capitalized) }
+        if let m = item.minutes, m > 0 { parts.append("\(m) min") }
+        return parts.isEmpty ? "Tap to adjust" : parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("How hard")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(NoopLook.textPrimary)
+                        Text(summaryText)
+                            .font(.system(size: 12))
+                            .foregroundStyle(NoopLook.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(NoopLook.textSecondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                PFSessionEffortCard544(item: item, sessionID: sessionID)
+            }
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 1))
     }
 }
