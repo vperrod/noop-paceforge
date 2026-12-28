@@ -922,11 +922,22 @@ enum SelfHostedPushClient {
         URLSession(configuration: .ephemeral, delegate: NoRedirectDelegate(), delegateQueue: nil)
     }
 
+    static func normalizedEndpoint(from raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, var comps = URLComponents(string: trimmed),
+              comps.scheme?.lowercased() == "https", comps.host != nil,
+              comps.user == nil, comps.password == nil, comps.fragment == nil else { return nil }
+        let path = comps.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !path.hasSuffix("api/noop/push") && !path.hasSuffix("noop/push") {
+            let base = path.isEmpty ? "paceforge" : path
+            comps.path = "/" + base + "/api/noop/push"
+        }
+        return comps.url
+    }
+
     private static func configuration() throws -> (URL, String) {
         guard let raw = UserDefaults.standard.string(forKey: endpointKey),
-              let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
-              ["https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
-              url.user == nil, url.password == nil, url.fragment == nil,
+              let url = normalizedEndpoint(from: raw),
               let token = loadToken(), !token.isEmpty else {
             throw Failure.configuration("Enter a PaceForge HTTPS endpoint and bearer token in PaceForge sync settings.")
         }
