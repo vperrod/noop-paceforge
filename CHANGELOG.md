@@ -17,6 +17,11 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 601 (iPhone test candidate)
+
+- PaceForge sync recognises saved site and API addresses automatically. Connected phones keep their credentials in Keychain.
+- Pending workout charts refresh when the database sync succeeds.
+
 ## 12.0.13 build 597 (iPhone test candidate)
 
 - Show combined training load and recovery forecast accuracy on Today when available.
