@@ -161,6 +161,7 @@ struct SleepPlannerView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("sleep-planner-sentence")
+            PFBandTrend(keys: ["sleep", "efficiency", "rest", "disturbances", "deep", "rem"])
             if let note = data.calibration.note {
                 Text(verbatim: "\(note). Until then the plan runs on defaults where your own data is missing.")
                     .font(LookFont.text(12.5, weight: .medium))

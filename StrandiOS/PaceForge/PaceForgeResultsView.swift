@@ -262,7 +262,7 @@ struct PFResultsSheet: View {
                 || model.savingWorkoutQuestions.contains(activeActivityID ?? "")
             let outcome = waiting ? nil : storyLoader.story?.workoutSummary
             if let activity {
-                PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race, highlights: outcome?.highlights ?? [])
+                PFStatTiles(activity: activity, hidesHeartRate: race != nil, race: race, highlights: outcome?.highlights ?? [], band: bandEvidence?.figures)
             }
             if let outcome { PFWorkoutOutcome(summary: outcome) }
             if !recordingQuestions.isEmpty {
@@ -395,9 +395,9 @@ struct PFResultsSheet: View {
             }
             let useStoryTrace = !hasDeviceCharts && (storyLoader.story?.hrPoints.count ?? 0) >= 3
                 && (detail?.samples.compactMap(\.hr).count ?? 0) < 3
-            if race == nil { PFWorkoutChartsCard(loader: chartsLoader, section: .execution) }
+            if race == nil { PFWorkoutChartsCard(loader: chartsLoader, section: .execution, band: bandEvidence) }
             if race == nil, let story = storyLoader.story {
-                PFStoryWorkoutCard(story: story, showsHeartRate: useStoryTrace)
+                PFStoryWorkoutCard(story: story, showsHeartRate: useStoryTrace, band: bandEvidence)
             }
             if let id = activeActivityID, race == nil {
                 PFWorkoutRunningAnalyticsCard(activityID: id)
@@ -427,11 +427,12 @@ struct PFResultsSheet: View {
             let hrr = detail?.hrr1 ?? activity?.hrr1
             let garmin = detail?.hrrGarmin ?? activity?.hrrGarmin
             if race == nil, hrr != nil || garmin != nil {
-                PFHRR1Card(hrr: hrr ?? PFHRR1(kind: PFHRR1.notMeasurable), garmin: garmin, tipsGarminWait: true)
+                PFHRR1Card(hrr: hrr ?? PFHRR1(kind: PFHRR1.notMeasurable), garmin: garmin, tipsGarminWait: true, postStop: bandEvidence?.postStop)
             }
             if race == nil {
                 PFEffortCard(strain: analysis?.strain, band: analysis?.strainBand, trimp: trimp,
-                             recovery: analysis?.recoveryReason, rank: detail?.effortRank)
+                             recovery: analysis?.recoveryReason, rank: detail?.effortRank,
+                             postStop: hrr == nil && garmin == nil ? bandEvidence?.postStop : nil)
             }
             if let id = activeActivityID {
                 PFWorkoutRecoveryImpactCard(activityID: id)
@@ -450,6 +451,13 @@ struct PFResultsSheet: View {
                 PFWorkoutBodyImpactCard(activityID: id)
             }
         }
+    }
+
+    private var bandEvidence: PFWhoopSupplement? {
+        guard recordingQuestions.isEmpty, !model.savingWorkoutQuestions.contains(activeActivityID ?? ""),
+              !reviewHiding.hides(.scores), !reviewHiding.hides(.body),
+              let story = storyLoader.story, story.coachingStatus != "awaiting_answers" else { return nil }
+        return story.whoopSupplement
     }
 
     /// Shows the sheet as the recording is matched now: the picked session (its only recording, as the server's link leaves it),
@@ -604,7 +612,8 @@ struct PFResultsSheet: View {
     private func coachCard(_ markdown: String?) -> some View {
         PFCoachVerdictCard(story: storyLoader.story, markdown: markdown, headline: analysis?.headline,
                            completionAnalysis: workout.completionAnalysis,
-                           status: activeActivityID.flatMap { currentSnapshot.analysisStatuses[$0] })
+                           status: activeActivityID.flatMap { currentSnapshot.analysisStatuses[$0] },
+                           band: storyLoader.story.flatMap { PFSessionReading($0) } == nil ? bandEvidence : nil)
     }
 }
 
@@ -760,6 +769,7 @@ private struct PFStatTiles: View {
     /// A race with an official time: that time leads as "Official", the watch's moving time stays beside it as "Watch".
     var race: PFRaceResult? = nil
     var highlights: [PFWorkoutStory.ReviewSection] = []
+    var band: PFBandFigures? = nil
 
     private var officialTime: String? {
         guard let race, race.official else { return nil }
@@ -820,7 +830,14 @@ private struct PFStatTiles: View {
         let first = highlights.isEmpty ? Array(items.prefix(6)) : highlights.map {
             PFStatTile(label: $0.heading, value: $0.text, unit: nil)
         }
-        let more = highlights.isEmpty ? Array(items.dropFirst(6)) : items
+        let cardiac = ["WHOOP Z4–5", "WHOOP Easy load", "WHOOP Cardio load"]
+        let additional = (band?.summary ?? []).filter { figure in
+            !first.contains { $0.label == figure.label } && (!hidesHeartRate || !cardiac.contains(figure.label))
+        }
+        let bandDetails = (band?.more ?? []).filter { !hidesHeartRate || !cardiac.contains($0.label) }
+        let more = (highlights.isEmpty ? Array(items.dropFirst(6)) : items) + bandDetails.map {
+            PFStatTile(label: $0.label, value: $0.value, unit: $0.unit)
+        }
         if !first.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
@@ -828,8 +845,12 @@ private struct PFStatTiles: View {
                     ForEach(Array(first.enumerated()), id: \.offset) { _, tile in
                         PFFigure(value: tile.value, unit: tile.unit, label: tile.label)
                     }
+                    ForEach(Array(additional.enumerated()), id: \.offset) { _, figure in
+                        PFFigure(value: figure.value, unit: figure.unit, label: figure.label)
+                            .accessibilityHint("WHOOP · NOOP estimate")
+                    }
                 }
-                if !more.isEmpty {
+                if !more.isEmpty || !additional.isEmpty {
                     DisclosureGroup("More stats") {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
                                   alignment: .leading, spacing: 16) {
@@ -837,6 +858,14 @@ private struct PFStatTiles: View {
                                 PFFigure(value: tile.value, unit: tile.unit, label: tile.label)
                             }
                         }.padding(.top, 10)
+                        if !additional.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("How to read your band data").font(StrandFont.caption.weight(.semibold))
+                                ForEach(Array((additional + bandDetails).enumerated()), id: \.offset) { _, figure in
+                                    if let text = figure.explanation { PFLabeled(label: figure.label, text: text) }
+                                }
+                            }.padding(.top, 10)
+                        }
                     }
                 }
                 // The corrected figures lead; what the watch recorded stays beside them, never replaced.
@@ -1239,6 +1268,7 @@ private struct PFEffortCard: View {
     let recovery: String?
     /// Where this session's load sits among the athlete's recent ones (2026-10-29); nil on an older document.
     var rank: PFEffortRank?
+    var postStop: String? = nil
 
     var body: some View {
         PFCard("Effort", icon: "flame.fill") {
@@ -1264,6 +1294,7 @@ private struct PFEffortCard: View {
                 } else {
                     PFParagraph("Strain is not scored for this session yet. It appears once the coach has analysed it.")
                 }
+                if let postStop { PFParagraph(postStop) }
                 if let trimp {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("TRIMP").font(StrandFont.overline).foregroundStyle(StrandPalette.textTertiary)

@@ -331,3 +331,148 @@ final class PFWorkoutChartsTests: XCTestCase {
     }
 
 }
+
+final class PFStrapResponseTests: XCTestCase {
+    func testMissingOrHeld() {
+        XCTAssertNil(PFStrapResponse(PFJ(nil)))
+        let data: [String: Any] = ["duration_s": 180, "recoveries": [["end_s": 100, "fall_60": 5]]]
+        XCTAssertNil(PFStrapResponse(PFJ(["whoop_assessment": data, "coaching_status": "awaiting_answers"])))
+    }
+
+    func testReadOnlyObservedPeriodsAndSignedChanges() throws {
+        let data: [String: Any] = [
+            "duration_s": 360,
+            "movement_profile": [
+                ["kind": "work", "start_s": 0, "end_s": 60, "relative_pct": 111, "avg_bpm": 149],
+                ["kind": "rest", "start_s": 60, "end_s": 105, "relative_pct": 78],
+                ["start_s": 300, "end_s": 361, "relative_pct": 80]
+            ],
+            "recoveries": [["end_s": 240, "round": 3, "end_bpm": 165.2, "fall_60": -3.4, "fall_120": 0], ["end_s": 350, "fall_60": 1]],
+            "short_rests": [["end_s": 60, "duration_s": 45, "fall": 7], ["end_s": 120, "duration_s": 65, "fall": 9]],
+            "sections": [["heading": "WHOOP · before training", "text": "Resting heart rate 50 bpm."]]
+        ]
+        let result = try XCTUnwrap(PFStrapResponse(PFJ(["whoop_assessment": data])))
+        XCTAssertEqual(result.periods.map(\.movement), [111, 78])
+        XCTAssertNil(result.periods.last?.bpm)
+        XCTAssertEqual(result.changes.map(\.seconds), [45, 60, 120])
+        XCTAssertEqual(result.changesByEffort.map { $0.map(\.seconds) }, [[45], [60, 120]])
+        XCTAssertEqual(result.changes[1].heading(at: "4:00"), "Round 3 · End 4:00 · 165.2 bpm")
+        XCTAssertEqual(result.changes[0].heading(at: "1:00"), "End 1:00")
+        XCTAssertEqual(result.changes.map(\.signedChange), ["↓ 7 bpm", "↑ 3.4 bpm", "Unchanged"])
+        XCTAssertTrue(result.changes[0].difference.contains("lower"))
+        XCTAssertTrue(result.changes[1].difference.contains("higher"))
+        XCTAssertEqual(result.changes.last?.difference, "unchanged")
+        XCTAssertNil(PFStrapResponse(PFJ(["whoop_assessment": ["sections": data["sections"]!]])))
+    }
+}
+
+final class PFResponseGraphTests: XCTestCase {
+    func testTabsLabelsBoundsAndHolds() throws {
+        let chart: [String: Any] = ["title":"Load", "source":"Reported sets", "legend":["Work","Recovery"],
+                                    "rows":[["label":"Round 1","value":6.2,"display":"6.2","second":8.4,"second_display":"8.4"],
+                                            ["label":"Round 2","value":-1,"display":"invalid"]]]
+        let panels = ["review":[chart]]
+        let result = try XCTUnwrap(PFResponseGraph.panels(PFJ(["workout_response":panels]))["review"]?.first)
+        XCTAssertEqual(result.rows.count, 1)
+        XCTAssertEqual(result.maximum, 8.4)
+        XCTAssertEqual(result.rows.first?.secondDisplay, "8.4")
+        XCTAssertTrue(PFResponseGraph.panels(PFJ(["workout_response":panels,"coaching_status":"awaiting_answers"])).isEmpty)
+    }
+}
+
+final class PFBandFigureTests: XCTestCase {
+    func testFiguresHaveSeparateSourcesAndSkipMissingValues() throws {
+        let fields = ["workout": [["label":"Motion load","value":"32","unit":"/100","explanation":"Band movement"],
+                                  ["label":"High motion","value":"0:00","unit":""],["label":"Missing"]],
+                      "morning": [["label":"REM sleep","value":"78","unit":"min"]]]
+        let data = try XCTUnwrap(PFBandFigures(PFJ(["whoop_metrics":fields])))
+        XCTAssertEqual(data.workout.map(\.value), ["32","0:00"])
+        XCTAssertEqual(data.workout.first?.explanation, "Band movement")
+        XCTAssertNil(data.workout.last?.unit)
+        XCTAssertNil(PFBandFigures(PFJ(["whoop_metrics":fields,"coaching_status":"awaiting_answers"])))
+        XCTAssertNil(PFBandFigures(PFJ([:])))
+    }
+}
+
+final class PFWhoopSupplementTests: XCTestCase {
+    func testSeparateFromPublishedReview() throws {
+        let saved = PFJ(["reading": ["text": "Original"], "summary": ["strain": 9]])
+        XCTAssertNil(PFWhoopSupplement(saved["whoop_supplement"]))
+        XCTAssertNil(PFWhoopSupplement(saved))
+        XCTAssertNil(PFWhoopSupplement(PFJ(["supplemental_coaching": ["old", "unlabelled"]])))
+        let cue = ["next_time": "Easy start", "comparison": "New insight"]
+        let extra = try XCTUnwrap(PFWhoopSupplement(PFJ(["supplemental_coaching": cue])))
+        XCTAssertEqual(extra.comparison, "New insight")
+        XCTAssertEqual(extra.nextTime, "Easy start")
+        XCTAssertNil(extra.figures)
+        XCTAssertTrue(extra.charts.isEmpty)
+    }
+}
+
+final class PFIntegratedWorkoutTests: XCTestCase {
+    func testMatchExactMeasuredEffortOnly() throws {
+        let data: [String: Any] = [
+            "whoop_metrics": ["workout": [["label":"High motion","value":"1:15"]]],
+            "integrated": [
+                "figures": [["label":"High motion","value":"1:15"]],
+                "more": [["label":"Motion load","value":"33"]],
+                "intervals": [["start_s": 0, "end_s": 90, "text":"First round"] as [String:Any]],
+                "post":"Pulse fell after stopping."
+            ] as [String:Any]
+        ]
+        let band = try XCTUnwrap(PFWhoopSupplement(PFJ(data)))
+        XCTAssertEqual(band.figures?.summary.first?.value, "1:15")
+        XCTAssertEqual(band.figures?.more.first?.label, "Motion load")
+        XCTAssertEqual(band.postStop, "Pulse fell after stopping.")
+        func read(_ end: Double, _ basis: String, _ kind: String = "work") -> String? {
+            band.reading(for: PFChartSpan(id: 1, startS: 0, endS: end, kind: kind, label: nil, basis: basis))
+        }
+        XCTAssertEqual(read(90, "confirmed"), "First round")
+        XCTAssertEqual(read(90, "recorded"), "First round")
+        XCTAssertNil(read(90, "estimated"))
+        XCTAssertNil(read(89, "confirmed"))
+        XCTAssertNil(read(90, "confirmed", "rest"))
+    }
+}
+
+final class PFRoundTests: XCTestCase {
+    func testWristMotionRequiresAlignedObservedPairs() throws {
+        let sections = (0..<6).map { i in
+            PFIntervalTrend.Section(kind: i % 2 == 0 ? "work" : "rest", start: Double(120*i), end: Double(120*i+120), approximate: false)
+        }
+        let evidence = sections.enumerated().map { i, block in
+            PFJ(["kind": block.kind, "start_s": i*120, "end_s": i*120+120, "high_s": i*10,
+                 "observed_s": i == 2 ? 80 : 119, "basis": "confirmed"] as [String: Any])
+        }
+        let line = try XCTUnwrap(PFIntervalTrend.sections(sections, motion: evidence))
+        XCTAssertEqual(line.values, [[0, 10], [nil, 30], [40, 50]])
+        XCTAssertNil(PFIntervalTrend.sections(sections, motion: evidence + [evidence[0]]))
+        XCTAssertNil(PFIntervalTrend.sections(sections, motion: Array(evidence.dropLast())))
+        XCTAssertNil(PFIntervalTrend.sections(sections, motion: []))
+    }
+
+    func testHeartRatePreservesGapsAndEstimates() throws {
+        let data = Data(#"[{"kind":"work","garmin":{"avg":123}},{"kind":"work"},{"kind":"work","basis":"estimated","whoop":{"avg":145,"peak":156}}]"#.utf8)
+        let blocks = try JSONDecoder().decode([PFWorkoutCharts.Block].self, from: data)
+        let line = PFIntervalTrend.heart(blocks, phase: "work", peak: false)
+        XCTAssertEqual(line.values, [[123,nil],[nil,nil],[nil,145]])
+        XCTAssertTrue(line.estimated)
+        XCTAssertEqual(PFIntervalTrend.heart(blocks, phase: "work", peak: true).values.last, [nil,156])
+    }
+}
+
+final class PFWorkoutBandGateTests: XCTestCase {
+    func testTopLevelQuestionsAndMotionWithoutHeartRate() throws {
+        let trace = [["start": 10, "end": 20, "high": 50], ["start": 90, "end": 110, "high": 75]]
+        let assessment: [String: Any] = ["duration_s": 100, "motion_trace": trace]
+        var story: [String: Any] = ["whoop_supplement": ["whoop_assessment": assessment]]
+        let band = try XCTUnwrap(PFWhoopSupplement.forStory(PFJ(story)))
+        XCTAssertEqual(band.duration, 100)
+        XCTAssertEqual(band.movement.map(\.end), [20])
+        story["coaching_status"] = "awaiting_answers"
+        XCTAssertNil(PFWhoopSupplement.forStory(PFJ(story)))
+        story["coaching_status"] = "ready"
+        story["pending_question"] = ["id": "unresolved"]
+        XCTAssertNil(PFWhoopSupplement.forStory(PFJ(story)))
+    }
+}

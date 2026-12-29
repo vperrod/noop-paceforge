@@ -107,6 +107,15 @@ final class PaceForgeDailyIntelTests: XCTestCase {
     }
 
     /// The full document with one item replaced by an unavailable one.
+    func testWhoopHistoryIsBoundToOneDayAndOneSource() throws {
+        let series: [String: Any] = ["label": "Effort", "unit": "/100", "days": ["2026-03-01": 0.0, "2026-03-03": 77.0]]
+        let raw = PFJ(["source": "WHOOP via NOOP", "as_of": "2026-03-01", "metrics": ["effort": series]])
+        let trends = PFBandHistory.parse(raw, day: "2026-03-01")
+        XCTAssertEqual(trends["effort"]?.days, ["2026-03-01": 0.0])
+        XCTAssertTrue(PFBandHistory.parse(raw, day: "2026-03-02").isEmpty)
+        XCTAssertTrue(PFBandHistory.parse(PFJ(nil), day: "2026-03-01").isEmpty)
+    }
+
     private func documentWithout(_ id: String) throws -> PFDailyIntel {
         var root = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(Self.full.utf8)) as? [String: Any])
         var items = try XCTUnwrap(root["items"] as? [String: Any])

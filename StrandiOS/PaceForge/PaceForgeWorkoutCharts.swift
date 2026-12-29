@@ -105,14 +105,24 @@ enum PFWorkoutChartsSection: Equatable { case all, primary, details, execution, 
 struct PFWorkoutChartsCard: View {
     @ObservedObject var loader: PFWorkoutChartsLoader
     var section: PFWorkoutChartsSection = .all
+    var band: PFWhoopSupplement? = nil
+    @State private var motionCursor: Double?
+
+    @ViewBuilder private var motionOnly: some View {
+        if section == .execution, let points = band?.movement, let end = points.last?.end, end > 0 {
+            PFWristTrace(points: points, windows: [], seconds: band?.duration ?? end, cursor: $motionCursor)
+        }
+    }
 
     var body: some View {
         switch loader.phase {
         case .ready(let charts):
-            PFWorkoutChartsContent(charts: charts, loader: loader, section: section)
+            PFWorkoutChartsContent(charts: charts, loader: loader, section: section, band: band)
                 .id(charts.activityID)
+        case .unavailable:
+            motionOnly
         case .failed:
-            // `.unavailable` (strength, manual) draws nothing: no empty rows or notes on a workout with no charts.
+            motionOnly
             if section != .details {
                 Text("Charts unavailable")
                     .font(StrandFont.subhead)
@@ -129,12 +139,16 @@ struct PFWorkoutChartsContent: View {
     let charts: PFWorkoutCharts
     @ObservedObject var loader: PFWorkoutChartsLoader
     var section: PFWorkoutChartsSection = .all
+    var band: PFWhoopSupplement? = nil
     @State private var source: PFChartSource = .garmin
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if section == .all || section == .primary || section == .execution {
                 if !charts.series(.garmin).isEmpty || !charts.series(.whoop).isEmpty { mainCard }
+                else if let points = band?.movement, let end = points.last?.end, end > 0 {
+                    PFWristTrace(points: points, windows: charts.chartBands, seconds: charts.elapsedS ?? band?.duration ?? end, cursor: $cursorMinutes)
+                }
                 if shownDevices.contains(where: { !charts.zoneTimes($0).isEmpty }) { PFChartsZoneTimeCard(charts: charts, devices: shownDevices) }
             }
             if section == .all || section == .details || section == .execution {
@@ -278,10 +292,16 @@ struct PFWorkoutChartsContent: View {
                                       elapsedS: charts.elapsedS, selectedID: selectedID, cursorMinutes: $cursorMinutes)
                     if let selected {
                         PFChartsLook.caption(summary(selected)).accessibilityIdentifier("pf-effort-reading")
+                        if let context = band?.reading(for: selected) {
+                            PFChartsLook.caption(context).accessibilityIdentifier("pf-effort-context")
+                        }
                     }
                     Text(cursorMinutes.map(cursorReading) ?? "Drag across the chart")
                         .font(StrandFont.subhead).monospacedDigit()
                         .accessibilityIdentifier("pf-effort-cursor")
+                }
+                if let points = band?.movement, !points.isEmpty, let seconds = charts.elapsedS, seconds > 0 {
+                    PFWristTrace(points: points, windows: windows, seconds: seconds, cursor: $cursorMinutes)
                 }
                 ForEach(notes, id: \.self) { note in PFChartsLook.caption(note) }
                 if source == .both {
@@ -576,32 +596,171 @@ struct PFChartsZoneTimeCard: View {
 
 // MARK: Heart rate in each block
 
+/// The phase and device views share the same cursor and never interpolate missing readings.
+struct PFIntervalPlot: View {
+    let line: PFIntervalTrend
+    @State private var cursor: Int?
+    @State private var pinned: Int?
+
+    private struct Sample: Identifiable {
+        let round: Int
+        let key: Int
+        let value: Double
+        let segment: Int
+        var id: String { "\(key)-\(round)" }
+    }
+
+    private var samples: [Sample] {
+        var result: [Sample] = []
+        for key in line.names.indices {
+            var segment = 0
+            for (index, row) in line.values.enumerated() {
+                guard let value = row[key] else { segment += 1; continue }
+                result.append(Sample(round: index+1, key: key, value: value, segment: segment))
+            }
+        }
+        return result
+    }
+
+    private func color(_ key: Int) -> Color { key == 0 ? StrandPalette.accent : PFColor.sky }
+
+    private func format(_ value: Double?) -> String {
+        guard let value else { return "—" }
+        return line.time ? PFFormat.clock(value) : "\(Safe.int(value))" + (line.bpm ? " bpm" : "")
+    }
+
+    private var current: Int { min(line.values.count, max(1, cursor ?? pinned ?? line.values.count)) }
+
+    private var insight: String? {
+        let count = line.values.count
+        guard count > 1, let first = line.values.first, let last = line.values.last else { return nil }
+        if line.ceiling != nil, let a = first[0], let b = first[1], let c = last[0], let d = last[1] {
+            return "High movement differed by \(Safe.int(abs(a-b)))s between work and recovery in round 1 and \(Safe.int(abs(c-d)))s in round \(count)."
+        }
+        guard line.bpm, line.unit == "Round" else { return nil }
+        let k = first[1] != nil && last[1] != nil ? 1 : 0
+        guard let start = first[k], let end = last[k] else { return nil }
+        let delta = Safe.int(end) - Safe.int(start)
+        let unit = line.unit.lowercased()
+        if delta == 0 { return "\(line.names[k]) measured \(format(start)) in both the first and last \(unit)." }
+        let metric = line.title.hasPrefix("Peak") ? "peak" : "average"
+        let change = delta > 0 ? "higher" : "lower"
+        return "\(line.names[k]) \(metric) was \(abs(delta)) bpm \(change) in \(unit) \(count) than in \(unit) 1."
+    }
+
+    private func plot(_ points: [Sample]) -> some View {
+        let count = line.values.count
+        let ticks = Array(stride(from: 1, through: count, by: max(1, (count+8)/9)))
+        let values = points.map(\.value)
+        let step = line.bpm ? 10.0 : 1.0
+        let low = line.ceiling == nil ? max(0, floor(((values.min() ?? 0)-2)/step)*step) : 0
+        let high = line.ceiling ?? ceil(((values.max() ?? 1)+2)/step)*step
+        return Chart {
+            RuleMark(x: .value(line.unit, current)).foregroundStyle(StrandPalette.textSecondary.opacity(0.45))
+            ForEach(points) { point in
+                LineMark(x: .value(line.unit, point.round), y: .value(line.title, point.value),
+                         series: .value("Segment", "\(point.key)-\(point.segment)"))
+                    .foregroundStyle(color(point.key))
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, dash: point.key == 0 ? [] : [6, 4]))
+                PointMark(x: .value(line.unit, point.round), y: .value(line.title, point.value))
+                    .symbol(point.key == 0 ? BasicChartSymbolShape.circle : BasicChartSymbolShape.diamond)
+                    .symbolSize(point.round == current ? 90 : 42)
+                    .foregroundStyle(color(point.key))
+                    .accessibilityLabel("\(line.names[point.key]), \(line.unit) \(point.round)")
+                    .accessibilityValue(format(point.value))
+            }
+        }
+        .chartXScale(domain: 1...max(2, count))
+        .chartYScale(domain: low...high)
+        .chartXAxis { AxisMarks(values: ticks) { _ in AxisValueLabel() } }
+        .chartYAxis {
+            AxisMarks(position: .leading, values: [low, ((low+high)/2).rounded(), high]) { axis in
+                AxisGridLine(stroke: StrokeStyle(dash: [3, 4])).foregroundStyle(StrandPalette.hairline)
+                AxisValueLabel {
+                    if let v = axis.as(Double.self) { Text(line.time ? PFFormat.clock(v) : String(Safe.int(v))) }
+                }
+            }
+        }
+        .chartXSelection(value: $cursor)
+        .onChange(of: cursor) { _, value in if let value { pinned = value } }
+        .frame(height: 164)
+    }
+
+    var body: some View {
+        if line.hasValues {
+            let points = samples
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    PFChartsLook.caption(line.title)
+                    Spacer(minLength: 4)
+                    Text("\(line.unit) \(current)").font(StrandFont.subhead.weight(.semibold))
+                }
+                if line.values.count > 1 { plot(points) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { readings.fixedSize() }
+                    VStack(alignment: .leading, spacing: 6) { readings }
+                }
+                if let insight { PFChartsLook.caption(insight) }
+                if line.estimated { PFChartsLook.caption("Includes estimated timing.") }
+            }
+        }
+    }
+
+    private var readings: some View {
+        ForEach(line.names.indices, id: \.self) { key in
+            if line.values.contains(where: { $0[key] != nil }) {
+                HStack(spacing: 5) {
+                    Image(systemName: key == 0 ? "circle.fill" : "diamond.fill").font(.caption2).foregroundStyle(color(key))
+                    Text("\(line.names[key]) \(format(line.values[current-1][key]))").font(StrandFont.subhead.weight(.semibold))
+                }
+            }
+        }
+    }
+}
+
 struct PFChartsBlocksCard: View {
     let charts: PFWorkoutCharts
     private let hiding = PFHiding()
+    @State private var phase = "work"
+    @State private var peak = false
 
-    /// The longest bar: the highest peak (or average) of any block, so the bars compare across blocks and devices.
-    private var scale: Double {
-        var highest = 1.0
-        for block in charts.blockRows {
-            for device in PFChartsLook.devices {
-                if let hr = block.heartRate(device) { highest = max(highest, hr.peak ?? hr.avg ?? 0) }
-            }
-        }
-        return highest
+    private func trend(_ phase: String, _ peak: Bool) -> PFIntervalTrend {
+        PFIntervalTrend.heart(charts.blocks ?? [], phase: phase, peak: peak)
     }
 
     var body: some View {
         let rows = charts.blockRows
-        let full = scale
-        PFCard("Heart rate in each block", icon: "chart.bar.fill") {
-            VStack(alignment: .leading, spacing: 14) {
-                PFChartsLook.caption("Solid bar: average. Light bar: peak.")
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, block in
-                    blockRow(block, full: full)
+        let phases = ["work", "rest", "all"].filter { trend($0, false).hasValues || trend($0, true).hasValues }
+        let active = phases.contains(phase) ? phase : (phases.first ?? "all")
+        let average = trend(active, false)
+        let maximum = trend(active, true)
+        let showPeak = !average.hasValues || (peak && maximum.hasValues)
+        PFCard("Heart rate in each block", icon: "chart.xyaxis.line") {
+            VStack(alignment: .leading, spacing: 12) {
+                if !hiding.hides(.scores), !hiding.hides(.body), !phases.isEmpty {
+                    HStack {
+                        if phases.count > 1 {
+                            Picker("Blocks", selection: Binding(get: { active }, set: { phase = $0 })) {
+                                ForEach(phases, id: \.self) { key in
+                                    Text(key == "work" ? "Work" : key == "rest" ? "Recovery" : "All blocks").tag(key)
+                                }
+                            }.pickerStyle(.menu)
+                        }
+                        Spacer(minLength: 4)
+                        if average.hasValues && maximum.hasValues {
+                            Picker("Heart rate", selection: $peak) {
+                                Text("Average").tag(false)
+                                Text("Peak").tag(true)
+                            }.pickerStyle(.segmented).frame(maxWidth: 176)
+                        }
+                    }
+                    PFIntervalPlot(line: showPeak ? maximum : average)
                 }
-                if rows.contains(where: { $0.isEstimated }) {
-                    PFChartsLook.caption("* Estimated timing, not recorded.")
+                DisclosureGroup("All block readings") {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, block in blockRow(block) }
+                        if rows.contains(where: { $0.isEstimated }) { PFChartsLook.caption("* Estimated timing.") }
+                    }
                 }
             }
         }
@@ -615,7 +774,7 @@ struct PFChartsBlocksCard: View {
         return parts.joined(separator: " \u{00B7} ")
     }
 
-    private func blockRow(_ block: PFWorkoutCharts.Block, full: Double) -> some View {
+    private func blockRow(_ block: PFWorkoutCharts.Block) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(block.title + (block.isEstimated ? " *" : ""))
                 .font(StrandFont.subhead.weight(.semibold))
@@ -633,8 +792,6 @@ struct PFChartsBlocksCard: View {
                                 .font(StrandFont.caption.weight(.semibold))
                                 .foregroundStyle(StrandPalette.textPrimary)
                         }
-                        PFChartsBar(outer: (hr.peak ?? hr.avg).map { $0 / full }, inner: hr.avg.map { $0 / full },
-                                    color: PFChartsLook.color(device))
                     }
                 }
             }
@@ -994,5 +1151,60 @@ struct PFChartsMissingCard: View {
             }
         }
         .containerIdentifier("pf-charts-missing")
+    }
+}
+
+/// Uses the same cursor as the heart-rate chart. No interpolation across gaps.
+private struct PFWristTrace: View {
+    let points: [PFWhoopSupplement.Movement]
+    let windows: [PFChartSpan]
+    let seconds: Double
+    @Binding var cursor: Double?
+
+    private var work: [PFChartSpan] {
+        windows.filter { $0.kind == "work" && ($0.basis == "confirmed" || $0.basis == "recorded") }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("WHOOP · High wrist movement").font(StrandFont.subhead.weight(.semibold))
+            Chart {
+                ForEach(work) { block in
+                    RectangleMark(xStart: .value("Start", block.startS / 60), xEnd: .value("End", block.endS / 60))
+                        .foregroundStyle(PFColor.sky.opacity(0.15))
+                }
+                ForEach(Array(points.enumerated()), id: \.element.id) { index, point in
+                    let mid = (point.start + point.end) / 120
+                    LineMark(x: .value("Minute", mid), y: .value("High motion %", point.high),
+                             series: .value("Segment", point.segment))
+                        .foregroundStyle(StrandPalette.accent)
+                        .accessibilityLabel(PFFormat.clock(point.start))
+                        .accessibilityValue("\(Safe.int(point.high)) percent")
+                    if (index == 0 || points[index-1].segment != point.segment)
+                        && (index+1 == points.count || points[index+1].segment != point.segment) {
+                        PointMark(x: .value("Minute", mid), y: .value("High motion %", point.high))
+                            .foregroundStyle(StrandPalette.accent)
+                    }
+                }
+                if let cursor {
+                    RuleMark(x: .value("Time", cursor)).foregroundStyle(StrandPalette.textSecondary)
+                }
+            }
+            .chartXScale(domain: 0...(seconds / 60))
+            .chartYScale(domain: 0...100)
+            .chartYAxis { AxisMarks(position: .leading, values: [0, 50, 100]) }
+            .pfChartMinutesAxis()
+            .chartXSelection(value: $cursor)
+            .frame(height: 108)
+            if let cursor {
+                if let p = points.first(where: { $0.start <= cursor * 60 && $0.end > cursor * 60 }) {
+                    PFChartsLook.caption("\(PFFormat.clock(p.start))–\(PFFormat.clock(p.end)) · High motion for \(Safe.int(p.high))% of measured seconds")
+                } else {
+                    PFChartsLook.caption("No movement reading here")
+                }
+            } else {
+                PFChartsLook.caption("Share of measured seconds (%)" + (work.isEmpty ? "" : " · Shading marks work"))
+            }
+        }
     }
 }

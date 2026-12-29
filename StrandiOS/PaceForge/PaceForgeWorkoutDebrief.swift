@@ -174,6 +174,12 @@ struct PFWorkoutDebrief: View {
                         case .verdict:
                             Text(hiding.text(reading.title)).font(.title.bold()).accessibilityAddTraits(.isHeader)
                             paragraphs(reading.verdict, omittingHeading: reading.title)
+                            if !hiding.hides(.scores), !hiding.hides(.body),
+                               reading.story.coachingStatus != "awaiting_answers",
+                               let band = reading.story.whoopSupplement {
+                                if let insight = band.comparison { PFParagraph(insight) }
+                                if let cue = band.nextTime { PFParagraph(cue) }
+                            }
                             if let decision = reading.decision {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text("What I’d do").lookCaps(11).foregroundStyle(StrandPalette.accent)

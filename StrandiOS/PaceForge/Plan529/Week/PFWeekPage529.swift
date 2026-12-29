@@ -112,6 +112,9 @@ struct PFWeekPage529: View {
                     PFWeekComing529(week: week, doc: doc, header: header, hooks: hooks, decisions: decisions,
                                     reload: { await reload() })
                 }
+                if let start = doc.from, let end = doc.to {
+                    PFBandTrend(keys: ["effort", "charge", "sleep", "hrv"], from: start, to: end)
+                }
             }
         }
         // One sheet per view: two sheet modifiers on the same view leave only the last one working.

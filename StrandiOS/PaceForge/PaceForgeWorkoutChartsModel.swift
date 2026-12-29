@@ -729,3 +729,303 @@ enum PFChartsPhase {
         return failed ? .failed : .unavailable
     }
 }
+
+/// Optional recording-specific observations carried by the workout story.
+struct PFStrapResponse {
+    struct Period {
+        let start: Double
+        let end: Double
+        let label: String?
+        let bpm: Int?
+        let movement: Int
+    }
+    struct Change {
+        let end: Double
+        let seconds: Double
+        let drop: Double
+        let round: Int?
+        let endBPM: Double?
+
+        func heading(at time: String) -> String {
+            let name = round.map { "Round \($0) · " } ?? ""
+            let reading = endBPM.map { " · " + String(format: "%g bpm", $0) } ?? ""
+            return name + "End " + time + reading
+        }
+
+        var signedChange: String {
+            guard drop != 0 else { return "Unchanged" }
+            return (drop > 0 ? "↓ " : "↑ ") + String(format: "%g bpm", abs(drop))
+        }
+
+        var difference: String {
+            guard drop != 0 else { return "unchanged" }
+            let value = String(format: drop.rounded() == drop ? "%.0f" : "%.1f", abs(drop))
+            return "\(value) bpm " + (drop > 0 ? "lower" : "higher")
+        }
+    }
+
+    let periods: [Period]
+    let changes: [Change]
+    var changesByEffort: [[Change]] {
+        let groups = Dictionary(grouping: changes, by: \.end)
+        return groups.keys.sorted().compactMap { groups[$0] }
+    }
+    let movementNote: String?
+
+    init?(_ story: PFJ) {
+        let data = story["whoop_assessment"]
+        guard story["coaching_status"].text != "awaiting_answers",
+              let duration = data["duration_s"].double, duration.isFinite, duration > 0 else { return nil }
+        let labels = ["work": "Work", "rest": "Recovery", "strength_set": "Set",
+                      "warmup": "Warm-up", "cooldown": "Cool-down", "round": "Round"]
+        periods = data["movement_profile"].array.compactMap { row -> Period? in
+            guard let start = row["start_s"].double, let end = row["end_s"].double,
+                  start >= 0, end > start, end <= duration,
+                  let relative = row["relative_pct"].int, relative >= 0 else { return nil }
+            let bpm = row["avg_bpm"].int.flatMap { (25...250).contains($0) ? $0 : nil }
+            return Period(start: start, end: end, label: labels[row["kind"].text ?? ""],
+                          bpm: bpm, movement: relative)
+        }
+        var measured: [Change] = []
+        func add(_ row: PFJ, _ key: String, _ seconds: Double) {
+            guard let end = row["end_s"].double, end >= 0, end + seconds <= duration,
+                  let drop = row[key].double, drop.isFinite, abs(drop) <= 225 else { return }
+            let round = row["round"].int.flatMap { $0 > 0 ? $0 : nil }
+            let endBPM = row["end_bpm"].double.flatMap { (25...250).contains($0) ? $0 : nil }
+            measured.append(Change(end: end, seconds: seconds, drop: drop, round: round, endBPM: endBPM))
+        }
+        for row in data["recoveries"].array {
+            add(row, "fall_60", 60)
+            add(row, "fall_120", 120)
+        }
+        for row in data["short_rests"].array {
+            guard let seconds = row["duration_s"].double, seconds >= 5, seconds < 60 else { continue }
+            add(row, "fall", seconds)
+        }
+        changes = measured.sorted { ($0.end, $0.seconds) < ($1.end, $1.seconds) }
+        let sections = data["sections"].array
+        movementNote = sections.first { $0["heading"].text == "WHOOP · Movement" }?["text"].text
+        guard periods.count >= 2 || !changes.isEmpty else { return nil }
+    }
+}
+
+/// The same optional graphs the web workout uses. A missing panel never hides the original story.
+struct PFResponseGraph {
+    struct Row {
+        let label: String
+        let value: Double
+        let display: String
+        let note: String?
+        let second: Double?
+        let secondDisplay: String?
+    }
+    let title: String
+    let source: String
+    let context: String?
+    let insight: String?
+    let rows: [Row]
+    let legend: [String]
+    let style: String
+    var maximum: Double {
+        let floor: Double = rows.contains { $0.display.hasSuffix("%") || $0.display.hasSuffix("/100") } ? 100 : 1
+        return rows.reduce(floor) { max($0, $1.value, $1.second ?? 0) }
+    }
+
+    static func panels(_ story: PFJ) -> [String: [PFResponseGraph]] {
+        guard story["coaching_status"].text != "awaiting_answers" else { return [:] }
+        return story["workout_response"].dict.mapValues { items in
+            items.array.compactMap { chart -> PFResponseGraph? in
+                guard let title = chart["title"].text, let source = chart["source"].text else { return nil }
+                let rows = chart["rows"].array.compactMap { item -> Row? in
+                    guard let label = item["label"].text, let display = item["display"].text,
+                          let value = item["value"].double, value.isFinite, value >= 0 else { return nil }
+                    let second = item["second"].double.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+                    return Row(label: label, value: value, display: display, note: item["note"].text,
+                               second: second, secondDisplay: item["second_display"].text)
+                }
+                guard !rows.isEmpty || chart["insight"].text != nil else { return nil }
+                return PFResponseGraph(title: title, source: source, context: chart["context"].text, insight: chart["insight"].text,
+                                       rows: rows, legend: chart["legend"].strings, style: chart["style"].text ?? "paired")
+            }
+        }
+    }
+}
+
+/// The same label, value and unit used by the watch's PFFigure grid.
+struct PFBandFigures {
+    struct Figure {
+        let label: String
+        let value: String
+        let explanation: String?
+        let unit: String?
+    }
+    let workout: [Figure]
+    let summary: [Figure]
+    let more: [Figure]
+    let insight: String?
+
+    init?(_ story: PFJ) {
+        guard story["coaching_status"].text != "awaiting_answers" else { return nil }
+        func figures(_ fields: PFJ) -> [Figure] {
+            fields.array.compactMap { row -> Figure? in
+                guard let label = row["label"].text, !label.isEmpty,
+                      let value = row["value"].text, !value.isEmpty else { return nil }
+                let unit = row["unit"].text
+                return Figure(label: label, value: value, explanation: row["explanation"].text, unit: unit == "" ? nil : unit)
+            }
+        }
+        workout = figures(story["whoop_metrics"]["workout"])
+        summary = Array(figures(story["integrated"]["figures"]).prefix(3))
+        more = figures(story["integrated"]["more"])
+        insight = story["whoop_assessment"]["sections"].array.first {
+            $0["heading"].text == "WHOOP · Workout insight"
+        }?["text"].text
+        guard !workout.isEmpty else { return nil }
+    }
+}
+
+/// Recorded evidence for the existing workout views. Leave the saved assessment intact.
+struct PFWhoopSupplement {
+    struct Movement: Identifiable {
+        let start: Double
+        let end: Double
+        let high: Double
+        let segment: Int
+        var id: Double { start }
+    }
+    let movement: [Movement]
+    let motionBlocks: [PFJ]
+    let duration: Double?
+
+    static func forStory(_ story: PFJ) -> Self? {
+        guard story["coaching_status"].text != "awaiting_answers", !story["pending_question"].exists else { return nil }
+        return Self(story["whoop_supplement"])
+    }
+    let figures: PFBandFigures?
+    let response: PFStrapResponse?
+    let charts: [String: [PFResponseGraph]]
+    let comparison: String?
+    let nextTime: String?
+    let postStop: String?
+    private let intervals: [(start: Double, end: Double, text: String)]
+
+    func reading(for span: PFChartSpan) -> String? {
+        guard span.kind == "work", span.basis == "recorded" || span.basis == "confirmed" else { return nil }
+        return intervals.first { $0.start == span.startS && $0.end == span.endS }?.text
+    }
+
+    init?(_ data: PFJ) {
+        guard data.exists, data["coaching_status"].text != "awaiting_answers" else { return nil }
+        var previousEnd = 0.0
+        var segment = 0
+        let length = data["whoop_assessment"]["duration_s"].double.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        duration = length
+        motionBlocks = data["whoop_assessment"]["blocks"].array
+        movement = data["whoop_assessment"]["motion_trace"].array.compactMap { point in
+            guard let start = point["start"].double, let end = point["end"].double,
+                  let high = point["high"].double, start >= 0, end.isFinite, end > start,
+                  (0...100).contains(high) else { return nil }
+            guard start >= previousEnd, end <= (length ?? end) else { return nil }
+            if start > previousEnd { segment += 1 }
+            previousEnd = end
+            return Movement(start: start, end: end, high: high, segment: segment)
+        }
+        let integrated = data["integrated"]
+        postStop = integrated["post"].text
+        intervals = integrated["intervals"].array.compactMap { row -> (Double, Double, String)? in
+            guard let start = row["start_s"].double, let end = row["end_s"].double,
+                  start >= 0, end.isFinite, end > start, let text = row["text"].text else { return nil }
+            return (start, end, text)
+        }
+        figures = PFBandFigures(data)
+        response = PFStrapResponse(data)
+        charts = PFResponseGraph.panels(data)
+        let cue = data["supplemental_coaching"]
+        comparison = cue["comparison"].text ?? figures?.insight
+        nextTime = cue["next_time"].text
+        if figures == nil && response == nil && charts.isEmpty && comparison == nil && motionBlocks.isEmpty && movement.isEmpty { return nil }
+    }
+}
+
+/// Each row retains its original round number, including rounds with missing samples.
+struct PFIntervalTrend {
+    struct Section {
+        let kind: String
+        let start: Double?
+        let end: Double?
+        let approximate: Bool
+        var power: Double?
+        var pace: Double?
+        var cadence: Double?
+
+        var duration: Double? {
+            guard let start, let end, start >= 0, end.isFinite, end > start else { return nil }
+            return end - start
+        }
+    }
+
+    let title: String
+    let names: [String]
+    let unit: String
+    let values: [[Double?]]
+    var estimated = false
+    var bpm = false
+    var time = false
+    var ceiling: Double?
+    var hasValues: Bool { values.contains { $0.contains { $0 != nil } } }
+
+    static func heart(_ rows: [PFWorkoutCharts.Block?], phase: String, peak: Bool) -> Self {
+        let blocks = rows.filter { phase == "all" || $0?.kind == phase }
+        let values = blocks.map { block in
+            [block?.garmin, block?.whoop].map { hr -> Double? in
+                guard let value = peak ? hr?.peak : hr?.avg, value > 0, value <= 250 else { return nil }
+                return value
+            }
+        }
+        let estimated = blocks.contains { $0?.isEstimated == true || $0?.basis == "planned" }
+        return Self(title: peak ? "Peak heart rate" : "Average heart rate", names: ["Garmin", "WHOOP"],
+                    unit: phase == "all" ? "Block" : "Round", values: values, estimated: estimated, bpm: true)
+    }
+
+    static func sections(_ blocks: [Section], motion: [PFJ]) -> Self? {
+        let work = blocks.indices.filter { blocks[$0].kind == "work" }
+        // Only compare like-for-like durations, with one observed reading for the exact interval.
+        if work.count >= 2, let seconds = blocks[work[0]].duration, work.allSatisfy({ i in
+            i+1 < blocks.count && blocks[i+1].kind == "rest" && blocks[i].end == blocks[i+1].start
+                && blocks[i].duration == seconds && blocks[i+1].duration == seconds
+        }) {
+            func highTime(_ block: Section) -> Double? {
+                guard !block.approximate else { return nil }
+                let matches = motion.filter {
+                    $0["kind"].text == block.kind && $0["start_s"].double == block.start && $0["end_s"].double == block.end
+                }
+                guard matches.count == 1, let row = matches.first,
+                      row["basis"].text == "confirmed" || row["basis"].text == "recorded",
+                      let observed = row["observed_s"].double, observed.rounded() == observed,
+                      observed >= seconds * 0.95, observed <= seconds,
+                      let high = row["high_s"].double, high.rounded() == high, high >= 0, high <= observed else { return nil }
+                return high
+            }
+            let values = work.map { [highTime(blocks[$0]), highTime(blocks[$0+1])] }
+            if values.filter({ !$0.contains(nil) }).count >= 2 {
+                return Self(title: "WHOOP · Time in high wrist movement", names: ["Work", "Recovery"],
+                            unit: "Round", values: values, time: true, ceiling: seconds)
+            }
+        }
+        let sections = work.count >= 2 ? work.map { blocks[$0] } : blocks
+        let metrics: [(KeyPath<Section, Double?>, String, String, Double)] = [
+            (\.power, "Average power", "Watts", 5000), (\.pace, "Pace per km", "Pace", 7200), (\.cadence, "Cadence", "Cadence", 400)
+        ]
+        for (field, title, name, maximum) in metrics {
+            let series = sections.map { row -> Double? in
+                guard !row.approximate, let value = row[keyPath: field], value > 0, value <= maximum else { return nil }
+                return value
+            }
+            if series.compactMap({ $0 }).count >= 2 {
+                return Self(title: title, names: [name], unit: work.count >= 2 ? "Round" : "Section",
+                            values: series.map { [$0] }, time: field == \.pace)
+            }
+        }
+        return nil
+    }
+}

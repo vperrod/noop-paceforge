@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 import StrandDesign
 
 // The daily loop on screen (plan "UI matching", Part B): Today's call, the Health monitor tile and screen, What moved it
@@ -143,6 +144,7 @@ struct PFTodaysCallCard: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             effortTargetLine
+            PFBandTrend(keys: ["hrv", "charge", "resting"])
             if compact {
                 plannedLine
                 if isWhyOpen {
@@ -356,6 +358,7 @@ struct PFDayReviewCard: View {
             if let effort = review.effortText {
                 PFIntelLine(label: "Effort against its range", text: hiding.shown(effort, .scores), icon: "gauge.with.dots.needle.67percent")
                     .accessibilityIdentifier("pf-review-effort")
+                PFBandTrend(keys: ["effort", "energy"])
             }
             if reports.showsOvernight, let tonight = review.tonight {
                 PFIntelLine(label: "Tonight", text: tonightText(tonight), icon: "bed.double")
@@ -585,6 +588,9 @@ struct PFHealthMonitorBody: View {
                 explanation
             }
             if part != .status { readings }
+            if part != .status && isCurrent {
+                PFBandTrend(keys: ["breathing", "sdnn", "hrv", "resting", "oxygen", "temperature"])
+            }
         }
     }
 
@@ -866,3 +872,112 @@ enum PFIntelSample {
     .preferredColorScheme(.dark)
 }
 #endif
+
+/// The daily feed already refreshed by Today. Trim the graph to the screen's own dates.
+struct PFBandTrend: View {
+    let keys: [String]
+    var from: String? = nil
+    var to: String? = nil
+    @ObservedObject private var store = PFDailyIntelStore.shared
+    @ObservedObject private var reports = PFReportsStore.shared
+    private let hiding = PFHiding()
+    @State private var choice = ""
+    @State private var cursor: Int?
+
+    private struct Sample: Identifiable {
+        let id: Int
+        let date: String
+        let value: Double
+        let segment: Int
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !hiding.hides(.scores), !hiding.hides(.body), reports.capabilities?.whoopLinked != false,
+               let doc = store.current, let today = doc.asOf {
+                let overnight = reports.showsOvernight && reports.capabilities?.wearsOvernight != false
+                let allowed = keys.filter { overnight || ["energy", "effort"].contains($0) }
+                let end = min(to ?? today, today)
+                let start = from ?? PFFormat.addDays(end, -13)
+                let dates = (0...28).map { PFFormat.addDays(start, $0) }.filter { $0 <= end }
+                let available = allowed.filter { key in
+                    dates.compactMap { doc.band[key]?.days[$0] }.count >= 2
+                }
+                let key = available.contains(choice) ? choice : available.first ?? ""
+                if let metric = doc.band[key], let startDate = dates.first, let endDate = dates.last {
+                    let points = samples(dates, metric)
+                    if let last = points.last {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Menu {
+                                ForEach(available, id: \.self) { option in
+                                    Button(doc.band[option]?.label ?? option) { choice = option; cursor = nil }
+                                }
+                            } label: {
+                                Label("WHOOP · " + metric.label, systemImage: "chevron.up.chevron.down")
+                                    .font(StrandFont.subhead.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.accent).frame(minHeight: 44)
+                            }
+                            if let selected = cursor, dates.indices.contains(selected) {
+                                Text(PFFormat.shortDate(dates[selected]) + " · " +
+                                     (metric.days[dates[selected]].map { format($0, metric.unit) } ?? "No reading"))
+                            } else {
+                                Text(PFFormat.shortDate(last.date) + " · " + format(last.value, metric.unit))
+                            }
+                            Chart {
+                                if from == nil, let baseline = metric.median {
+                                    RuleMark(y: .value("Prior median", baseline))
+                                        .foregroundStyle(StrandPalette.textSecondary)
+                                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                                }
+                                ForEach(points) { point in
+                                    LineMark(x: .value("Day", point.id), y: .value(metric.label, point.value),
+                                             series: .value("Segment", point.segment))
+                                        .foregroundStyle(StrandPalette.accent)
+                                    PointMark(x: .value("Day", point.id), y: .value(metric.label, point.value))
+                                        .symbolSize(point.id == (cursor ?? last.id) ? 58 : 12)
+                                        .foregroundStyle(StrandPalette.accent)
+                                        .accessibilityLabel(PFFormat.shortDate(point.date))
+                                        .accessibilityValue(format(point.value, metric.unit))
+                                }
+                            }
+                            .chartXScale(domain: 0...max(1, dates.count - 1))
+                            .chartYScale(domain: .automatic(includesZero: false))
+                            .chartXAxis(.hidden)
+                            .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) }
+                            .chartXSelection(value: $cursor)
+                            .frame(height: 90)
+                            HStack {
+                                Text(PFFormat.shortDate(startDate))
+                                Spacer()
+                                Text(PFFormat.shortDate(endDate))
+                            }
+                            if from == nil, let median = metric.median {
+                                Text("Dashed line · " + format(median, metric.unit) + " median over \(metric.count) prior days")
+                            }
+                        }
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                        .accessibilityIdentifier("pf-band-trend-" + key)
+                    }
+                }
+            }
+        }
+        .task { await store.refreshIfStale() }
+    }
+
+    private func samples(_ dates: [String], _ metric: PFBandHistory) -> [Sample] {
+        var segment = 0
+        return dates.enumerated().compactMap { index, date in
+            guard let value = metric.days[date] else { segment += 1; return nil }
+            return Sample(id: index, date: date, value: value, segment: segment)
+        }
+    }
+
+    private func format(_ value: Double, _ unit: String) -> String {
+        if unit == "min" {
+            let minutes = Safe.int(value.rounded())
+            return "\(minutes / 60)h \(minutes % 60)m"
+        }
+        return String(format: "%.1f", value) + (unit == "%" || unit == "/100" ? "" : " ") + unit
+    }
+}

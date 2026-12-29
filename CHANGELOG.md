@@ -17,6 +17,12 @@ approximate; downloads are on the [Releases](https://github.com/NoopApp/noop/rel
 
 ---
 
+## 12.0.13 build 602 (iPhone test candidate)
+
+- Compare average or peak heart rate by round. Select Work, Recovery or All blocks to see the readings from each device.
+- See how wrist movement changed during matched work and recovery intervals. Open the original block details for exact values and targets.
+- See NOOP band trends in daily, sleep, health and weekly views. The workout review keeps its own recording and Coach evidence.
+
 ## 12.0.13 build 601 (iPhone test candidate)
 
 - PaceForge sync recognises saved site and API addresses automatically. Connected phones keep their credentials in Keychain.

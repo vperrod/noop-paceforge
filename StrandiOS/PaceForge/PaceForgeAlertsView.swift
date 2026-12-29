@@ -292,6 +292,7 @@ struct PFHRR1Card: View {
     var garmin: PFHRRGarmin?
     /// A session from the activities feed carries `hrr_garmin` when the watch recorded it, so its absence earns the tip.
     var tipsGarminWait = false
+    var postStop: String? = nil
 
     var body: some View {
         PFCard(title: "Heart rate recovery", icon: "heart.text.square", info: garmin == nil ? PFExplainerID.forHRR1(kind: hrr.kind) : PFExplainerID.hrrGarmin, trailing: {
@@ -299,6 +300,7 @@ struct PFHRR1Card: View {
         }) {
             VStack(alignment: .leading, spacing: 10) {
                 if let garmin { garminBlock(garmin) }
+                if let postStop { PFParagraph(postStop) }
                 if showsDrop, let bpm = hrr.bpm {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("\(bpm)")

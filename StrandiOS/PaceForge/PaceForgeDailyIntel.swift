@@ -647,7 +647,31 @@ struct PFIntelItem: Equatable {
     var sourceText: String { sources.joined(separator: " \u{00B7} ") }
 }
 
+struct PFBandHistory: Equatable {
+    let label: String
+    let unit: String
+    let days: [String: Double]
+    let median: Double?
+    let count: Int
+
+    static func parse(_ raw: PFJ, day: String?) -> [String: PFBandHistory] {
+        guard let day, raw["as_of"].string == day, raw["source"].string == "WHOOP via NOOP" else { return [:] }
+        return raw["metrics"].dict.compactMapValues { row in
+            guard let label = row["label"].string, let unit = row["unit"].string else { return nil }
+            let days = row["days"].dict.filter { $0.key <= day }.compactMapValues { point -> Double? in
+                guard let value = point.double, value.isFinite else { return nil }
+                return value
+            }
+            guard days[day] != nil else { return nil }
+            let count = row["count"].int ?? 0
+            return PFBandHistory(label: label, unit: unit, days: days,
+                                 median: count >= 7 ? row["median"].double : nil, count: count)
+        }
+    }
+}
+
 struct PFDailyIntel: Equatable {
+    var band: [String: PFBandHistory] = [:]
     var version: Int?
     var generatedAt: String?
     var asOf: String?
@@ -686,6 +710,7 @@ enum PFDailyIntelParse {
         out.version = j["version"].int
         out.generatedAt = j["generated_at"].text
         out.asOf = j["as_of"].text
+        out.band = PFBandHistory.parse(j["band"], day: out.asOf)
         out.order = j["order"].array.compactMap { $0.idString }
         for (key, value) in j["items"].dict {
             guard let base = PFInsightsV2Parse.item(value, key: key) else { continue }

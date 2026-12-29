@@ -233,6 +233,33 @@ final class WorkoutStoryUITests: XCTestCase {
             standing["domains"] = domains
             files["data/standing.json"] = standing
         }
+        if chartVariant?.hasPrefix("band-") == true {
+            var activities = try XCTUnwrap(files["data/activities.json"] as? [[String: Any]])
+            for i in activities.indices where String(describing: activities[i]["activity_id"] ?? "") == "9000000001" {
+                activities[i]["activity_type"] = "indoor_cardio"
+                activities[i]["name"] = "SkiErg test · 5 × 90 sec"
+                activities[i]["duration_seconds"] = 900
+                activities[i]["distance_meters"] = nil
+            }
+            files["data/activities.json"] = activities
+            files["data/analyses/9000000001.md"] = "## Coach assessment\nThe five work intervals and five active recoveries lasted 7:30 each. Your rhythm stayed steady across the final two efforts."
+            let key = "api/workout-story?activity_id=9000000001"
+            let review = ["verdict": "You completed all five efforts at the planned duration. Each recovery lasted 90 seconds.",
+                          "next": "Keep the same rhythm at the start of the next session."]
+            var story: [String: Any] = ["activity_id": "9000000001", "available": true,
+                                        "kind": "intervals", "elapsed_s": 900, "review": review]
+            charts["kind"] = "ski"
+            charts["elapsed_s"] = 900
+            charts["windows"] = (0..<5).map { i -> [String: Any] in
+                ["kind": "work", "id": "p\(i)", "start_s": i * 180, "end_s": i * 180 + 90, "basis": "confirmed"]
+            }
+            if chartVariant != "band-original" { story["whoop_supplement"] = bandTestSupplement() }
+            if chartVariant == "band-waiting" { story["coaching_status"] = "awaiting_answers" }
+            if chartVariant == "band-assessment" {
+                story["review_assessment"] = [["heading": "Your result", "text": "Five consistent efforts."]]
+            }
+            files[key] = story
+        }
         files[chartsKey] = charts
         if correction {
             let key = "api/workout-story?activity_id=9000000001"
@@ -828,6 +855,141 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(app.element("pf-inspect-execution").exists)
     }
 
+    /// Synthetic data only. Keep both runs identical apart from the optional supplement.
+    private func bandTestSupplement() -> [String: Any] {
+        let labels = ["Effort", "WHOOP Motion load", "WHOOP Z4–5", "WHOOP In motion", "WHOOP High motion", "WHOOP Cardio load", "Recorded"]
+        let values = ["39.3", "42", "5:14", "14:20", "8:15", "44.1", "15:00"]
+        let units = ["/100", "/100", "", "", "", "TRIMP", ""]
+        let figures = labels.enumerated().map { i, label in
+            ["label": label, "value": values[i], "unit": units[i]]
+        }
+        var stats = figures
+        stats[1]["explanation"] = "Higher scores mean more movement of the strap over the recording."
+        let pairs = [(84, 18), (78, 20), (80, 31), (83, 39), (81, 41)]
+        var rows: [[String: Any]] = []
+        var recoveries: [[String: Int]] = []
+        for (i, pair) in pairs.enumerated() {
+            rows.append(["label": "Round \(i+1)", "value": pair.0, "display": "\(pair.0)%",
+                         "second": pair.1, "second_display": "\(pair.1)%"])
+            recoveries.append(["end_s": 90 + 180*i, "fall_60": [17, 12, 4, 0, -2][i]])
+        }
+        let movement: [String: Any] = ["title": "Time in high motion", "source": "WHOOP · share of each interval",
+                                       "context": "Share of each 90-second interval with high strap movement.",
+                                       "legend": ["Work", "Recovery"], "style": "movement", "rows": rows]
+        let cue = ["comparison": "High movement during recovery rose from 18% to 41%. During work it stayed close to 80%.",
+                   "next_time": "Relax your grip as each easy interval starts."]
+        let merged: [String: Any] = [
+            "figures": [stats[4], stats[2], stats[1]], "more": [stats[3], stats[5]],
+            "intervals": [["start_s": 0, "end_s": 90, "text": "High wrist movement for 1:15."] as [String: Any]],
+            "post": "WHOOP recorded a 15 bpm drop."
+        ]
+        return ["integrated": merged, "whoop_metrics": ["workout": stats], "supplemental_coaching": cue,
+                "whoop_assessment": ["duration_s": 900, "recoveries": recoveries] as [String: Any],
+                "workout_response": ["execution": [movement]]]
+    }
+
+    func testBandAdditionPreservesNativeWorkoutReview() throws {
+        var before: [CGRect] = []
+        var originalValues: [String] = []
+        var reviewText: [String] = []
+        for variant in ["band-original", "band-added"] {
+            let app = try launch(["-AppleInterfaceStyle", "Dark"], chartVariant: variant)
+            openResults(of: "s-mon", in: app)
+            let toggle = app.element("pf-story-review-toggle")
+            XCTAssertTrue(toggle.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["Coach analysis"].exists)
+            XCTAssertTrue(app.staticTexts["Coach takeaways"].exists)
+            XCTAssertTrue(app.staticTexts["Coach assessment"].exists)
+            let original = app.element("pf-results-summary")
+            let coach = app.element("pf-workout-full-study")
+            XCTAssertTrue(coach.waitForExistence(timeout: 15))
+            let labels = ["Time", "Avg HR", "Max HR", "Calories", "Aerobic TE", "Anaerobic TE"]
+            let figures = labels.map { original.staticTexts[$0] }
+            for figure in figures { XCTAssertTrue(figure.exists) }
+            XCTAssertTrue(toggle.staticTexts["Full coach review"].exists)
+            let frames = figures.map { $0.frame }
+            let values = original.staticTexts.allElementsBoundByIndex.map { $0.label }
+            XCTAssertTrue(values.contains("15:00"))
+            XCTAssertTrue(values.contains("142"))
+            XCTAssertTrue(values.contains("161"))
+            XCTAssertEqual(app.element("pf-story-verdict").label, "You completed all five efforts at the planned duration. Each recovery lasted 90 seconds.")
+            attach(app, "Native Review " + variant)
+            let added = original.staticTexts["WHOOP High motion"]
+            if variant == "band-original" {
+                before = frames
+                originalValues = values
+                XCTAssertFalse(added.exists)
+            } else {
+                XCTAssertEqual(frames, before)
+                XCTAssertTrue(originalValues.allSatisfy { values.contains($0) })
+                XCTAssertEqual(original.staticTexts.matching(identifier: "WHOOP High motion").count, 1)
+                XCTAssertFalse(app.element("pf-whoop-figures").exists)
+                XCTAssertEqual(added.frame.minX, frames[0].minX, accuracy: 1)
+                XCTAssertGreaterThan(added.frame.minY, frames[5].maxY)
+                XCTAssertEqual(original.buttons.matching(identifier: "More stats").count, 1)
+                let more = original.buttons["More stats"]
+                more.tap()
+                XCTAssertTrue(reveal(original.staticTexts["WHOOP In motion"], in: app))
+                XCTAssertTrue(reveal(more, in: app))
+                more.tap()
+                let cue = app.element("pf-coach-analysis").staticTexts["Relax your grip as each easy interval starts."]
+                XCTAssertTrue(reveal(cue, in: app))
+                attach(app, "Integrated workout review")
+            }
+            XCTAssertTrue(reveal(toggle, in: app, maxSwipes: 45))
+            toggle.tap()
+            XCTAssertTrue(app.element("pf-story-review-full").waitForExistence(timeout: 10))
+            let expanded = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "five active recoveries"))
+                .allElementsBoundByIndex.map { $0.label }
+            XCTAssertFalse(expanded.isEmpty)
+            if variant == "band-original" { reviewText = expanded } else { XCTAssertEqual(expanded, reviewText) }
+            attach(app, "Expanded review " + variant)
+            for tab in ["execution", "recovery", "progress", "body"] {
+                openTab(tab, in: app)
+                XCTAssertFalse(added.exists)
+                attach(app, "Workout " + tab + " " + variant)
+                XCTAssertFalse(app.staticTexts["Time in high motion"].exists)
+                XCTAssertFalse(app.element("pf-whoop-between-efforts").exists)
+                if variant == "band-added" && tab == "execution" {
+                    let pick = app.element("pf-effort-1")
+                    XCTAssertTrue(reveal(pick, in: app))
+                    pick.tap()
+                    XCTAssertTrue(reveal(app.element("pf-effort-context"), in: app))
+                    app.element("pf-effort-2").tap()
+                    XCTAssertFalse(app.element("pf-effort-context").exists)
+                }
+            }
+            app.terminate()
+        }
+    }
+
+    func testBandAdditionRespectsReviewAndPrivacyStates() throws {
+        for variant in ["band-waiting", "band-hidden", "band-assessment"] {
+            let args = ["-AppleInterfaceStyle", "Light", "-noop.hide.scores", variant == "band-hidden" ? "YES" : "NO"]
+            let app = try launch(args, chartVariant: variant)
+            openResults(of: "s-mon", in: app)
+            let band = app.element("pf-results-summary").staticTexts["WHOOP High motion"]
+            if variant == "band-assessment" {
+                let assessment = app.element("pf-open-assessment")
+                XCTAssertTrue(assessment.waitForExistence(timeout: 20))
+                XCTAssertTrue(reveal(band, in: app, maxSwipes: 45))
+                attach(app, "Light workout figures")
+                XCTAssertTrue(reveal(assessment, in: app, maxSwipes: 45))
+                assessment.tap()
+                XCTAssertTrue(app.element("pf-review-details").waitForExistence(timeout: 15))
+            } else {
+                let anchor = variant == "band-hidden" ? app.element("pf-story-verdict") :
+                    app.staticTexts["The coach is waiting for your input. You can still explore the recorded session."]
+                XCTAssertTrue(anchor.waitForExistence(timeout: 20))
+                XCTAssertTrue(reveal(app.element("pf-match-card"), in: app, maxSwipes: 45))
+                XCTAssertFalse(band.exists)
+                openTab("execution", in: app)
+                XCTAssertFalse(app.staticTexts["Time in high motion"].exists)
+            }
+            app.terminate()
+        }
+    }
+
     func testARunsResultsShowACollapsedReviewTheStoryAndTechnique() throws {
         let app = try launch()
         openResults(of: "s-mon", in: app)
@@ -843,6 +1005,11 @@ final class WorkoutStoryUITests: XCTestCase {
         XCTAssertTrue(reveal(app.element("pf-story-reading"), in: app))
         XCTAssertFalse(app.element("pf-charts-hr-chart").exists)
         openTab("execution", in: app)
+        let sections = app.element("pf-story-details")
+        XCTAssertTrue(sections.waitForExistence(timeout: 30))
+        XCTAssertFalse(app.element("pf-story-row-1").exists, "The interval chart should lead the card.")
+        XCTAssertTrue(reveal(sections, in: app))
+        sections.tap()
         XCTAssertTrue(app.element("pf-story-row-1").waitForExistence(timeout: 30))
         XCTAssertTrue(app.element("pf-story-readout-hr_drift").exists)
         XCTAssertFalse(app.element("plan529-did-row-0").exists)

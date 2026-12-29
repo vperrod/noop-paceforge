@@ -199,6 +199,7 @@ struct PFCapabilities: Equatable {
     var reportReview: Bool?
     var dayOnly: Bool?
     var wearsOvernight: Bool?
+    var whoopLinked: Bool? = nil
 
     /// False only when the server says in so many words that this athlete has no reports. A missing file or flag keeps the screens.
     var showsReports: Bool { reportsScheduled != false && reportReview != false }
@@ -433,7 +434,8 @@ enum PFReportParse {
     static func capabilities(_ doc: PFJ) -> PFCapabilities? {
         guard !doc.dict.isEmpty else { return nil }
         return PFCapabilities(reportsScheduled: doc["reports_scheduled"].bool, reportReview: doc["report_review"].bool,
-                              dayOnly: doc["day_only"].bool, wearsOvernight: doc["wears_overnight"].bool)
+                              dayOnly: doc["day_only"].bool, wearsOvernight: doc["wears_overnight"].bool,
+                              whoopLinked: doc["whoop_linked"].bool)
     }
 }
 

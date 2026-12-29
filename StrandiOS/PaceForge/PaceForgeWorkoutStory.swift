@@ -161,6 +161,7 @@ struct PFWorkoutStory {
     let strengthLog: [LogLine]
     /// The written reading of the measured pieces, when the server has one.
     let reading: String?
+    var whoopSupplement: PFWhoopSupplement? = nil
     var workoutSummary: WorkoutSummary? = nil
     var reviewAssessment: [ReviewSection] = []
     var coaching: PFWorkoutCoachAssessment? = nil
@@ -247,6 +248,7 @@ struct PFWorkoutStory {
                 return LogLine(name: name, detail: row["detail"].text)
             },
             reading: j["reading"]["text"].text,
+            whoopSupplement: PFWhoopSupplement.forStory(j),
             workoutSummary: WorkoutSummary(j["workout_summary"]),
             reviewAssessment: j["review_assessment"].array.compactMap { row -> ReviewSection? in
                 guard let heading = row["heading"].text, !heading.isEmpty,
@@ -402,6 +404,8 @@ struct PFCoachVerdictCard: View {
     let completionAnalysis: String?
     let status: PFAnalysisStatus?
 
+    var band: PFWhoopSupplement? = nil
+
     @State private var isOpen = false
 
     private var verdict: String? { story?.review?.verdict ?? headline }
@@ -428,6 +432,8 @@ struct PFCoachVerdictCard: View {
             PFCard(reviewTitle, icon: "sparkles") {
                 VStack(alignment: .leading, spacing: 12) {
                     PFStructuredCoachAssessment(review: coaching, strength: story?.kind == "strength")
+                    if let insight = band?.comparison { PFParagraph(insight) }
+                    if let cue = band?.nextTime { PFParagraph(cue) }
                     if hasFullReview {
                         toggle
                         if isOpen { fullReview }
@@ -451,6 +457,8 @@ struct PFCoachVerdictCard: View {
                         PFWrapPill543(text: chip, color: PFWeekColor529.blue)
                             .accessibilityIdentifier("pf-story-chip")
                     }
+                    if let insight = band?.comparison { PFParagraph(insight) }
+                    if let cue = band?.nextTime { PFParagraph(cue) }
                     if hasFullReview {
                         toggle
                         if isOpen { fullReview }
@@ -822,6 +830,22 @@ struct PFStoryWellCard: View {
 struct PFStoryWorkoutCard: View {
     let story: PFWorkoutStory
     var showsHeartRate = true
+    var band: PFWhoopSupplement?
+
+    private var trend: PFIntervalTrend? {
+        guard !hiding.hides(.body), !hiding.hides(.scores) else { return nil }
+        let sections = story.blocks.map { block in
+            PFIntervalTrend.Section(kind: block.kind, start: block.startS, end: block.endS, approximate: block.approx,
+                                    power: block.powerW, pace: block.paceSPerKm, cadence: block.cadence)
+        }
+        return PFIntervalTrend.sections(sections, motion: band?.motionBlocks ?? [])
+    }
+
+    @ViewBuilder private var sectionDetails: some View {
+        if !story.blocks.isEmpty { pieces }
+        if story.readouts.contains(where: { $0.key != "not_measurable" }) { readouts }
+    }
+
     private let hiding = PFHiding()
 
     private var detailLines: [String] {
@@ -840,8 +864,15 @@ struct PFStoryWorkoutCard: View {
                             .font(.caption).foregroundStyle(StrandPalette.textSecondary)
                         PFStoryHRChart(story: story)
                     }
-                    if !story.blocks.isEmpty { pieces }
-                    if story.readouts.contains(where: { $0.key != "not_measurable" }) { readouts }
+                    if !showsHeartRate, story.blocks.count > 1 {
+                        if let trend { PFIntervalPlot(line: trend) }
+                        DisclosureGroup("Targets and section details") {
+                            VStack(alignment: .leading, spacing: 14) { sectionDetails }
+                        }
+                        .accessibilityIdentifier("pf-story-details")
+                    } else {
+                        sectionDetails
+                    }
                     if !detailLines.isEmpty { DisclosureGroup("Recording details") { limits } }
                 }
             }
